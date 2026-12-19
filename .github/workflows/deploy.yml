@@ -1,0 +1,248 @@
+name: Deploy KidFarm to Cloudflare Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'zips/*.zip'
+  workflow_dispatch:
+    inputs:
+      zip_file:
+        description: 'ชื่อไฟล์ ZIP ใน zips/ (เว้นว่างเพื่อใช้ไฟล์ล่าสุดที่เพิ่ม/แก้)'
+        required: false
+        type: string
+      skip_tests:
+        description: 'ข้าม unit tests'
+        required: false
+        default: false
+        type: boolean
+      skip_verify:
+        description: 'ข้ามขั้นตอนตรวจเว็บจริงหลัง deploy'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-kid-chicken-farmer
+  cancel-in-progress: false
+
+env:
+  PROJECT_NAME: kid-chicken-farmer
+  BRANCH_NAME: main
+  PUBLIC_ITEMS: index.html assets css js lib
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate Cloudflare secrets
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CF_TOKEN" ] || [ -z "$CF_ACCOUNT" ]; then
+            echo "::error::กรุณาตั้งค่า Repository Secrets: CLOUDFLARE_API_TOKEN และ CLOUDFLARE_ACCOUNT_ID"
+            exit 1
+          fi
+
+      - name: Select target ZIP
+        id: target
+        env:
+          ZIP_INPUT: ${{ inputs.zip_file }}
+        run: |
+          set -euo pipefail
+          if [ -n "${ZIP_INPUT:-}" ]; then
+            if [[ "$ZIP_INPUT" == zips/* ]]; then
+              ZIP_PATH="$ZIP_INPUT"
+            else
+              ZIP_PATH="zips/$ZIP_INPUT"
+            fi
+            if [ ! -f "$ZIP_PATH" ]; then
+              echo "::error::ไม่พบไฟล์: $ZIP_PATH"
+              exit 1
+            fi
+          else
+            mapfile -t FOUND < <(git -c core.quotepath=false log -n 1 --diff-filter=AM --name-only --pretty=format: -- 'zips/*.zip' | sed '/^$/d')
+            if [ "${#FOUND[@]}" -eq 0 ]; then
+              echo "::error::ไม่พบไฟล์ .zip ในโฟลเดอร์ zips/"
+              exit 1
+            fi
+            if [ "${#FOUND[@]}" -gt 1 ]; then
+              echo "::error::commit ล่าสุดมีหลาย ZIP (${FOUND[*]}) กรุณาอัปโหลดทีละไฟล์ หรือสั่งรันแบบ workflow_dispatch แล้วระบุชื่อ zip_file"
+              exit 1
+            fi
+            ZIP_PATH="${FOUND[0]}"
+          fi
+          echo "Selected ZIP: $ZIP_PATH"
+          echo "zip_path=$ZIP_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Extract ZIP and validate Full build
+        id: extract
+        env:
+          ZIP_PATH: ${{ steps.target.outputs.zip_path }}
+        run: |
+          set -euo pipefail
+          EXTRACT_DIR="/tmp/kidfarm-extract"
+          rm -rf "$EXTRACT_DIR"
+          mkdir -p "$EXTRACT_DIR"
+          unzip -q -o "$ZIP_PATH" -d "$EXTRACT_DIR"
+
+          ITEMS=()
+          while IFS= read -r entry; do
+            name="$(basename "$entry")"
+            [[ "$name" == "__MACOSX" || "$name" == ".DS_Store" ]] && continue
+            ITEMS+=("$entry")
+          done < <(find "$EXTRACT_DIR" -mindepth 1 -maxdepth 1)
+
+          SRC_DIR="$EXTRACT_DIR"
+          if [ "${#ITEMS[@]}" -eq 1 ] && [ -d "${ITEMS[0]}" ] && [ -f "${ITEMS[0]}/index.html" ]; then
+            SRC_DIR="${ITEMS[0]}"
+          fi
+
+          if [ ! -f "$SRC_DIR/index.html" ]; then
+            echo "::error::ไม่พบ index.html ในไฟล์ ZIP (อาจเป็น Partial Patch)"
+            exit 1
+          fi
+          if [ ! -d "$SRC_DIR/assets" ] || [ ! -d "$SRC_DIR/css" ] || [ ! -d "$SRC_DIR/js" ]; then
+            echo "::error::ไม่พบโฟลเดอร์ assets/css/js ครบถ้วน — หยุด deploy เพื่อกันไฟล์เดิมบนเว็บหาย (ต้องใช้ Full ZIP)"
+            exit 1
+          fi
+
+          echo "Source root: $SRC_DIR"
+          echo "src_dir=$SRC_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests
+        if: inputs.skip_tests != true
+        env:
+          SRC_DIR: ${{ steps.extract.outputs.src_dir }}
+        run: |
+          set -euo pipefail
+          if [ -f "$SRC_DIR/tests/sim.test.js" ]; then
+            echo "Running tests/sim.test.js..."
+            (cd "$SRC_DIR" && node tests/sim.test.js)
+          else
+            echo "No tests/sim.test.js found, skipping."
+          fi
+
+      - name: Stage public files only
+        id: stage
+        env:
+          SRC_DIR: ${{ steps.extract.outputs.src_dir }}
+        run: |
+          set -euo pipefail
+          PUBLIC_DIR="/tmp/kidfarm-public"
+          rm -rf "$PUBLIC_DIR"
+          mkdir -p "$PUBLIC_DIR"
+          for item in $PUBLIC_ITEMS; do
+            if [ -e "$SRC_DIR/$item" ]; then
+              cp -r "$SRC_DIR/$item" "$PUBLIC_DIR/"
+            fi
+          done
+          echo "Public file count: $(find "$PUBLIC_DIR" -type f | wc -l)"
+          echo "Public size: $(du -sh "$PUBLIC_DIR" | cut -f1)"
+          echo "public_dir=$PUBLIC_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PUBLIC_DIR: ${{ steps.stage.outputs.public_dir }}
+        run: |
+          set -euo pipefail
+          npx --yes wrangler pages deploy "$PUBLIC_DIR" \
+            --project-name="$PROJECT_NAME" \
+            --branch="$BRANCH_NAME" \
+            --commit-dirty=true
+
+      - name: Verify live site
+        if: inputs.skip_verify != true
+        env:
+          PUBLIC_DIR: ${{ steps.stage.outputs.public_dir }}
+          SRC_DIR: ${{ steps.extract.outputs.src_dir }}
+        run: |
+          set -euo pipefail
+          node <<'EOF'
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const project = process.env.PROJECT_NAME;
+          const publicDir = process.env.PUBLIC_DIR;
+          const srcDir = process.env.SRC_DIR;
+          const baseUrl = `https://${project}.pages.dev`;
+
+          function walk(dir, prefix = '') {
+            const out = [];
+            for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+              const rel = prefix ? `${prefix}/${e.name}` : e.name;
+              const full = path.join(dir, e.name);
+              if (e.isDirectory()) out.push(...walk(full, rel));
+              else if (e.isFile()) out.push({ rel, full });
+            }
+            return out;
+          }
+
+          (async () => {
+            // Wait briefly for CDN edge propagation
+            await new Promise((r) => setTimeout(r, 15000));
+
+            const files = walk(publicDir);
+            const checks = [{ url: `${baseUrl}/`, expectedBytes: fs.statSync(path.join(publicDir, 'index.html')).size }];
+            const jsSample = files.find((f) => f.rel === 'js/game/sprites.js') || files.find((f) => f.rel.endsWith('.js'));
+            const cssSample = files.find((f) => f.rel.endsWith('.css'));
+            if (jsSample) checks.push({ url: `${baseUrl}/${jsSample.rel}`, expectedBytes: fs.statSync(jsSample.full).size });
+            if (cssSample) checks.push({ url: `${baseUrl}/${cssSample.rel}`, expectedBytes: fs.statSync(cssSample.full).size });
+
+            for (const c of checks) {
+              let ok = false;
+              let lastErr = '';
+              for (let i = 1; i <= 4; i++) {
+                try {
+                  const res = await fetch(c.url, { headers: { 'Cache-Control': 'no-cache' } });
+                  const buf = Buffer.from(await res.arrayBuffer());
+                  if (res.status === 200 && buf.length === c.expectedBytes) {
+                    console.log(`OK ${c.url} (${buf.length} bytes)`);
+                    ok = true;
+                    break;
+                  }
+                  lastErr = `status=${res.status} bytes=${buf.length} expected=${c.expectedBytes}`;
+                } catch (err) {
+                  lastErr = err.message;
+                }
+                console.log(`Retry ${i}/4 ${c.url}: ${lastErr}`);
+                await new Promise((r) => setTimeout(r, 10000));
+              }
+              if (!ok) {
+                throw new Error(`Live verify failed for ${c.url}: ${lastErr}`);
+              }
+            }
+
+            if (fs.existsSync(path.join(srcDir, 'README.md'))) {
+              const res = await fetch(`${baseUrl}/README.md`);
+              if (res.status === 200) {
+                const txt = await res.text();
+                if (txt.includes('วิธีเล่น') || txt.includes('## Test')) {
+                  throw new Error('Excluded README.md leaked on live site!');
+                }
+              }
+            }
+            console.log(`Live verification passed: ${baseUrl}`);
+          })().catch((err) => {
+            console.error(err.message);
+            process.exit(1);
+          });
+          EOF
