@@ -19,9 +19,6 @@ jobs:
         with:
           node-version: 20
 
-      - name: Install Cloudflare CLI
-        run: npm install -g cf
-
       - name: Run patch deploy script
         run: node scripts/patch_deploy.mjs --workspace .
 
