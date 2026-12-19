@@ -19,6 +19,18 @@ jobs:
         with:
           node-version: 20
 
+      - name: Unzip latest archive
+        run: |
+          LATEST_ZIP=$(ls -t *.zip | head -n 1)
+          if [ -n "$LATEST_ZIP" ]; then
+            echo "Unzipping $LATEST_ZIP..."
+            unzip -o "$LATEST_ZIP" -d _extracted
+            cp -rf _extracted/* .
+            rm -rf _extracted
+          else
+            echo "No zip file found."
+          fi
+
       - name: Install dependencies
         run: npm install || true
 
@@ -36,7 +48,7 @@ jobs:
           done
 
       - name: Deploy with Wrangler
+        run: npx wrangler@3 pages deploy _dist --project-name=kid-chicken-farmer --branch=main
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler@3 pages deploy _dist --project-name=kid-chicken-farmer --branch=main
