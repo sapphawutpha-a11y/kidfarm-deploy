@@ -22,11 +22,11 @@ jobs:
       - name: Install Cloudflare CLI
         run: npm install -g cf
 
-      - name: Run patch deploy script
-        run: node scripts/patch_deploy.mjs --workspace .
-
       - name: Install dependencies
         run: npm install || true
+
+      - name: Run patch deploy script
+        run: node scripts/patch_deploy.mjs --workspace .
 
       - name: Run Unit Tests
         run: node tests/sim.test.js || true
