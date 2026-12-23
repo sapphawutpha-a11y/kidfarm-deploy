@@ -1,5 +1,7 @@
 name: Deploy KidFarm to Cloudflare Pages
 
+# อัปโหลด ZIP โปรเจค (Vite + TypeScript + Phaser) ไว้ที่ zips/ แล้ว push ขึ้น main
+# Workflow จะแตก ZIP -> npm ci -> npm run check -> build -> deploy dist/ + functions/ ขึ้น Cloudflare Pages
 on:
   push:
     branches:
@@ -12,8 +14,8 @@ on:
         description: 'ชื่อไฟล์ ZIP ใน zips/ (เว้นว่างเพื่อใช้ไฟล์ล่าสุดที่เพิ่ม/แก้)'
         required: false
         type: string
-      skip_tests:
-        description: 'ข้าม unit tests'
+      skip_checks:
+        description: 'ข้าม typecheck/lint/test (ยังคง build)'
         required: false
         default: false
         type: boolean
@@ -33,11 +35,11 @@ concurrency:
 env:
   PROJECT_NAME: kid-chicken-farmer
   BRANCH_NAME: main
-  PUBLIC_ITEMS: index.html assets css js lib
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -83,7 +85,7 @@ jobs:
               exit 1
             fi
             if [ "${#FOUND[@]}" -gt 1 ]; then
-              echo "::error::commit ล่าสุดมีหลาย ZIP (${FOUND[*]}) กรุณาอัปโหลดทีละไฟล์ หรือสั่งรันแบบ workflow_dispatch แล้วระบุชื่อ zip_file"
+              echo "::error::commit ล่าสุดมีหลาย ZIP (${FOUND[*]}) กรุณาอัปโหลดทีละไฟล์ หรือสั่งรันแบบ workflow_dispatch แล้วระบุ zip_file"
               exit 1
             fi
             ZIP_PATH="${FOUND[0]}"
@@ -91,99 +93,89 @@ jobs:
           echo "Selected ZIP: $ZIP_PATH"
           echo "zip_path=$ZIP_PATH" >> "$GITHUB_OUTPUT"
 
-      - name: Extract ZIP and validate Full build
+      - name: Extract ZIP and locate project root
         id: extract
         env:
           ZIP_PATH: ${{ steps.target.outputs.zip_path }}
         run: |
           set -euo pipefail
-          EXTRACT_DIR="/tmp/kidfarm-extract"
+          EXTRACT_DIR="$RUNNER_TEMP/kidfarm-src"
           rm -rf "$EXTRACT_DIR"
           mkdir -p "$EXTRACT_DIR"
           unzip -q -o "$ZIP_PATH" -d "$EXTRACT_DIR"
 
-          ITEMS=()
-          while IFS= read -r entry; do
-            name="$(basename "$entry")"
-            [[ "$name" == "__MACOSX" || "$name" == ".DS_Store" ]] && continue
-            ITEMS+=("$entry")
-          done < <(find "$EXTRACT_DIR" -mindepth 1 -maxdepth 1)
-
+          # รองรับทั้ง ZIP ที่ไฟล์อยู่ที่ root และ ZIP ที่มีโฟลเดอร์ครอบ 1 ชั้น
           SRC_DIR="$EXTRACT_DIR"
-          if [ "${#ITEMS[@]}" -eq 1 ] && [ -d "${ITEMS[0]}" ] && [ -f "${ITEMS[0]}/index.html" ]; then
-            SRC_DIR="${ITEMS[0]}"
+          if [ ! -f "$SRC_DIR/package.json" ]; then
+            CANDIDATE="$(find "$EXTRACT_DIR" -mindepth 2 -maxdepth 2 -name package.json -not -path '*/node_modules/*' | head -n 1 || true)"
+            if [ -n "$CANDIDATE" ]; then
+              SRC_DIR="$(dirname "$CANDIDATE")"
+            fi
           fi
 
-          if [ ! -f "$SRC_DIR/index.html" ]; then
-            echo "::error::ไม่พบ index.html ในไฟล์ ZIP (อาจเป็น Partial Patch)"
-            exit 1
-          fi
-          if [ ! -d "$SRC_DIR/assets" ] || [ ! -d "$SRC_DIR/css" ] || [ ! -d "$SRC_DIR/js" ]; then
-            echo "::error::ไม่พบโฟลเดอร์ assets/css/js ครบถ้วน — หยุด deploy เพื่อกันไฟล์เดิมบนเว็บหาย (ต้องใช้ Full ZIP)"
-            exit 1
-          fi
+          for required in package.json package-lock.json index.html src; do
+            if [ ! -e "$SRC_DIR/$required" ]; then
+              echo "::error::ไม่พบ $required ใน ZIP (ต้องเป็น Full project ZIP ไม่ใช่ Partial Patch)"
+              exit 1
+            fi
+          done
 
           echo "Source root: $SRC_DIR"
           echo "src_dir=$SRC_DIR" >> "$GITHUB_OUTPUT"
 
-      - name: Run unit tests
-        if: inputs.skip_tests != true
-        env:
-          SRC_DIR: ${{ steps.extract.outputs.src_dir }}
+      - name: Install dependencies
+        working-directory: ${{ steps.extract.outputs.src_dir }}
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify gate (typecheck, lint, unit tests, cloud test, build)
+        if: inputs.skip_checks != true
+        working-directory: ${{ steps.extract.outputs.src_dir }}
+        run: npm run check
+
+      - name: Build only (checks skipped)
+        if: inputs.skip_checks == true
+        working-directory: ${{ steps.extract.outputs.src_dir }}
+        run: npx vite build
+
+      - name: Validate build output
+        id: stage
+        working-directory: ${{ steps.extract.outputs.src_dir }}
         run: |
           set -euo pipefail
-          if [ -f "$SRC_DIR/tests/sim.test.js" ]; then
-            echo "Running tests/sim.test.js..."
-            (cd "$SRC_DIR" && node tests/sim.test.js)
-          else
-            echo "No tests/sim.test.js found, skipping."
+          if [ ! -f dist/index.html ]; then
+            echo "::error::ไม่พบ dist/index.html หลัง build"
+            exit 1
+          fi
+          echo "dist file count: $(find dist -type f | wc -l)"
+          echo "dist size: $(du -sh dist | cut -f1)"
+          if [ -d functions ]; then
+            echo "Pages Functions: $(find functions -type f | wc -l) file(s)"
           fi
 
-      - name: Stage public files only
-        id: stage
-        env:
-          SRC_DIR: ${{ steps.extract.outputs.src_dir }}
-        run: |
-          set -euo pipefail
-          PUBLIC_DIR="/tmp/kidfarm-public"
-          rm -rf "$PUBLIC_DIR"
-          mkdir -p "$PUBLIC_DIR"
-          for item in $PUBLIC_ITEMS; do
-            if [ -e "$SRC_DIR/$item" ]; then
-              cp -r "$SRC_DIR/$item" "$PUBLIC_DIR/"
-            fi
-          done
-          echo "Public file count: $(find "$PUBLIC_DIR" -type f | wc -l)"
-          echo "Public size: $(du -sh "$PUBLIC_DIR" | cut -f1)"
-          echo "public_dir=$PUBLIC_DIR" >> "$GITHUB_OUTPUT"
-
       - name: Deploy to Cloudflare Pages
+        working-directory: ${{ steps.extract.outputs.src_dir }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PUBLIC_DIR: ${{ steps.stage.outputs.public_dir }}
         run: |
           set -euo pipefail
-          npx --yes wrangler pages deploy "$PUBLIC_DIR" \
+          # deploy dist/ พร้อม functions/ (Pages Functions + D1 binding "DB" ที่ตั้งไว้ใน Cloudflare Pages project)
+          npx --yes wrangler@4 pages deploy dist \
             --project-name="$PROJECT_NAME" \
             --branch="$BRANCH_NAME" \
             --commit-dirty=true
 
       - name: Verify live site
         if: inputs.skip_verify != true
-        env:
-          PUBLIC_DIR: ${{ steps.stage.outputs.public_dir }}
-          SRC_DIR: ${{ steps.extract.outputs.src_dir }}
+        working-directory: ${{ steps.extract.outputs.src_dir }}
         run: |
           set -euo pipefail
           node <<'EOF'
           const fs = require('node:fs');
           const path = require('node:path');
 
-          const project = process.env.PROJECT_NAME;
-          const publicDir = process.env.PUBLIC_DIR;
-          const srcDir = process.env.SRC_DIR;
-          const baseUrl = `https://${project}.pages.dev`;
+          const baseUrl = `https://${process.env.PROJECT_NAME}.pages.dev`;
+          const distDir = path.resolve('dist');
 
           function walk(dir, prefix = '') {
             const out = [];
@@ -197,15 +189,15 @@ jobs:
           }
 
           (async () => {
-            // Wait briefly for CDN edge propagation
+            // รอ CDN edge propagate
             await new Promise((r) => setTimeout(r, 15000));
 
-            const files = walk(publicDir);
-            const checks = [{ url: `${baseUrl}/`, expectedBytes: fs.statSync(path.join(publicDir, 'index.html')).size }];
-            const jsSample = files.find((f) => f.rel === 'js/game/sprites.js') || files.find((f) => f.rel.endsWith('.js'));
-            const cssSample = files.find((f) => f.rel.endsWith('.css'));
-            if (jsSample) checks.push({ url: `${baseUrl}/${jsSample.rel}`, expectedBytes: fs.statSync(jsSample.full).size });
-            if (cssSample) checks.push({ url: `${baseUrl}/${cssSample.rel}`, expectedBytes: fs.statSync(cssSample.full).size });
+            const files = walk(distDir);
+            const checks = [{ url: `${baseUrl}/`, expectedBytes: fs.statSync(path.join(distDir, 'index.html')).size }];
+            const js = files.find((f) => /^assets\/index-.*\.js$/.test(f.rel)) || files.find((f) => f.rel.endsWith('.js'));
+            const css = files.find((f) => f.rel.endsWith('.css'));
+            if (js) checks.push({ url: `${baseUrl}/${js.rel}`, expectedBytes: fs.statSync(js.full).size });
+            if (css) checks.push({ url: `${baseUrl}/${css.rel}`, expectedBytes: fs.statSync(css.full).size });
 
             for (const c of checks) {
               let ok = false;
@@ -226,19 +218,7 @@ jobs:
                 console.log(`Retry ${i}/4 ${c.url}: ${lastErr}`);
                 await new Promise((r) => setTimeout(r, 10000));
               }
-              if (!ok) {
-                throw new Error(`Live verify failed for ${c.url}: ${lastErr}`);
-              }
-            }
-
-            if (fs.existsSync(path.join(srcDir, 'README.md'))) {
-              const res = await fetch(`${baseUrl}/README.md`);
-              if (res.status === 200) {
-                const txt = await res.text();
-                if (txt.includes('วิธีเล่น') || txt.includes('## Test')) {
-                  throw new Error('Excluded README.md leaked on live site!');
-                }
-              }
+              if (!ok) throw new Error(`Live verify failed for ${c.url}: ${lastErr}`);
             }
             console.log(`Live verification passed: ${baseUrl}`);
           })().catch((err) => {
