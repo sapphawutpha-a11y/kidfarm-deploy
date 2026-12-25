@@ -1061,7 +1061,21 @@ export class GameController {
         this.lastHudMin = -1;
         void this.saveNow(true, true);
         this.ui.refreshHUD();
-        this.activity.openMorningReport(report);
+        const festTodayRow = report.find(e => e.key === 'rpt_festival_today');
+        const festTomorrowRow = report.find(e => e.key === 'rpt_festival_tomorrow');
+        this.activity.openMorningReport(report, () => {
+          if (festTodayRow) {
+            const fk = String(festTodayRow.p?.fest ?? 'fest_egg');
+            const fname = t(`p42.${fk}`);
+            const label = fname !== `p42.${fk}` ? fname : t('festival');
+            this.ui.toast(t('toast_festival_today', { name: label }), 'good', itemIconSrc('icon_festival') || undefined);
+          } else if (festTomorrowRow) {
+            const fk = String(festTomorrowRow.p?.fest ?? 'fest_egg');
+            const fname = t(`p42.${fk}`);
+            const label = fname !== `p42.${fk}` ? fname : t('festival');
+            this.ui.toast(t('rpt_festival_tomorrow', { name: label }), 'good', itemIconSrc('icon_festival') || undefined);
+          }
+        });
       } finally {
         this.sleeping = false;
       }

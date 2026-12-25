@@ -14,8 +14,8 @@ import { newGame } from '../../src/core/sim/state';
 import { APP_VERSION } from '../../src/ui/uiManager';
 
 describe('Phase 5.04 (R9/R10) Regressions', () => {
-  it('version is bumped to v5.2.6', () => {
-    expect(APP_VERSION).toBe('v5.2.6');
+  it('version is bumped to v5.2.7', () => {
+    expect(APP_VERSION).toBe('v5.2.7');
   });
 
   it('R10-01/R10-06/R10-20: deserialize sanitizes __proto__, null sub-objects, invalid spirits, and OOB numbers', () => {

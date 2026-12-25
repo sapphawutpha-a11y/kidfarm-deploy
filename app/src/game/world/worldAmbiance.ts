@@ -127,13 +127,14 @@ export class WorldAmbiance {
 
     for (const [room, dx, dy] of SHOP_SIGNS) {
       const x = (dx + 1.85) * TS;
-      const y = (dy + 0.12) * TS;
-      const baseDepth = (dy + 0.5) * TS - 1.5;
+      // Stand flush on the building's ground base line (dy + 0.5 = building y0 + 3) so legs never float in mid-air
+      const y = (dy + 0.5) * TS;
+      const baseDepth = y + 0.5;
       const board = addImg(this.scene, x, y, 'sign_shop').setOrigin(0.5, 1).setScale(bwScale).setDepth(baseDepth);
       const name = signDisplayName(room, isThai());
       // Soft non-bold wood-stained shop name centered on the standing plank (no heavy dark outline)
       const txt = this.scene.add
-        .text(x, y - board.displayHeight * 0.59, name, {
+        .text(x, y - board.displayHeight * 0.60, name, {
           fontFamily: 'Mitr, sans-serif',
           fontSize: '20px',
           color: '#52341f',

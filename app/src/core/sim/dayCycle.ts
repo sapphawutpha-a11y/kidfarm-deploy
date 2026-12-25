@@ -15,6 +15,7 @@ import {
   rollWeather,
   sickLuckMult,
   todayFestival,
+  tomorrowFestival,
 } from './calendar';
 import {
   addChicken,
@@ -529,6 +530,8 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
   if (nextCal.season !== cal.season) report.push({ key: 'rpt_season', p: { season: nextCal.season } });
   const festToday = todayFestival(s);
   if (festToday) report.push({ key: 'rpt_festival_today', p: { fest: festToday.key } });
+  const festTomorrow = tomorrowFestival(s);
+  if (festTomorrow) report.push({ key: 'rpt_festival_tomorrow', p: { fest: festTomorrow.key } });
   for (const id of checkStory(s)) report.push({ key: 'story_done', p: { id } });
 
   // Carryover #3 & R10-15 fix: reserve critical milestone/season rows before slicing summary rows to 24
@@ -536,6 +539,7 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
     'rpt_year_end',
     'rpt_season',
     'rpt_festival_today',
+    'rpt_festival_tomorrow',
     'story_done',
     'rpt_wedding',
     'rpt_carp_done',

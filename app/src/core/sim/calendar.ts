@@ -87,9 +87,38 @@ export function festivals(year: number): FestivalInfo[] {
   ];
 }
 
+export interface NextFestivalInfo extends FestivalInfo {
+  day: number;
+  daysUntil: number;
+}
+
+export function festivalDayOf(year: number, season: SeasonIndex, date: number): number {
+  const D = BALANCE.DAYS_PER_SEASON;
+  return (year - 1) * D * 4 + season * D + date;
+}
+
 export function todayFestival(s: GameState): FestivalInfo | null {
   const c = calendar(s.time.day);
   return festivals(c.year).find(f => f.season === c.season && f.date === c.date) ?? null;
+}
+
+export function tomorrowFestival(s: GameState): FestivalInfo | null {
+  const c = calendar(s.time.day + 1);
+  return festivals(c.year).find(f => f.season === c.season && f.date === c.date) ?? null;
+}
+
+/** Returns the nearest upcoming festival on or after `day` (daysUntil === 0 means today). */
+export function nextFestival(day: number): NextFestivalInfo {
+  const curDay = Math.max(1, Math.floor(day || 1));
+  const c = calendar(curDay);
+  const candidates: NextFestivalInfo[] = [...festivals(c.year), ...festivals(c.year + 1)]
+    .map(f => {
+      const fDay = festivalDayOf(f.year, f.season, f.date);
+      return { ...f, day: fDay, daysUntil: fDay - curDay };
+    })
+    .filter(f => f.daysUntil >= 0)
+    .sort((a, b) => a.daysUntil - b.daysUntil);
+  return candidates[0];
 }
 
 export interface BuildingStatus {

@@ -1,6 +1,6 @@
 {
   "name": "kidfarm-mae-ploy",
-  "version": "5.2.6",
+  "version": "5.2.7",
   "private": true,
   "type": "module",
   "description": "Mae Ploy's Chicken Farm (KidFarm) — TypeScript + Vite + Phaser 3",

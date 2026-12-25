@@ -564,6 +564,45 @@ export function maybeInstallQaHook(ctl: GameController): void {
       const sc = getWorldScene(ctl);
       if (sc) sc.refreshWorld(ctl.s);
     };
+    const goCourierWed = () => {
+      const api = window.__KIDFARM_QA__;
+      if (!api || !ctl.s) return;
+      api.exitFishingSpot();
+      while (ctl.ui.hasDialog()) ctl.ui.advanceDialog();
+      api.closeModal();
+      api.setDay(4); // Wednesday (Day 1=Sun .. Day 4=Wed) -> Courier stands at village gate [33, 11]
+      api.setWeather('sunny');
+      api.setTime(660);
+      api.teleport('out', 35, 11);
+    };
+    const goSlimSpirits = () => {
+      const api = window.__KIDFARM_QA__;
+      if (!api || !ctl.s) return;
+      api.exitFishingSpot();
+      while (ctl.ui.hasDialog()) ctl.ui.advanceDialog();
+      api.closeModal();
+      ctl.s.spirits = [
+        { id: 1, type: 'hom', stage: 1, xp: 5, happy: 90, en: 100 },
+        { id: 2, type: 'niao', stage: 1, xp: 5, happy: 90, en: 100 },
+        { id: 3, type: 'berry', stage: 1, xp: 5, happy: 90, en: 100 },
+      ];
+      api.setWeather('sunny');
+      api.setTime(660);
+      const sc = getWorldScene(ctl);
+      if (sc) {
+        sc.spirits.sync(ctl.s);
+        // Place 3 spirits neatly beside player on sunny farm grass
+        const pts: Array<[number, number]> = [[8 * TS, 10 * TS], [10 * TS, 10 * TS], [12 * TS, 10 * TS]];
+        [1, 2, 3].forEach((sid, idx) => {
+          const ent = sc.spirits.ents.get(sid);
+          if (ent) {
+            ent.img.setPosition(pts[idx][0], pts[idx][1]);
+            ent.mode = 'follow';
+          }
+        });
+      }
+      api.teleport('out', 10, 12);
+    };
     mk('Plaza', goVillagePlaza);
     mk('Pier', goPier);
     mk('Coop', goCoopEmpty);
@@ -586,14 +625,16 @@ export function maybeInstallQaHook(ctl: GameController): void {
         else goVillagePlaza();
       } else if (e.code === 'F3') {
         e.preventDefault();
-        goPier();
+        if (e.shiftKey) goCourierWed();
+        else goPier();
       } else if (e.code === 'F4') {
         e.preventDefault();
         if (e.shiftKey) goFarmCrops();
         else goCoopEmpty();
       } else if (e.code === 'F5') {
         e.preventDefault();
-        goBarnReady();
+        if (e.shiftKey) goSlimSpirits();
+        else goBarnReady();
       } else if (e.code === 'F6') {
         e.preventDefault();
         if (e.shiftKey) triggerCastFly();

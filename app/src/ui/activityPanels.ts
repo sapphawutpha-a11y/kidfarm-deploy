@@ -542,6 +542,19 @@ export class ActivityPanels {
           summaryVillageSingle.push(r);
           break;
         }
+        case 'rpt_festival_tomorrow': {
+          const fk = String(p.fest ?? 'fest_egg');
+          const fname = t(`p42.${fk}`);
+          const resolved = fname !== `p42.${fk}` ? fname : (th ? 'เทศกาลหมู่บ้าน' : 'Village Festival');
+          const r: MrRow = {
+            ic: festIc,
+            text: t('rpt_festival_tomorrow', { name: resolved }),
+            tone: 'warn',
+          };
+          villageRows.push(r);
+          summaryVillageSingle.push(r);
+          break;
+        }
         case 'rpt_chicken_fest_today': {
           const r: MrRow = { ic: festIc, text: th ? 'วันนี้มีเทศกาลประกวดไก่!' : 'Chicken Festival is today!', tone: 'good' };
           villageRows.push(r);

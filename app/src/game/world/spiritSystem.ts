@@ -52,6 +52,9 @@ interface SpiritEnt {
   wetCooldown: number;
   anchor: [number, number] | null;
   anim: number;
+  moving: boolean;
+  lastX: number;
+  lastY: number;
   flyTween?: Phaser.Tweens.Tween | null;
 }
 
@@ -105,7 +108,10 @@ export class SpiritSystem {
       const tk = `sp_${sp.type}_${sp.stage}_0`;
       const useKey = hasFrame(this.scene, tk) ? tk : hasFrame(this.scene, `sp_${sp.type}_walk_0`) ? `sp_${sp.type}_walk_0` : `sp_${sp.type}`;
       const img = addImg(this.scene, hx, hy, useKey).setOrigin(0.5, 1).setScale(this.scaleForTex(useKey, sp.stage));
-      this.ents.set(sp.id, { id: sp.id, img, mode: 'home', task: null, timer: 0, swimTimer: 18, stuckTimer: 0, wetCooldown: 0, anchor: null, anim: Math.random() * 3 });
+      this.ents.set(sp.id, {
+        id: sp.id, img, mode: 'home', task: null, timer: 0, swimTimer: 18, stuckTimer: 0, wetCooldown: 0,
+        anchor: null, anim: Math.random() * 3, moving: false, lastX: hx, lastY: hy,
+      });
     }
     const wIds = new Set(s.wild.map(w => w.id));
     for (const [id, v] of this.wildSprites) {
@@ -584,7 +590,12 @@ export class SpiritSystem {
           }
         }
       }
-      const frame = Math.floor(e.anim) % 2;
+      const movedDist = Math.hypot(e.img.x - e.lastX, e.img.y - e.lastY);
+      e.moving = e.mode !== 'fly' && e.mode !== 'swim' && movedDist > 0.12;
+      e.lastX = e.img.x;
+      e.lastY = e.img.y;
+
+      const frame = e.moving || quarrel || tired ? Math.floor(e.anim) % 2 : 0;
       const swimKey = `sp_${sp.type}__swim`;
       const angryAnimKey = `sp_${sp.type}_angry_${frame}`;
       const angryKey = hasFrame(this.scene, angryAnimKey) ? angryAnimKey : `sp_${sp.type}__angry`;
@@ -602,8 +613,19 @@ export class SpiritSystem {
             : walkKey;
       if (e.mode !== 'fly' && hasFrame(this.scene, tk)) {
         applyTex(this.scene, e.img, tk);
-        e.img.setScale(this.scaleForTex(tk, sp.stage));
-        e.img.setAngle(quarrel ? Math.sin(e.anim * Math.PI) * 3.5 : 0);
+        const baseScale = this.scaleForTex(tk, sp.stage);
+        if (e.moving) {
+          const stride = Math.sin(e.anim * Math.PI);
+          const hop = Math.abs(stride);
+          e.img.setScale(baseScale * (1 - hop * 0.04), baseScale * (1 + hop * 0.05));
+          e.img.setOrigin(0.5, 1 + hop * 0.09);
+          e.img.setAngle(quarrel ? stride * 5.5 : stride * 4.8);
+        } else {
+          const breath = Math.sin(nowSec * 2.6 + e.id * 1.1);
+          e.img.setScale(baseScale * (1 - breath * 0.016), baseScale * (1 + breath * 0.02));
+          e.img.setOrigin(0.5, 1);
+          e.img.setAngle(quarrel ? Math.sin(e.anim * Math.PI) * 3.5 : 0);
+        }
       }
       if (quarrel) {
         e.img.clearTint();

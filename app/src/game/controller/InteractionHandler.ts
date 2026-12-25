@@ -25,6 +25,7 @@ import {
   readyMachineItems,
   hearts,
   medicateAnimal,
+  nextFestival,
   petAnimal,
   petChicken,
   petOwned,
@@ -53,7 +54,7 @@ import {
   type PetKind,
 } from '../../core';
 import { itemIconSrc } from '../../assets';
-import { isThai, itemName, t } from '../../i18n';
+import { isThai, itemName, t, tList } from '../../i18n';
 import type { ActivityPanels, PanelRenderer, UIManager } from '../../ui';
 import type { AudioManager } from '../audio/audio';
 import { isSolid, isWater } from '../world/map';
@@ -707,7 +708,23 @@ export class InteractionHandler {
       case 'phosopShrine': this.h.panels.openNpc('phosop'); return;
       case 'arena': this.h.activity.openArenaHub(); return;
       case 'signField': this.h.ui.toast(isThai() ? 'แปลงผัก · ใช้จอบ/บัว/เมล็ด เพื่อปลูกผัก' : 'Crop Field · Use Hoe/Can/Seeds'); return;
-      case 'signVillage': this.h.ui.toast(isThai() ? 'ทางไปหมู่บ้าน · ร้านค้าเปิดทุกวัน (หยุดร้านละ 1 วัน)' : 'To Village · Shops open daily (1 closed/day)'); return;
+      case 'signVillage': {
+        const nf = nextFestival(s.time.day);
+        const fname = t(`p42.${nf.key}`);
+        const label = fname !== `p42.${nf.key}` ? fname : t('festival');
+        const season = tList('seasons')[nf.season] ?? '';
+        const msg =
+          nf.daysUntil === 0
+            ? t('sign_village_fest_today', { name: label, season, date: nf.date })
+            : nf.daysUntil === 1
+              ? t('sign_village_fest_tomorrow', { name: label, season, date: nf.date })
+              : t('sign_village_fest_next', { name: label, season, date: nf.date, days: nf.daysUntil });
+        this.h.ui.dialog([msg], {
+          name: isThai() ? 'ป้ายประกาศหมู่บ้าน' : 'Village Notice',
+          portrait: itemIconSrc('icon_festival') || itemIconSrc('board_calendar') || '',
+        });
+        return;
+      }
       case 'counter':
         if (carriedChicken(s)) this.h.panels.npcModals.openCarryToPha();
         else this.h.panels.openNpc('pha');

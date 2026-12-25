@@ -13,7 +13,7 @@ import { isThai, onLangChange, t, tList, weekdayShort } from '../i18n';
 import { $, esc, type DialogState, type ModalOptions, type NotifEntry, type PortraitInfo, type UIHostCallbacks } from './dom';
 import { coalesceNotif } from './notifUtils';
 
-export const APP_VERSION = 'v5.2.6';
+export const APP_VERSION = 'v5.2.7';
 
 const SVG_LUCK =
   '<svg class="luck-ic" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="8.5" r="5.5" fill="#d9c2ff" stroke="currentColor" stroke-width="1.6"/><path d="M8 6.5a2.4 2.4 0 0 1 2.2-1.2" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/><path d="M6.2 14.5h7.6l1 2.5H5.2z" fill="#b47a44" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
