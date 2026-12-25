@@ -471,19 +471,27 @@ export function maybeInstallQaHook(ctl: GameController): void {
       ctl.s.tools.rod = 3;
       api.enterFishingSpot('coral_bay', true);
     };
+    const triggerCastAim = () => {
+      const fs = (ctl as unknown as { fishingScene?: { qaDebugControl?: (a: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'cast_aim' | 'catch_card' | 'skills' | 'companions0' | 'companions1' | 'companions3') => void } }).fishingScene;
+      fs?.qaDebugControl?.('cast_aim');
+    };
     const triggerCastFly = () => {
-      const fs = (ctl as unknown as { fishingScene?: { qaDebugControl?: (a: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'skills' | 'companions0' | 'companions1' | 'companions3') => void } }).fishingScene;
+      const fs = (ctl as unknown as { fishingScene?: { qaDebugControl?: (a: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'cast_aim' | 'catch_card' | 'skills' | 'companions0' | 'companions1' | 'companions3') => void } }).fishingScene;
       fs?.qaDebugControl?.('cast_fly');
     };
     const triggerThrash = () => {
-      const fs = (ctl as unknown as { fishingScene?: { qaDebugControl?: (a: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'skills' | 'companions0' | 'companions1' | 'companions3') => void } }).fishingScene;
+      const fs = (ctl as unknown as { fishingScene?: { qaDebugControl?: (a: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'cast_aim' | 'catch_card' | 'skills' | 'companions0' | 'companions1' | 'companions3') => void } }).fishingScene;
       fs?.qaDebugControl?.('companions1');
       fs?.qaDebugControl?.('thrash');
       fs?.qaDebugControl?.('skills');
     };
     const triggerJump = () => {
-      const fs = (ctl as unknown as { fishingScene?: { qaDebugControl?: (a: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'skills' | 'companions0' | 'companions1' | 'companions3') => void } }).fishingScene;
+      const fs = (ctl as unknown as { fishingScene?: { qaDebugControl?: (a: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'cast_aim' | 'catch_card' | 'skills' | 'companions0' | 'companions1' | 'companions3') => void } }).fishingScene;
       fs?.qaDebugControl?.('jump');
+    };
+    const triggerCatchCard = () => {
+      const fs = (ctl as unknown as { fishingScene?: { qaDebugControl?: (a: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'cast_aim' | 'catch_card' | 'skills' | 'companions0' | 'companions1' | 'companions3') => void } }).fishingScene;
+      fs?.qaDebugControl?.('catch_card');
     };
     const goVillageSouth = () => {
       const api = window.__KIDFARM_QA__;
@@ -561,8 +569,10 @@ export function maybeInstallQaHook(ctl: GameController): void {
     mk('Coop', goCoopEmpty);
     mk('Barn', goBarnReady);
     mk('Fish', enterFish);
+    mk('Aim', triggerCastAim);
     mk('Fight', triggerThrash);
     mk('Jump', triggerJump);
+    mk('Catch', triggerCatchCard);
     mk('×', () => { bar.style.display = 'none'; });
     document.body.appendChild(bar);
 
@@ -590,10 +600,12 @@ export function maybeInstallQaHook(ctl: GameController): void {
         else enterFish();
       } else if (e.code === 'F7') {
         e.preventDefault();
-        triggerThrash();
+        if (e.shiftKey) triggerCastAim();
+        else triggerThrash();
       } else if (e.code === 'F8') {
         e.preventDefault();
-        triggerJump();
+        if (e.shiftKey) triggerCatchCard();
+        else triggerJump();
       }
     });
   }

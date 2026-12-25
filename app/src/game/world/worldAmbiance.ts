@@ -122,40 +122,37 @@ export class WorldAmbiance {
   private buildSigns(): void {
     if (!hasFrame(this.scene, 'sign_shop')) return;
     const srcBoard = getFrameSize(this.scene, 'sign_shop');
-    // Compact minimal wooden nameplate (~17.2 world px — 1 crisp line showing ONLY shop name, zero doorway clutter!)
-    const bwScale = 17.2 / Math.max(1, srcBoard?.width || 128);
+    // Standing twin-post wooden shop signboard (~17.6 world px wide; plank centered at 0.59h above legs)
+    const bwScale = 17.6 / Math.max(1, srcBoard?.width || 128);
 
     for (const [room, dx, dy] of SHOP_SIGNS) {
       const x = (dx + 1.85) * TS;
-      const y = (dy + 0.1) * TS;
+      const y = (dy + 0.12) * TS;
       const baseDepth = (dy + 0.5) * TS - 1.5;
       const board = addImg(this.scene, x, y, 'sign_shop').setOrigin(0.5, 1).setScale(bwScale).setDepth(baseDepth);
       const name = signDisplayName(room, isThai());
-      // Centered wood-engraved shop name ONLY (2 balanced short lines fill the compact 17.2px plank cleanly at high legibility!)
+      // Soft non-bold wood-stained shop name centered on the standing plank (no heavy dark outline)
       const txt = this.scene.add
-        .text(x, y - board.displayHeight * 0.34, name, {
+        .text(x, y - board.displayHeight * 0.59, name, {
           fontFamily: 'Mitr, sans-serif',
           fontSize: '20px',
-          fontStyle: 'bold',
-          color: '#2a1205',
-          stroke: 'rgba(255, 240, 210, 0.65)',
-          strokeThickness: 1.6,
+          color: '#52341f',
           align: 'center',
-          lineSpacing: -4,
+          lineSpacing: -3,
           padding: { x: 4, y: 4 },
           resolution: 2,
-          shadow: { offsetX: 0, offsetY: 1, color: 'rgba(255, 236, 200, 0.72)', blur: 0, fill: true },
+          shadow: { offsetX: 0, offsetY: 0.7, color: 'rgba(255, 240, 212, 0.36)', blur: 0, fill: true },
         })
         .setOrigin(0.5)
-        .setAlpha(0.96)
+        .setAlpha(0.88)
         .setDepth(baseDepth + 0.2);
       txt.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
-      const maxW = board.displayWidth * 0.84;
-      const maxH = board.displayHeight * 0.56;
+      const maxW = board.displayWidth * 0.80;
+      const maxH = board.displayHeight * 0.48;
       const fitScale = Math.min(
-        0.165,
-        txt.width > 0 ? maxW / txt.width : 0.165,
-        txt.height > 0 ? maxH / txt.height : 0.165
+        0.158,
+        txt.width > 0 ? maxW / txt.width : 0.158,
+        txt.height > 0 ? maxH / txt.height : 0.158
       );
       txt.setScale(fitScale);
 
@@ -267,21 +264,21 @@ export class WorldAmbiance {
       const name = signDisplayName(sg.room, thai);
       sg.txt.setText(name);
       sg.txt.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
-      const maxW = sg.board.displayWidth * 0.84;
-      const maxH = sg.board.displayHeight * 0.56;
+      const maxW = sg.board.displayWidth * 0.80;
+      const maxH = sg.board.displayHeight * 0.48;
       const fitScale = Math.min(
-        0.165,
-        sg.txt.width > 0 ? maxW / sg.txt.width : 0.165,
-        sg.txt.height > 0 ? maxH / sg.txt.height : 0.165
+        0.158,
+        sg.txt.width > 0 ? maxW / sg.txt.width : 0.158,
+        sg.txt.height > 0 ? maxH / sg.txt.height : 0.158
       );
       sg.txt.setScale(fitScale);
 
       if (isOpen) {
         sg.board.clearTint();
-        sg.txt.setAlpha(0.96);
+        sg.txt.setAlpha(0.88);
       } else {
         sg.board.setTint(0xd8cbb9);
-        sg.txt.setAlpha(0.76);
+        sg.txt.setAlpha(0.68);
       }
     }
   }

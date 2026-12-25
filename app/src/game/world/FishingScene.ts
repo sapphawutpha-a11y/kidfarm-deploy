@@ -19,6 +19,7 @@ import {
   CAST_PERFECT_MIN,
   DEEP_SEA_ISLANDS,
   DeepSeaFishingSim,
+  FISH,
   GAME_CONFIG,
   ISLAND_IDS,
   SWIPE_DIR_ANGLE_DEG,
@@ -33,6 +34,7 @@ import {
   project25D,
   unlockedIslands,
   type ActiveSkillId,
+  type CastGrade,
   type DeepSeaSnapshot,
   type FishBehavior,
   type FishId,
@@ -186,6 +188,19 @@ export class FishingScene extends Phaser.Scene {
   private debugOpen = SHOW_DEBUG;
   private portraitDismissed = false;
   private catchBannerTimer: ReturnType<typeof setTimeout> | null = null;
+  private catchCardOpen = false;
+  private catchCardData: {
+    fishId: FishId;
+    isNew: boolean;
+    where: 'bag' | 'chest' | 'overflow';
+    price: number;
+    owned: number;
+    island: IslandId;
+    islandDone: number;
+    islandTotal: number;
+    castGrade: CastGrade;
+    unlockedIsland: IslandId | null;
+  } | null = null;
 
   // Hold-and-Drag pointer state on bottom-right reel button + separate multi-touch swipe pointer
   private reelPointerId: number | null = null;
@@ -197,7 +212,7 @@ export class FishingScene extends Phaser.Scene {
   private dragFlashTimer = 0;
   private reelSpinDeg = -35;
   private reelSpinVel = 0;
-  private reelLineSpan = 0.55; // Smoothed 0..1 visual span for iOS Home-style dynamic reel line!
+  private reelLineSpan = 0.55; // Smoothed 0..1 visual span for right-edge vertical dynamic reel gauge!
 
   // Tracking & throttles
   private wavePhase = 0;
@@ -232,6 +247,8 @@ export class FishingScene extends Phaser.Scene {
     this.ready = false;
     this.portraitDismissed = false;
     this.debugOpen = SHOW_DEBUG;
+    this.catchCardOpen = false;
+    this.catchCardData = null;
     this.lastEventSeqSeen = 0;
     this.lastTakeoffSeq = 0;
     this.lastLandingSeq = 0;
@@ -309,27 +326,47 @@ export class FishingScene extends Phaser.Scene {
 
   /** Exposed strictly for ?qa=1 live visual verification. */
   qaDebugControl(
-    action: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'skills' | 'companions0' | 'companions1' | 'companions3',
+    action: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'cast_aim' | 'catch_card' | 'skills' | 'companions0' | 'companions1' | 'companions3',
     fishId?: FishId,
     slashDir?: SwipeDir
   ): void {
     if (!this.sim) return;
-    if (action === 'cast_fly') {
+    if (action !== 'catch_card' && action !== 'skills' && !action.startsWith('companions')) {
+      this.dismissCatchCard(false);
+    }
+    if (action === 'cast_aim') {
+      this.sim.resetToCast();
+      this.sim.startAim();
+      this.sim.castPower = 0.78;
+    } else if (action === 'cast_fly') {
       this.sim.resetToCast();
       this.sim.startAim();
       this.sim.castPower = 0.8;
       this.sim.releaseCast();
       this.sim.step(GAME_CONFIG.CAST.FLY_DURATION * 0.45);
+    } else if (action === 'catch_card') {
+      const islandBoss: Readonly<Record<IslandId, FishId>> = {
+        coral_bay: 'grouper_giant',
+        deep_trench: 'sailfish',
+        emerald_abyss: 'golden_marlin',
+      };
+      const targetFish = fishId ?? islandBoss[this.sim.island];
+      this.sim.castGrade = 'perfect';
+      this.sim.state = 'WIN';
+      this.sim.fishId = targetFish;
+      this.handleWin(targetFish);
     } else if (action === 'fight') {
       this.sim.beginFight(fishId ?? 'sailfish');
     } else if (action === 'thrash') {
       if (this.sim.state !== 'FIGHT') this.sim.beginFight(fishId ?? 'sailfish');
       this.sim.forceBehavior('THRASH_SIDE', 1);
+      this.sim.tension = 50;
     } else if (action === 'jump') {
       if (this.sim.state !== 'FIGHT') this.sim.beginFight(fishId ?? 'golden_marlin');
       this.sim.fishX = Math.max(-0.2, Math.min(0.2, this.sim.fishX));
       this.sim.forceBehavior('JUMPING', 1, slashDir ?? 'down_right');
-      this.sim.jumpProgress = 0.45;
+      this.sim.jumpProgress = 0.35;
+      this.sim.tension = 72;
     } else if (action === 'skills') {
       for (let i = 0; i < this.sim.activeSkillCount; i++) this.sim.skillCharges[i] = 100;
     } else if (action === 'companions0') {
@@ -556,6 +593,7 @@ export class FishingScene extends Phaser.Scene {
     if (!this.sim || !this.initData.hasBoat) return;
     const s = this.initData.getState();
     if (!s || !isIslandUnlocked(s, next)) return;
+    this.dismissCatchCard(false);
     this.sim.setIsland(next);
     const isl = DEEP_SEA_ISLANDS[next];
     this.horizonImg?.setTexture('fishing_25d', isl.horizonFrame);
@@ -564,10 +602,164 @@ export class FishingScene extends Phaser.Scene {
     this.refreshHudMeta();
   }
 
+  private dismissCatchCard(resetSim = true): void {
+    if (!this.catchCardOpen && !this.catchCardData) return;
+    this.catchCardOpen = false;
+    this.catchCardData = null;
+    const wrap = this.hudEl?.querySelector<HTMLDivElement>('#fCatchWrap');
+    if (wrap) wrap.style.display = 'none';
+    if (resetSim && this.sim?.state === 'WIN') {
+      this.sim.resetToCast();
+      this.refreshHudMeta();
+    }
+  }
+
+  private renderCatchCard(): void {
+    const el = this.hudEl;
+    const data = this.catchCardData;
+    if (!el || !data || !this.catchCardOpen) return;
+    const wrap = el.querySelector<HTMLDivElement>('#fCatchWrap');
+    if (!wrap) return;
+
+    const fKey = `fish_${data.fishId}`;
+    const def = FISH[data.fishId];
+    const tier = def?.tier ?? 1;
+    const tierColors: Readonly<Record<1 | 2 | 3, { bg: string; border: string; text: string }>> = {
+      1: { bg: 'rgba(158, 197, 222, 0.22)', border: 'rgba(196, 228, 248, 0.58)', text: '#d8f0ff' },
+      2: { bg: 'rgba(104, 198, 232, 0.26)', border: 'rgba(148, 228, 255, 0.72)', text: '#aef0ff' },
+      3: { bg: 'rgba(242, 194, 88, 0.28)', border: 'rgba(255, 224, 138, 0.85)', text: '#ffe89e' },
+    };
+    const tc = tierColors[tier];
+
+    const titleEl = el.querySelector<HTMLElement>('#fCatchTitle');
+    if (titleEl) titleEl.textContent = t('deep_sea.caught_title');
+
+    const newBadge = el.querySelector<HTMLElement>('#fCatchNewBadge');
+    if (newBadge) {
+      newBadge.style.display = data.isNew ? 'inline-flex' : 'none';
+      newBadge.textContent = t('deep_sea.new_badge');
+    }
+
+    const castBadge = el.querySelector<HTMLElement>('#fCatchCastBadge');
+    if (castBadge) {
+      if (data.castGrade === 'perfect' || data.castGrade === 'great') {
+        castBadge.style.display = 'inline-flex';
+        castBadge.textContent = t(data.castGrade === 'perfect' ? 'deep_sea.cast_perfect_badge' : 'deep_sea.cast_great_badge');
+        castBadge.style.background = data.castGrade === 'perfect' ? 'rgba(242, 194, 88, 0.26)' : 'rgba(120, 207, 168, 0.24)';
+        castBadge.style.borderColor = data.castGrade === 'perfect' ? 'rgba(255, 224, 138, 0.78)' : 'rgba(154, 232, 196, 0.72)';
+        castBadge.style.color = data.castGrade === 'perfect' ? '#ffebaa' : '#c6f8e0';
+      } else {
+        castBadge.style.display = 'none';
+      }
+    }
+
+    const tierEl = el.querySelector<HTMLElement>('#fCatchTier');
+    if (tierEl) {
+      tierEl.textContent = t(`deep_sea.tier_${tier}`);
+      tierEl.style.background = tc.bg;
+      tierEl.style.borderColor = tc.border;
+      tierEl.style.color = tc.text;
+    }
+
+    const nameEl = el.querySelector<HTMLElement>('#fCatchName');
+    if (nameEl) nameEl.textContent = itemName(fKey);
+
+    const priceEl = el.querySelector<HTMLElement>('#fCatchPrice');
+    if (priceEl) priceEl.textContent = t('deep_sea.sell_price', { price: data.price.toLocaleString() });
+
+    const ownedEl = el.querySelector<HTMLElement>('#fCatchOwned');
+    if (ownedEl) ownedEl.textContent = t('deep_sea.owned_count', { n: data.owned });
+
+    const islLbl = el.querySelector<HTMLElement>('#fCatchIslandLbl');
+    if (islLbl) islLbl.textContent = t('deep_sea.island_lbl');
+    const islVal = el.querySelector<HTMLElement>('#fCatchIslandVal');
+    if (islVal) islVal.textContent = t(`deep_sea.island_${data.island}`);
+    const islProg = el.querySelector<HTMLElement>('#fCatchIslandProg');
+    if (islProg) islProg.textContent = t('deep_sea.progress', { c: data.islandDone, t: data.islandTotal });
+
+    const storeLbl = el.querySelector<HTMLElement>('#fCatchStoreLbl');
+    if (storeLbl) storeLbl.textContent = t('deep_sea.stored_lbl');
+    const storeVal = el.querySelector<HTMLElement>('#fCatchStoreVal');
+    if (storeVal) {
+      const storeKey =
+        data.where === 'chest'
+          ? 'deep_sea.stored_chest'
+          : data.where === 'overflow'
+            ? 'deep_sea.stored_overflow'
+            : 'deep_sea.stored_bag';
+      storeVal.textContent = t(storeKey);
+    }
+
+    const unlockBar = el.querySelector<HTMLElement>('#fCatchUnlockBar');
+    if (unlockBar) {
+      if (data.unlockedIsland) {
+        unlockBar.style.display = 'block';
+        unlockBar.textContent = t('deep_sea.island_unlocked', { name: t(`deep_sea.island_${data.unlockedIsland}`) });
+      } else {
+        unlockBar.style.display = 'none';
+      }
+    }
+
+    const contBtn = el.querySelector<HTMLButtonElement>('#fCatchContinueBtn');
+    if (contBtn) contBtn.textContent = t('deep_sea.btn_continue');
+    const hintEl = el.querySelector<HTMLElement>('#fCatchHint');
+    if (hintEl) hintEl.textContent = t('deep_sea.catch_tap_hint');
+
+    // Render crisp fish artwork from already-loaded fishing_25d atlas (+0 B extra VRAM!) with icon fallback
+    const cvs = el.querySelector<HTMLCanvasElement>('#fCatchArt');
+    const fallbackImg = el.querySelector<HTMLImageElement>('#fCatchArtImg');
+    let drewCanvas = false;
+    if (cvs) {
+      const ctx = cvs.getContext('2d', { willReadFrequently: true });
+      if (ctx) {
+        ctx.clearRect(0, 0, cvs.width, cvs.height);
+        const tex = this.textures.get('fishing_25d');
+        const frame = tex?.has(fKey) ? tex.get(fKey) : null;
+        const srcImg = frame?.source?.image as CanvasImageSource | undefined;
+        if (frame && srcImg) {
+          const pad = 6;
+          const sc = Math.min(
+            (cvs.width - pad * 2) / Math.max(1, frame.cutWidth),
+            (cvs.height - pad * 2) / Math.max(1, frame.cutHeight)
+          );
+          const dw = frame.cutWidth * sc;
+          const dh = frame.cutHeight * sc;
+          ctx.imageSmoothingEnabled = true;
+          ctx.drawImage(
+            srcImg,
+            frame.cutX,
+            frame.cutY,
+            frame.cutWidth,
+            frame.cutHeight,
+            (cvs.width - dw) * 0.5,
+            (cvs.height - dh) * 0.5,
+            dw,
+            dh
+          );
+          drewCanvas = true;
+        }
+      }
+      cvs.style.display = drewCanvas ? 'block' : 'none';
+    }
+    if (fallbackImg) {
+      if (!drewCanvas) {
+        fallbackImg.src = itemIconSrc(fKey);
+        fallbackImg.style.display = 'block';
+      } else {
+        fallbackImg.style.display = 'none';
+      }
+    }
+
+    wrap.style.display = 'flex';
+  }
+
   private startCastOrReel(): void {
     if (!this.sim) return;
     const s = this.initData.getState();
     if (!s) return;
+    if (this.catchCardOpen) {
+      this.dismissCatchCard(false);
+    }
     if (this.sim.state === 'WIN' || this.sim.state === 'LOSE' || (this.sim.state === 'CAST' && this.sim.castSubPhase === 'IDLE')) {
       if (s.player.stamina < BALANCE.DEEP_SEA.CAST_STAMINA) {
         this.initData.onSfx('error');
@@ -624,8 +816,12 @@ export class FishingScene extends Phaser.Scene {
   private handleWin(fishId: FishId): void {
     const s = this.initData.getState();
     if (!s) return;
-    const prevIslandIdx = ISLAND_IDS.indexOf(this.sim?.island ?? this.initData.island);
+    const curIsland = this.sim?.island ?? this.initData.island;
+    const prevIslandIdx = ISLAND_IDS.indexOf(curIsland);
     const wasComplete = prevIslandIdx >= 0 ? islandProgress(s, ISLAND_IDS[prevIslandIdx]).complete : false;
+
+    const fKey = `fish_${fishId}`;
+    const isNew = !s.collection.discovered[fKey];
 
     const bait: 'bait_gold' | 'bait' | null =
       invCount(s, 'bait_gold') > 0 && !isStarred(s, 'bait_gold')
@@ -634,33 +830,39 @@ export class FishingScene extends Phaser.Scene {
           ? 'bait'
           : null;
     if (bait) consumeBait(s, bait);
-    catchFish(s, fishId);
+    const catchRes = catchFish(s, fishId);
 
-    const fKey = `fish_${fishId}`;
     const val = itemSellValue(fKey);
-    const ic = itemIconSrc(fKey);
+    const owned = invCount(s, fKey) + (s.p34?.chest?.[fKey] ?? 0);
+    const prog = islandProgress(s, curIsland);
     this.initData.onSfx('win');
-    this.initData.onToast(`${t('deep_sea.caught_title')} ${itemName(fKey)} (+${val.toLocaleString()} THB)`, 'good', ic);
 
-    if (this.caughtFishImg && this.textures.get('fishing_25d')?.has(fKey)) {
-      this.caughtFishImg
-        .setTexture('fishing_25d', fKey)
-        .setPosition(this.scale.width * 0.5, this.scale.height * 0.48)
-        .setScale(1.55)
-        .setVisible(true);
-      if (this.catchBannerTimer) clearTimeout(this.catchBannerTimer);
-      this.catchBannerTimer = setTimeout(() => {
-        this.caughtFishImg?.setVisible(false);
-      }, 2400);
+    if (this.catchBannerTimer) {
+      clearTimeout(this.catchBannerTimer);
+      this.catchBannerTimer = null;
+    }
+    this.caughtFishImg?.setVisible(false);
+
+    let unlockedIsland: IslandId | null = null;
+    if (prevIslandIdx >= 0 && prevIslandIdx < ISLAND_IDS.length - 1 && !wasComplete && prog.complete) {
+      unlockedIsland = ISLAND_IDS[prevIslandIdx + 1];
+      this.initData.onToast(t('deep_sea.island_unlocked', { name: t(`deep_sea.island_${unlockedIsland}`) }), 'good');
     }
 
-    if (prevIslandIdx >= 0 && prevIslandIdx < ISLAND_IDS.length - 1 && !wasComplete) {
-      const nowComplete = islandProgress(s, ISLAND_IDS[prevIslandIdx]).complete;
-      if (nowComplete) {
-        const nextId = ISLAND_IDS[prevIslandIdx + 1];
-        this.initData.onToast(t('deep_sea.island_unlocked', { name: t(`deep_sea.island_${nextId}`) }), 'good');
-      }
-    }
+    this.catchCardOpen = true;
+    this.catchCardData = {
+      fishId,
+      isNew,
+      where: catchRes.where ?? 'bag',
+      price: val,
+      owned,
+      island: curIsland,
+      islandDone: prog.caught,
+      islandTotal: prog.total,
+      castGrade: this.sim?.castGrade ?? 'good',
+      unlockedIsland,
+    };
+    this.renderCatchCard();
     this.initData.onHudSync?.();
     this.refreshHudMeta();
   }
@@ -693,6 +895,10 @@ export class FishingScene extends Phaser.Scene {
         return;
       }
       if (e.code === 'Escape') {
+        if (this.catchCardOpen) {
+          this.dismissCatchCard(true);
+          return;
+        }
         this.initData.onExit();
         return;
       }
@@ -769,10 +975,12 @@ export class FishingScene extends Phaser.Scene {
       })
       .join('');
 
-    const pLeft = (CAST_PERFECT_MIN * 100).toFixed(1);
-    const pWidth = ((CAST_PERFECT_MAX - CAST_PERFECT_MIN) * 100).toFixed(1);
-    const gLeft = (CAST_GREAT_MIN * 100).toFixed(1);
-    const gWidth = ((CAST_GREAT_MAX - CAST_GREAT_MIN) * 100).toFixed(1);
+    const pBottom = (CAST_PERFECT_MIN * 100).toFixed(1);
+    const pHeight = ((CAST_PERFECT_MAX - CAST_PERFECT_MIN) * 100).toFixed(1);
+    const gBottom = (CAST_GREAT_MIN * 100).toFixed(1);
+    const gHeight = ((CAST_GREAT_MAX - CAST_GREAT_MIN) * 100).toFixed(1);
+    const rightGaugePos =
+      'position:fixed;right:max(20px,calc(env(safe-area-inset-right) + 12px));bottom:calc(max(8px,env(safe-area-inset-bottom)) + 116px);height:clamp(120px,calc(100vh - 244px),320px);pointer-events:none;';
 
     el.innerHTML = `
       <!-- Debug Telemetry Overlay (hidden by default; toggle with F9 or SHOW_DEBUG = true) -->
@@ -784,17 +992,68 @@ export class FishingScene extends Phaser.Scene {
         <button type="button" class="btn small" id="fRotateDismiss" style="padding:1px 7px;min-height:20px;font-size:10.5px;"></button>
       </div>
 
-      <!-- Minimal iOS Home-Indicator Dynamic Reel Line (NO HP bar! Contracts IN while reeling, expands OUT as fish pulls away!) -->
-      <div id="fReelLine" style="display:none;position:fixed;bottom:max(12px,calc(env(safe-area-inset-bottom) + 6px));left:50%;transform:translateX(-50%);width:136px;height:5px;border-radius:999px;background:rgba(255,255,255,0.92);box-shadow:0 1px 4px rgba(8,22,38,0.42),0 0 0 0.5px rgba(10,28,46,0.22);pointer-events:none;transition:background-color 0.16s,height 0.12s;will-change:width;"></div>
+      <!-- Right-Edge Tall Vertical Dynamic Reel Gauge (Liquid Glass track; contracts IN to vertical center while reeling, color synced to reel tension ring!) -->
+      <div id="fReelLine" style="display:none;${rightGaugePos}width:11px;border-radius:999px;background:linear-gradient(90deg,rgba(10,24,42,0.42) 0%,rgba(16,36,58,0.28) 62%,rgba(255,255,255,0.14) 100%);border:1px solid rgba(255,255,255,0.52);box-shadow:inset 1px 0 1px rgba(255,255,255,0.34),0 2px 10px rgba(8,22,38,0.30);align-items:center;justify-content:center;padding:3px 0;box-sizing:border-box;transition:border-color 0.16s;">
+        <div style="position:absolute;left:2px;right:2px;top:50%;height:1px;background:rgba(255,255,255,0.30);pointer-events:none;"></div>
+        <div id="fReelFill" style="width:5.5px;height:55%;border-radius:999px;background:#78cfa8;box-shadow:inset 1.5px 0 1px rgba(255,255,255,0.52),0 0 6px rgba(120,207,168,0.48);transition:background-color 0.14s,box-shadow 0.14s;will-change:height;"></div>
+      </div>
+
+      <!-- Right-Edge Tall Vertical Liquid Glass Cast Radar (shares slot; bottom=0% -> top=100%, ONLY visible while aiming cast!) -->
+      <div id="fCastRadar" style="display:none;${rightGaugePos}width:13px;border-radius:999px;background:linear-gradient(90deg,rgba(10,24,42,0.46) 0%,rgba(16,36,58,0.32) 64%,rgba(255,255,255,0.14) 100%);border:1px solid rgba(255,255,255,0.58);box-shadow:inset 1px 0 1px rgba(255,255,255,0.38),0 2px 10px rgba(8,22,38,0.34);overflow:hidden;">
+        <div style="position:absolute;left:0;right:0;bottom:${gBottom}%;height:${gHeight}%;background:rgba(120,207,168,0.58);"></div>
+        <div style="position:absolute;left:0;right:0;bottom:${pBottom}%;height:${pHeight}%;background:linear-gradient(180deg,rgba(252,222,130,0.95),rgba(232,184,84,0.92));box-shadow:inset 0 1px 0 rgba(255,255,255,0.68);"></div>
+        <div id="fCastFill" style="position:absolute;left:0;right:0;bottom:0;height:0%;background:rgba(255,255,255,0.18);pointer-events:none;"></div>
+        <div id="fCastNeedle" style="position:absolute;left:-1px;right:-1px;bottom:0%;height:3.5px;margin-bottom:-1.75px;background:#ffffff;border-radius:999px;box-shadow:0 0 4px rgba(8,22,38,0.72);"></div>
+      </div>
 
       <!-- Compact iOS 26 Liquid Glass 3-Chevron Airborne Jump-Only 8-Way Slash Arrow (ZERO blur, clear sky ONLY!) -->
       <div id="fSwipeGuide" style="position:fixed;left:0;top:0;display:none;align-items:center;justify-content:center;pointer-events:none;will-change:transform;"></div>
 
-      <!-- Subtle Liquid Glass Cast Radar (ONLY visible while holding reel button to aim cast) -->
-      <div id="fCastRadar" style="display:none;position:fixed;bottom:max(26px,calc(env(safe-area-inset-bottom) + 18px));left:50%;transform:translateX(-50%);width:min(176px,44vw);height:7px;border-radius:999px;background:rgba(12,24,38,0.34);border:1px solid rgba(255,255,255,0.52);overflow:hidden;pointer-events:none;">
-        <div style="position:absolute;left:${gLeft}%;width:${gWidth}%;top:0;bottom:0;background:rgba(120,207,168,0.55);"></div>
-        <div style="position:absolute;left:${pLeft}%;width:${pWidth}%;top:0;bottom:0;background:rgba(232,190,104,0.88);"></div>
-        <div id="fCastNeedle" style="position:absolute;left:0%;top:0;bottom:0;width:3px;margin-left:-1.5px;background:#ffffff;border-radius:2px;"></div>
+      <!-- Detailed iOS 26 Liquid Glass Catch Card (ZERO backdrop-filter blur; tap card, Continue button, Reel, or Space to cast again!) -->
+      <div id="fCatchWrap" style="display:none;position:fixed;inset:0;z-index:28;align-items:center;justify-content:center;padding:12px 16px;background:rgba(6,18,32,0.34);pointer-events:auto;">
+        <div id="fCatchCard" style="width:min(368px,calc(100vw - 32px));max-height:calc(100vh - 28px);overflow:hidden;border-radius:20px;border:1.5px solid rgba(255,255,255,0.62);background:linear-gradient(155deg,rgba(20,52,84,0.90) 0%,rgba(11,32,56,0.92) 55%,rgba(18,54,84,0.90) 100%);box-shadow:inset 0 1.5px 1px rgba(255,255,255,0.56),inset 0 -2px 5px rgba(4,12,24,0.46),0 14px 36px rgba(4,12,24,0.48);padding:12px 14px 11px;color:#f4fbff;display:flex;flex-direction:column;gap:9px;cursor:pointer;box-sizing:border-box;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+              <span id="fCatchTitle" style="font-size:11.5px;font-weight:700;letter-spacing:0.3px;color:#bfeaff;text-transform:uppercase;"></span>
+              <span id="fCatchNewBadge" style="display:none;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;background:linear-gradient(180deg,#ffe07d,#f0b13a);color:#3a2006;box-shadow:0 1px 4px rgba(0,0,0,0.28);"></span>
+              <span id="fCatchCastBadge" style="display:none;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;border:1px solid rgba(255,224,138,0.75);"></span>
+            </div>
+            <span id="fCatchTier" style="padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid rgba(255,255,255,0.5);"></span>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div style="position:relative;flex:0 0 132px;height:78px;border-radius:14px;border:1px solid rgba(255,255,255,0.34);background:radial-gradient(ellipse at 50% 45%,rgba(168,230,255,0.28) 0%,rgba(16,46,74,0.44) 72%,rgba(8,24,42,0.56) 100%);box-shadow:inset 0 1px 1px rgba(255,255,255,0.40);display:flex;align-items:center;justify-content:center;overflow:hidden;">
+              <canvas id="fCatchArt" width="132" height="78" style="width:132px;height:78px;display:block;"></canvas>
+              <img id="fCatchArtImg" alt="" style="display:none;max-width:86%;max-height:86%;object-fit:contain;">
+            </div>
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;">
+              <div id="fCatchName" style="font-size:17px;font-weight:700;line-height:1.2;color:#ffffff;text-shadow:0 1px 3px rgba(4,12,24,0.55);word-break:break-word;"></div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span id="fCatchPrice" style="display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:12.5px;font-weight:700;background:rgba(246,198,86,0.22);border:1px solid rgba(255,222,126,0.68);color:#ffe799;"></span>
+              </div>
+              <div id="fCatchOwned" style="font-size:11.5px;color:rgba(216,240,255,0.84);"></div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div style="border-radius:12px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);padding:6px 9px;display:flex;flex-direction:column;gap:2px;">
+              <span id="fCatchIslandLbl" style="font-size:10px;color:rgba(194,228,248,0.78);"></span>
+              <span id="fCatchIslandVal" style="font-size:12px;font-weight:600;color:#ffffff;line-height:1.2;"></span>
+              <span id="fCatchIslandProg" style="font-size:10.5px;color:#9ee8cb;font-weight:600;"></span>
+            </div>
+            <div style="border-radius:12px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);padding:6px 9px;display:flex;flex-direction:column;gap:2px;justify-content:center;">
+              <span id="fCatchStoreLbl" style="font-size:10px;color:rgba(194,228,248,0.78);"></span>
+              <span id="fCatchStoreVal" style="font-size:12.5px;font-weight:600;color:#ffffff;line-height:1.25;"></span>
+            </div>
+          </div>
+
+          <div id="fCatchUnlockBar" style="display:none;border-radius:10px;border:1px solid rgba(255,224,132,0.72);background:rgba(246,198,86,0.22);color:#ffecaa;font-size:11.5px;font-weight:700;text-align:center;padding:4px 8px;"></div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:1px;">
+            <span id="fCatchHint" style="font-size:10.5px;color:rgba(204,234,252,0.76);"></span>
+            <button type="button" id="fCatchContinueBtn" style="flex:0 0 auto;padding:5px 16px;border-radius:999px;border:1.5px solid rgba(255,255,255,0.82);background:linear-gradient(155deg,rgba(255,255,255,0.36) 0%,rgba(148,220,255,0.24) 100%);box-shadow:inset 0 1px 1px rgba(255,255,255,0.76),0 2px 8px rgba(4,12,24,0.30);color:#ffffff;font-family:Mitr,sans-serif;font-size:12.5px;font-weight:700;cursor:pointer;"></button>
+          </div>
+        </div>
       </div>
 
       <!-- Bottom-Left: 0..3 Real Berry Spirit Skill Slots (iOS 26 Liquid Glass circles, 0 blur!) -->
@@ -802,8 +1061,8 @@ export class FishingScene extends Phaser.Scene {
         ${skSlotsHtml}
       </div>
 
-      <!-- Bottom-Right: High-Contrast iOS 26 Liquid Glass Spinning Rotary Reel Button + Tension Ring -->
-      <div id="fReelWrap" style="position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));width:104px;height:104px;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+      <!-- Bottom-Right: High-Contrast iOS 26 Liquid Glass Spinning Rotary Reel Button + Tension Ring (z-index 32 so pressing Reel dismisses catch card & casts immediately!) -->
+      <div id="fReelWrap" style="position:fixed;z-index:32;right:max(18px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));width:104px;height:104px;display:flex;align-items:center;justify-content:center;pointer-events:none;">
         <svg id="fTensionSvg" viewBox="0 0 104 104" width="104" height="104" aria-hidden="true" style="position:absolute;inset:0;opacity:0;transition:opacity 0.16s;pointer-events:none;overflow:visible;">
           <circle cx="52" cy="52" r="${TENSION_RING_R}" fill="none" stroke="rgba(10,24,42,0.36)" stroke-width="5.2"/>
           <circle cx="52" cy="52" r="${TENSION_RING_R}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="3.4"/>
@@ -820,6 +1079,15 @@ export class FishingScene extends Phaser.Scene {
     `;
     uiRoot.appendChild(el);
     this.hudEl = el;
+
+    // Dismiss Catch Card when tapping card/backdrop or Continue button
+    el.querySelector('#fCatchWrap')?.addEventListener('click', () => {
+      this.dismissCatchCard(true);
+    });
+    el.querySelector('#fCatchContinueBtn')?.addEventListener('click', e => {
+      e.stopPropagation();
+      this.dismissCatchCard(true);
+    });
 
     // Bind giant Hold-and-Drag Reel Button (Unified Touch & Mouse Pointer Events, zero page scroll)
     const reelBtn = el.querySelector<HTMLButtonElement>('#fReelBtn');
@@ -884,44 +1152,63 @@ export class FishingScene extends Phaser.Scene {
     const el = this.hudEl;
     if (!el) return;
 
-    // 1. Subtle Translucent Cast Radar (ONLY while holding reel to aim)
+    const fighting = snap.state === 'FIGHT';
+    const danger = fighting && snap.tension > GAME_CONFIG.FIGHT.DANGER_MIN;
+    const guarded = fighting && snap.lineGuardTimer > 0;
+    const ringCol = guarded
+      ? '#a2dce8'
+      : danger
+        ? '#d9534f'
+        : snap.tension < GAME_CONFIG.FIGHT.LOW_TENSION_WARN
+          ? '#9ec5de'
+          : snap.tension > 64
+            ? '#e2b666'
+            : '#78cfa8';
+
+    // 1. Right-Edge Tall Vertical Cast Radar (bottom 0% -> top 100%, ONLY while holding reel to aim)
     const castRadar = el.querySelector<HTMLDivElement>('#fCastRadar');
     if (castRadar) {
       const aiming = snap.state === 'CAST' && snap.castSubPhase === 'AIM';
       castRadar.style.display = aiming ? 'block' : 'none';
       if (aiming) {
+        const pctStr = `${(snap.castPower * 100).toFixed(1)}%`;
         const needle = castRadar.querySelector<HTMLElement>('#fCastNeedle');
-        if (needle) needle.style.left = `${(snap.castPower * 100).toFixed(1)}%`;
+        if (needle) needle.style.bottom = pctStr;
+        const fill = castRadar.querySelector<HTMLElement>('#fCastFill');
+        if (fill) fill.style.height = pctStr;
       }
     }
 
-    // 2. Minimal iOS Home-Indicator Dynamic Reel Line (NO HP bar! Contracts IN while reeling, expands OUT when fish pulls away!)
+    // 2. Right-Edge Tall Vertical Dynamic Reel Gauge (contracts IN toward vertical center while reeling, color synced to reel tension ring!)
     const reelLine = el.querySelector<HTMLDivElement>('#fReelLine');
-    if (reelLine) {
+    const reelFill = el.querySelector<HTMLDivElement>('#fReelFill');
+    if (reelLine && reelFill) {
       const showLine =
-        (snap.state === 'FIGHT' && !!snap.fishId) ||
+        (fighting && !!snap.fishId) ||
         (snap.state === 'CAST' && (snap.castSubPhase === 'FLYING' || snap.castSubPhase === 'WAITING_BITE'));
-      reelLine.style.display = showLine ? 'block' : 'none';
+      reelLine.style.display = showLine ? 'flex' : 'none';
       if (showLine) {
-        const maxPx = Math.min(210, Math.round(this.scale.width * 0.52));
-        const minPx = 18;
-        const wPx = Math.round(minPx + this.reelLineSpan * (maxPx - minPx));
-        reelLine.style.width = `${wPx}px`;
-        const farDanger = snap.state === 'FIGHT' && snap.distance >= snap.maxDistance * 0.80;
-        const taut = snap.state === 'FIGHT' && snap.reeling;
-        reelLine.style.height = taut ? '4.5px' : '5px';
-        reelLine.style.background = farDanger
-          ? 'rgba(255, 186, 178, 0.96)'
-          : taut
-            ? 'rgba(255, 255, 255, 0.98)'
-            : 'rgba(255, 255, 255, 0.88)';
+        const spanPct = (10 + this.reelLineSpan * 86).toFixed(1);
+        reelFill.style.height = `${spanPct}%`;
+        const barCol = fighting ? ringCol : 'rgba(255, 255, 255, 0.90)';
+        reelFill.style.background = barCol;
+        reelFill.style.boxShadow = fighting
+          ? `inset 1.5px 0 1px rgba(255,255,255,0.52), 0 0 7px ${ringCol}88`
+          : 'inset 1.5px 0 1px rgba(255,255,255,0.60), 0 0 5px rgba(255,255,255,0.34)';
+        const farDanger = fighting && snap.distance >= snap.maxDistance * 0.80;
+        reelLine.style.borderColor =
+          danger || farDanger
+            ? 'rgba(236, 128, 122, 0.88)'
+            : guarded
+              ? 'rgba(162, 220, 232, 0.86)'
+              : 'rgba(255, 255, 255, 0.52)';
       }
     }
 
     // 3. Apple Minimal Airborne Jump-Only 8-Way Slash Arrow (NEVER overlaps ocean surface during THRASH_SIDE!)
     const guide = el.querySelector<HTMLDivElement>('#fSwipeGuide');
     if (guide) {
-      const showGuide = snap.state === 'FIGHT' && (snap.fishBehavior === 'JUMPING' || snap.fishBehavior === 'JUMP_TELEGRAPH');
+      const showGuide = fighting && (snap.fishBehavior === 'JUMPING' || snap.fishBehavior === 'JUMP_TELEGRAPH');
       if (showGuide) {
         const mode = snap.fishBehavior === 'JUMPING' ? `jump_${snap.jumpSlashDir}` : 'warn';
         if (this.lastSwipeMode !== mode) {
@@ -996,7 +1283,7 @@ export class FishingScene extends Phaser.Scene {
       const btn = el.querySelector<HTMLButtonElement>(`#fSkill${slot}`);
       if (bar) bar.style.width = `${pct}%`;
       if (btn) {
-        const ready = snap.state === 'FIGHT' && pct >= 100;
+        const ready = fighting && pct >= 100;
         btn.style.opacity = ready ? '1' : '0.8';
         btn.style.transform = ready ? 'scale(1.04)' : 'scale(1)';
         btn.style.borderColor = ready ? 'rgba(255,255,255,0.96)' : 'rgba(255,255,255,0.66)';
@@ -1018,9 +1305,6 @@ export class FishingScene extends Phaser.Scene {
       knob.style.transform = `translate3d(${Math.round(this.dragKnobX)}px, ${Math.round(this.dragKnobY)}px, 0)`;
     }
 
-    const fighting = snap.state === 'FIGHT';
-    const danger = fighting && snap.tension > GAME_CONFIG.FIGHT.DANGER_MIN;
-    const guarded = fighting && snap.lineGuardTimer > 0;
     const castIdleOrAim = snap.state === 'CAST' && (snap.castSubPhase === 'IDLE' || snap.castSubPhase === 'AIM');
 
     const reelDial = el.querySelector<SVGElement>('#fReelDial');
@@ -1038,15 +1322,6 @@ export class FishingScene extends Phaser.Scene {
     if (tenArc && fighting) {
       const clamped = Math.max(0, Math.min(100, snap.tension));
       tenArc.style.strokeDashoffset = (TENSION_RING_CIRC * (1 - clamped / 100)).toFixed(2);
-      const ringCol = guarded
-        ? '#a2dce8'
-        : danger
-          ? '#d9534f'
-          : snap.tension < GAME_CONFIG.FIGHT.LOW_TENSION_WARN
-            ? '#9ec5de'
-            : snap.tension > 64
-              ? '#e2b666'
-              : '#78cfa8';
       tenArc.style.stroke = ringCol;
     }
     if (guardTick) guardTick.style.display = guarded ? 'block' : 'none';
@@ -1108,6 +1383,10 @@ export class FishingScene extends Phaser.Scene {
       const list = unlockedIslands(s);
       switchBtn.style.display = this.initData.hasBoat && list.length > 1 ? 'inline-flex' : 'none';
       switchBtn.textContent = t('deep_sea.btn_switch_island');
+    }
+
+    if (this.catchCardOpen) {
+      this.renderCatchCard();
     }
   }
 
@@ -1623,6 +1902,8 @@ export class FishingScene extends Phaser.Scene {
     if (this.loadErrorHandler) { this.load.off(Phaser.Loader.Events.FILE_LOAD_ERROR, this.loadErrorHandler); this.loadErrorHandler = null; }
     if (this.load.isLoading()) this.load.reset();
     if (this.catchBannerTimer) { clearTimeout(this.catchBannerTimer); this.catchBannerTimer = null; }
+    this.catchCardOpen = false;
+    this.catchCardData = null;
     if (this.keyDownHandler) { window.removeEventListener('keydown', this.keyDownHandler); this.keyDownHandler = null; }
     if (this.keyUpHandler) { window.removeEventListener('keyup', this.keyUpHandler); this.keyUpHandler = null; }
     if (this.blurHandler) { window.removeEventListener('blur', this.blurHandler); this.blurHandler = null; }
