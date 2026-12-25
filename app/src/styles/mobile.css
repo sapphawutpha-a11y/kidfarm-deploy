@@ -1,0 +1,150 @@
+/* Responsive mobile & tablet rules.
+ * Fixes Phase 4.36 Bug #4 (#notifPop vs #rightDock overlap on 844x390 landscape)
+ * and Low #10 (Settings modal 4 buttons overflowing below the fold on 844x390 landscape). */
+
+/* Mobile Landscape (e.g. 844x390) */
+@media (max-height: 460px) {
+  /* K4 + R2-A02-NEW2 fix: place #notifPop clearly LEFT of #rightDock & BELOW money pill so it NEVER overlaps */
+  #notifPop {
+    right: calc(max(8px, env(safe-area-inset-right)) + 96px);
+    top: calc(max(8px, env(safe-area-inset-top)) + 74px);
+    left: auto;
+    width: min(56vw, 310px);
+    max-height: calc(100vh - 88px);
+  }
+
+  /* P2#3 + R3-A02-NEW1 fix: keep #hubPop clear of BOTH bottom touch controls AND top HUD on 844x390 landscape */
+  #hubPop {
+    right: calc(max(8px, env(safe-area-inset-right)) + 96px);
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 78px);
+    max-height: calc(100vh - 170px);
+    overflow-y: auto;
+    width: min(244px, 56vw);
+    padding: 8px 10px;
+  }
+  #hubPop .hub-grid { gap: 5px; }
+  #hubPop .hub-subrow { gap: 5px; }
+  #hubPop .iconbtn { min-height: 38px; padding: 4px 3px; gap: 1px; }
+  #hubPop .iconbtn svg { width: 18px; height: 18px; }
+  #hubPop .iconbtn .hl { font-size: 10px; }
+
+  #toolbar {
+    right: calc(max(8px, env(safe-area-inset-right)) + 96px);
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 78px);
+    grid-template-columns: repeat(3, 44px);
+    max-height: calc(100vh - 130px);
+  }
+  #toolbar .slot { width: 44px; height: 44px; }
+  #toolbar .slot img { width: 28px; height: 28px; }
+
+  #dialog { bottom: 8px; gap: 8px; }
+  #dialog .portrait { width: 56px; height: 56px; border-width: 3px; border-radius: 14px; }
+  #dialog .box { padding: 8px 12px 10px; min-height: 62px; }
+  #dialog .text { font-size: 13.5px; line-height: 1.35; }
+
+  /* Low #10 + R6-A01-03 fix: compact modals & Morning Report so details rows NEVER clip on 844x390 landscape */
+  #modal { align-items: center; padding: 6px 10px; }
+  .panel { max-height: calc(100vh - 12px); }
+  html.skin42-ready #modal .panel { border-width: 10px; max-height: calc(100vh - 12px); }
+  html.skin42-ready #modal .panel > header { min-height: 34px; padding: 4px 56px 8px 34px; margin: -4px -2px 4px; }
+  .panel header { padding: 5px 10px; }
+  .panel header h2 { font-size: 15px; }
+  .panel .body { padding: 6px 10px 10px; min-height: 0; flex: 1 1 auto; }
+  .panel .foot { padding: 5px 10px 6px; }
+  .panel .foot .btn { padding: 5px 12px; font-size: 12.5px; }
+  .mr-kpi { gap: 5px; margin-bottom: 5px; }
+  .mr-kpi-box { padding: 4px 7px; }
+  .mr-kpi-val { font-size: 13px; }
+  .mr-kpi-sub { font-size: 10px; }
+  .st45-card { padding: 5px 8px; margin-bottom: 5px; }
+  .mr-row { padding: 4px 7px; font-size: 12px; }
+  .settings-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .settings-grid .btn { padding: 5px 8px; font-size: 12px; border-radius: 10px; }
+
+  /* R6-A01-01 fix: ultra-compact single-band Arrange Mode bar on 844x390 landscape (<22% height, >=34px touch targets) */
+  #furnBar425 {
+    width: min(96vw, 680px);
+    padding: 4px 8px;
+    gap: 4px;
+    max-height: 94px;
+    bottom: max(4px, env(safe-area-inset-bottom));
+    border-radius: 12px;
+  }
+  #furnBar425 .furn-top { display: none; }
+  #furnBar425 .furn-btns { gap: 4px; }
+  #furnBar425 .fa-strip {
+    padding: 1px 0 2px;
+    gap: 4px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  #furnBar425 .fa-pill {
+    padding: 3px 8px;
+    font-size: 11px;
+    min-height: 30px;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  #furnBar425 .fa-pill img { width: 16px; height: 16px; }
+  #furnBar425 .fa-mv,
+  #furnBar425 .btn { min-height: 34px; padding: 4px 9px !important; font-size: 11.5px !important; }
+
+  #toasts {
+    top: calc(max(8px, env(safe-area-inset-top)) + 74px);
+    right: max(8px, env(safe-area-inset-right));
+    left: auto;
+    transform: none;
+    align-items: flex-end;
+    max-width: min(50vw, 310px);
+  }
+  body.fishing-mode #toasts {
+    top: calc(max(8px, env(safe-area-inset-top)) + 106px);
+  }
+  body.modal-open #toasts,
+  body:has(#modal:not(.hidden)) #toasts {
+    top: max(6px, env(safe-area-inset-top));
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    align-items: center;
+    max-width: min(76vw, 380px);
+  }
+
+  /* P2#4 fix: keep #tNew character creation + Back button completely inside 844x390 viewport */
+  #title .title-card { padding: 10px 16px; max-height: 94vh; overflow-y: auto; max-width: 480px; }
+  #title .title-card h1 { font-size: 22px; }
+  #title .title-card .sub { margin: 2px 0 6px; font-size: 12px; }
+  #title .title-card .col { gap: 5px; }
+  #title .chars { margin: 5px 0; gap: 10px; }
+  #title .char { width: 82px; padding: 4px; border-radius: 14px; }
+  #title .char span { font-size: 12px; margin-top: 2px; }
+  #title .field { margin: 4px 0 7px; gap: 2px; font-size: 12.5px; }
+  #title .field input { padding: 5px 10px; }
+  #title .btn { padding: 5px 12px; font-size: 13px; }
+}
+
+/* Mobile Portrait (e.g. 390x844, 375x667) */
+@media (max-width: 560px) {
+  .twocol { grid-template-columns: 1fr; }
+  .timepill { font-size: 13px; padding: 3px 8px; gap: 4px; }
+  .timepill .hud-date-chip { font-size: 10.5px; }
+  .moneypill { font-size: 12px; padding: 2px 8px 2px 5px; }
+  #toolbar .slot .k { display: none; }
+  #toasts { max-width: 78vw; }
+  .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tools422 .grid422 { gap: 5px; }
+  .tc422 { padding: 6px 5px; gap: 4px; font-size: 11px; }
+  .tc422 img { width: 20px; height: 20px; flex: 0 0 20px; }
+  /* R1-M1 + R2-A02-NEW1 fix: anchor #hubPop cleanly above #hHub (top ~168px) and clear of #joyZone on 375px/390px portrait */
+  #hubPop {
+    right: max(10px, env(safe-area-inset-right));
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 184px);
+    width: min(212px, calc(100vw - 24px));
+    max-height: calc(100vh - 260px);
+  }
+  /* P3#9 fix: keep #joyZone clear of #tRunConfirm on narrow 375px/390px screens */
+  #touch #joyZone { width: min(40vw, calc(100vw - 216px)); }
+  /* R6-A01-03 fix: clean bottom breathing room inside scrollable modal bodies on portrait mobile */
+  .panel .body { padding-bottom: 16px; }
+}

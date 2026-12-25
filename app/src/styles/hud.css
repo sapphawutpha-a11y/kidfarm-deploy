@@ -1,0 +1,442 @@
+/* HUD, exact Phase 4.36 top-left Stamina+Spirit / top-right stacked Time+Money/Bell,
+ * wooden #hubPop (direct sibling of #rightDock — Bug #21), square icon-only #tToolsToggle,
+ * quick-slot #tSlot420, merged Run+Bike #tRunConfirm, #notifPop, and touch controls. */
+#hud {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+  z-index: var(--z-hud);
+}
+#hud > * { pointer-events: auto; }
+
+/* Top-left: Stamina bar + Spirit bar stacked (exact Phase 4.36 pic 3) */
+.hud-left { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.statpill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 7px;
+  min-width: 108px;
+}
+.statpill .stam-ic { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; color: #f6cc5f; }
+.statpill .stam-ic svg { width: 14px; height: 14px; display: block; }
+.statpill .stam {
+  flex: 1; min-width: 72px; height: 10px;
+  border: 1.5px solid var(--ink); border-radius: 999px; background: #fff8ee; overflow: hidden;
+}
+.statpill .stam > i { display: block; height: 100%; background: linear-gradient(90deg, #8fdca0, #b8e890); transition: width 0.2s; }
+.statpill .stam.low > i { background: #ff8f8f; }
+.squadpill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 6px;
+  min-width: 118px; cursor: pointer;
+}
+.squadpill img { width: 16px; height: 16px; object-fit: contain; }
+.squadpill .spbar {
+  flex: 1; min-width: 48px; height: 8px;
+  border: 1.5px solid var(--ink); border-radius: 999px; background: #fff8ee; overflow: hidden;
+}
+.squadpill .spbar > i { display: block; height: 100%; background: linear-gradient(90deg, #a78bfa, #7c5fd8); transition: width 0.2s; }
+.squadpill .spn { font-size: 11px; font-weight: 700; color: var(--ink); white-space: nowrap; flex-shrink: 0; }
+
+/* In-coop cleanliness HUD pill (shown ONLY inside coop) */
+.cleanpill {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 6px;
+  min-width: 108px; cursor: pointer;
+}
+.cleanpill .clean-ic { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; flex: 0 0 15px; }
+.cleanpill .clean-bar {
+  flex: 1; min-width: 48px; height: 8px;
+  border: 1.5px solid var(--ink); border-radius: 999px; background: #fff8ee; overflow: hidden;
+}
+.cleanpill .clean-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #74d98d, #a5e67d); transition: width 0.2s; }
+.cleanpill .clean-txt { font-size: 11px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.cleanpill.warn { background: #fff0c8; border-color: #9e6516; }
+.cleanpill.warn .clean-bar > i { background: linear-gradient(90deg, #f6b94c, #f29d38); }
+.cleanpill.dirty { background: #ffd9d6; border-color: #a62b2b; animation: cleanPulse 1.3s ease-in-out infinite; }
+.cleanpill.dirty .clean-bar > i { background: linear-gradient(90deg, #ee6b63, #cc3b3b); }
+.cleanpill.dirty .clean-txt { color: #8c1e1e; }
+@keyframes cleanPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+
+/* Top-right: Clock row stacked cleanly over Money+Bell row (exact Phase 4.36 pic 3) */
+.hud-right { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.hud-time-row, .hud-money-row, .hud-fish-row { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+body.fishing-mode #hCoopClean,
+body.fishing-mode #hGoalChip { display: none !important; }
+@keyframes fReelDangerShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-2.5px, 1.5px, 0); }
+  50% { transform: translate3d(2.5px, -1.5px, 0); }
+  75% { transform: translate3d(-1.5px, -2px, 0); }
+}
+.f-reel-danger { animation: fReelDangerShake 0.14s linear infinite; }
+@keyframes fTimingPulse {
+  0% { transform: scale(1.16); opacity: 0.92; }
+  100% { transform: scale(0.92); opacity: 0.62; }
+}
+.f-timing-ring { animation: fTimingPulse 0.48s ease-in-out infinite alternate; }
+/* Sequential iOS 26 Liquid Glass 3-chevron directional ripple (nested <g> preserves spacing, zero blur!) */
+@keyframes fLgChevronWave {
+  0%, 100% { opacity: 0.54; transform: scale(0.95); }
+  38%      { opacity: 1;    transform: scale(1.06); }
+  72%      { opacity: 0.72; transform: scale(0.99); }
+}
+.f-lg-chev-1 { animation: fLgChevronWave 0.9s ease-in-out 0s infinite; transform-box: fill-box; transform-origin: center; }
+.f-lg-chev-2 { animation: fLgChevronWave 0.9s ease-in-out 0.16s infinite; transform-box: fill-box; transform-origin: center; }
+.f-lg-chev-3 { animation: fLgChevronWave 0.9s ease-in-out 0.32s infinite; transform-box: fill-box; transform-origin: center; }
+.timepill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+  font-size: 14.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.timepill .hud-date-chip { font-size: 11.5px; font-weight: 600; color: var(--ink2); }
+.wx { font-size: 11px; padding: 1px 7px; border-radius: 6px; border: 1.5px solid var(--ink); background: #c5e2f2; color: var(--ink); font-weight: 600; }
+.wx.rain, .wx.storm { background: #b8c7dc; }
+.wx.snow { background: #f2f7fb; }
+.luckpill {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px;
+  border: 2.5px solid var(--ink); border-radius: 10px; background: var(--parchment);
+  font-size: 12px; font-weight: 700; box-shadow: 0 3px 0 rgba(58, 34, 20, 0.3); white-space: nowrap;
+}
+.luckpill[data-l='2'], .luckpill[data-l='1'] { background: #fae49a; }
+.luckpill[data-l='-1'], .luckpill[data-l='-2'] { background: #d6cfe2; }
+.moneypill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 6px; font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+.moneypill img { width: 18px; height: 18px; object-fit: contain; }
+.bellbtn { position: relative; width: 34px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; overflow: visible; }
+.bellbtn svg { width: 18px; height: 18px; }
+.badge {
+  position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; line-height: 15px;
+  padding: 0 4px; border-radius: 999px; border: 1.5px solid var(--ink);
+  background: #df7262; color: #fff; font-size: 10.5px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+
+/* Notification popover — always anchored top-right directly under Money+Bell row */
+#notifPop {
+  position: fixed;
+  right: max(8px, env(safe-area-inset-right));
+  top: calc(max(8px, env(safe-area-inset-top)) + 76px);
+  left: auto;
+  width: min(86vw, 340px);
+  max-height: min(62vh, 300px);
+  overflow: auto;
+  padding: 8px;
+  z-index: var(--z-notif);
+  touch-action: pan-y;
+}
+#notifPop .np-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+#notifPop .np-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 6px 2px; border-bottom: 1px solid rgba(58, 34, 20, 0.15); font-size: 12.5px; line-height: 1.35; }
+#notifPop .np-row img { width: 22px; height: 22px; object-fit: contain; }
+#notifPop .np-row small { color: var(--ink2); font-size: 11px; }
+#notifPop .np-row.bad span { color: #8a2c2a; }
+.np-tabs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 6px; }
+.tab42 { border: 1.5px solid var(--ink); border-radius: 8px; background: #fff9ec; padding: 2px 8px; font-size: 12px; }
+.tab42.on { background: #f6cc5f; font-weight: 700; }
+
+/* Right-Edge Dock (above red ใช้ button, exact Phase 4.36 pic 3 & 5) */
+#rightDock {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 78px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  z-index: var(--z-dock);
+  pointer-events: none;
+}
+#rightDock button { pointer-events: auto; }
+#spBox {
+  position: fixed;
+  left: max(8px, env(safe-area-inset-left));
+  top: calc(max(8px, env(safe-area-inset-top)) + 74px);
+  width: min(80vw, 240px);
+  max-height: min(62vh, 360px);
+  overflow: auto;
+  padding: 8px;
+  z-index: var(--z-notif);
+  touch-action: pan-y;
+}
+#spBox .spbox-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12.5px; }
+#spBox .spbox-row {
+  width: 100%; display: flex; align-items: center; gap: 7px; padding: 5px 6px; margin-bottom: 4px;
+  border: 1.5px solid rgba(58, 34, 20, 0.25); border-radius: 10px; background: #fffaf0; text-align: left;
+}
+#spBox .spbox-row img { width: 22px; height: 22px; object-fit: contain; flex: 0 0 22px; }
+#spBox .spbox-row .grow { flex: 1; min-width: 0; font-size: 11.5px; }
+#spBox .spbox-row .grow small { color: var(--ink2); font-size: 10px; }
+#spBox .spbox-row .spbar { width: 100%; height: 6px; border: 1.5px solid var(--ink); border-radius: 999px; background: #fff; overflow: hidden; margin-top: 2px; }
+#spBox .spbox-row .spbar > i { display: block; height: 100%; background: linear-gradient(90deg, #a78bfa, #7c5fd8); }
+#spBox .spbox-row .spmeta { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; flex: 0 0 auto; line-height: 1.15; }
+#spBox .spbox-row .spen { font-size: 10px; font-weight: 700; color: #5b439f; white-space: nowrap; }
+#spBox .spbox-row .sphappy { font-size: 10px; font-weight: 700; color: #c9496e; white-space: nowrap; }
+#spBox .spbox-row .sphappy.warn { color: #b76810; }
+#spBox .spbox-row .sphappy.low { color: #c62828; }
+
+#hHub {
+  height: 36px;
+  padding: 0 10px;
+  gap: 5px;
+  border-radius: 10px;
+  border: 2.5px solid var(--ink);
+  background: linear-gradient(180deg, #915f38 0%, #6f4424 100%);
+  color: #fff8e6;
+  font-size: 12.5px;
+  font-weight: 700;
+  box-shadow: inset 0 1.5px 0 rgba(255, 232, 185, 0.38), 0 3px 0 var(--ink);
+  display: inline-flex;
+  align-items: center;
+}
+/* Compact square icon-only tool slot matching Phase 4.36 pic 5 */
+#tToolsToggle {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 11px;
+  border: 2.5px solid var(--ink);
+  background: linear-gradient(180deg, #915f38 0%, #6f4424 100%);
+  box-shadow: inset 0 1.5px 0 rgba(255, 232, 185, 0.38), 0 3px 0 var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+#tToolsToggle #tCurToolImg { width: 34px; height: 34px; object-fit: contain; background: var(--parchment); border-radius: 7px; border: 1.5px solid var(--ink); padding: 2px; }
+#tToolsToggle .seed-sub { position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; background: var(--parchment); border: 1.5px solid var(--ink); border-radius: 50%; object-fit: contain; }
+#tToolsToggle .badge { top: -6px; left: -6px; right: auto; }
+
+/* Exact Phase 4.36 wooden-bevel #hubPop (direct sibling of #rightDock at var(--z-hub)) */
+#hubPop {
+  position: fixed;
+  right: calc(max(12px, env(safe-area-inset-right)) + 94px);
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 78px);
+  width: min(244px, calc(100vw - 114px));
+  max-height: calc(100vh - 140px);
+  overflow-y: auto;
+  padding: 12px;
+  background: var(--parchment);
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 2px #cfa670, 0 5px 0 rgba(58, 34, 20, 0.34);
+  z-index: var(--z-hub);
+  animation: pop 0.16s ease-out;
+}
+#hubPop .hub-date { font-size: 12px; font-weight: 700; color: var(--ink); margin-bottom: 6px; }
+#hubPop .hub-grid { display: flex; flex-direction: column; gap: 7px; }
+#hubPop .hub-cat { font-size: 11px; font-weight: 700; color: #6e4a2b; text-align: center; padding-bottom: 3px; border-bottom: 1.5px solid rgba(110, 74, 43, 0.25); }
+#hubPop .hub-div { height: 1.5px; background: rgba(110, 74, 43, 0.22); margin: 1px 0; }
+#hubPop .hub-subrow { display: grid; gap: 7px; width: 100%; }
+#hubPop .hub-subrow-3 { grid-template-columns: repeat(3, 1fr); }
+#hubPop .hub-subrow-2 { grid-template-columns: repeat(2, 1fr); }
+#hubPop .iconbtn {
+  height: auto; min-height: 52px; padding: 6px 4px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border-radius: 10px;
+  border: 2px solid #5a381d;
+  background: linear-gradient(180deg, #f2d9b2 0%, #d8b27c 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 248, 230, 0.65), inset 0 -2px 0 rgba(120, 76, 38, 0.25), 0 2px 0 #4f2f18;
+}
+#hubPop .iconbtn:active { transform: translateY(1px); }
+#hubPop .iconbtn svg { width: 22px; height: 22px; }
+#hubPop .iconbtn .hl { font-size: 11px; font-weight: 700; color: var(--ink); line-height: 1.2; }
+
+/* Keyboard toolbar popup (hidden by default on touch, closable via Esc — Low #9) */
+#toolbar {
+  position: fixed;
+  right: calc(max(12px, env(safe-area-inset-right)) + 88px);
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 78px);
+  display: grid;
+  grid-template-columns: repeat(3, 48px);
+  gap: 5px;
+  padding: 6px;
+  max-height: calc(100vh - 150px);
+  overflow-y: auto;
+  background: linear-gradient(180deg, #865632 0%, #633b1d 100%);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: inset 0 1.5px 0 rgba(255, 224, 172, 0.36), 0 5px 0 rgba(58, 34, 20, 0.38);
+  z-index: var(--z-hub);
+  animation: pop 0.14s ease-out;
+}
+#toolbar .slot {
+  position: relative; width: 48px; height: 48px;
+  border: 2px solid var(--ink); border-radius: 9px;
+  background: var(--parchment); box-shadow: 0 2px 0 #3a2214;
+  display: flex; align-items: center; justify-content: center; padding: 0;
+}
+#toolbar .slot.sel { background: #f8da7c; box-shadow: inset 0 0 0 2px #c95d4c, 0 2px 0 #3a2214; }
+#toolbar .slot.empty422 img { opacity: 0.38; filter: grayscale(1); }
+#toolbar .slot img { width: 32px; height: 32px; object-fit: contain; }
+#toolbar .slot img.seed-sub { position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; padding: 1px; background: rgba(255, 248, 230, 0.92); border: 1px solid var(--ink); border-radius: 4px; }
+#toolbar .slot .k { position: absolute; left: 3px; top: 1px; font-size: 9px; color: var(--ink2); }
+#toolbar .slot .n { position: absolute; right: 3px; bottom: 0; font-size: 10px; font-weight: 700; }
+#toolbar .slot .lv { position: absolute; left: 3px; bottom: 3px; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ink); }
+#toolbar .slot .lv.l1 { background: #e08a4a; }
+#toolbar .slot .lv.l2 { background: #e8f0ff; }
+#toolbar .slot .lv.l3 { background: #ffd84a; }
+
+#toolname {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 16px);
+  background: var(--wood-dark); color: #fff8e6; border: 2px solid var(--ink); border-radius: 8px;
+  padding: 2px 10px; font-size: 12px; pointer-events: none; opacity: 0; transition: opacity 0.2s; white-space: nowrap;
+}
+#toolname.show { opacity: 1; }
+
+/* Cozy glass Toasts (Phase 4.36 p45.css fidelity: top-right under Money+Bell HUD, max 2) */
+#toasts {
+  position: fixed;
+  top: calc(max(8px, env(safe-area-inset-top)) + 76px);
+  right: max(8px, env(safe-area-inset-right));
+  left: auto;
+  transform: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  max-width: min(72vw, 340px);
+  pointer-events: none;
+  z-index: var(--z-toast);
+}
+#toasts .toast {
+  display: inline-flex; align-items: center; gap: 7px;
+  border-radius: 14px; padding: 6px 10px;
+  border: 2px solid #e6c67a;
+  border-left: 5px solid #f2c96b;
+  background: rgba(54, 32, 18, 0.96);
+  color: #fff8e8;
+  font-size: 12.5px; line-height: 1.35; max-width: 100%;
+  box-shadow: 0 6px 18px rgba(34, 18, 10, 0.34);
+  overflow: hidden;
+  transform: translateZ(0);
+  pointer-events: auto;
+  cursor: pointer;
+}
+#toasts .toast.good { background: rgba(34, 78, 42, 0.96); border-left-color: #82e673; }
+#toasts .toast.bad { background: rgba(128, 34, 34, 0.96); border-left-color: #ff7a7a; }
+#toasts .toast.out { opacity: 0; transform: translateX(8px); transition: opacity 0.18s, transform 0.18s; }
+#toasts .toast .tic {
+  width: 22px; height: 22px; flex: 0 0 22px; object-fit: contain;
+  background: rgba(255, 255, 255, 0.94); border-radius: 6px; padding: 1px;
+}
+#toasts .toast .tmsg { white-space: normal; word-break: break-word; }
+#toasts .toast .tcnt {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+#toasts .toast .tx {
+  background: transparent; border: 0; color: inherit; opacity: 0.78;
+  padding: 0 2px; font-size: 15px; line-height: 1; cursor: pointer; flex: 0 0 auto;
+}
+/* R6-A01-04 fix: place toasts at top-center while a modal is open so they NEVER occlude shop Buy buttons! */
+body.modal-open #toasts,
+body:has(#modal:not(.hidden)) #toasts {
+  top: max(8px, env(safe-area-inset-top));
+  bottom: auto;
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: center;
+  max-width: min(90vw, 420px);
+}
+body:has(#notifPop:not(.hidden)) #toasts { opacity: 0; pointer-events: none; }
+
+/* R6-A01-05 fix: hide mobile touch controls & right dock behind open modals (except dock-bottom interactive cards) */
+body.modal-open #touch,
+body.modal-open #rightDock {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none !important;
+}
+body.modal-open #touch *,
+body.modal-open #rightDock * {
+  pointer-events: none !important;
+}
+
+/* Touch controls — exact Phase 4.36 pic 3 bottom-right cluster */
+#touch { position: fixed; inset: auto 0 0 0; height: 0; pointer-events: none; z-index: var(--z-touch); }
+#touch button { touch-action: none; }
+#touch #joyZone { position: fixed; left: 0; top: 0; width: 46vw; bottom: 0; pointer-events: auto; touch-action: none; z-index: 13; }
+#touch .joy-base {
+  position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom));
+  width: 108px; height: 108px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 248, 242, 0.22) 0%, rgba(74, 44, 34, 0.34) 100%);
+  border: 3px solid rgba(255, 248, 242, 0.72);
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0.65; pointer-events: auto; touch-action: none; z-index: 14;
+}
+#touch .joy-base.active { opacity: 1; border-color: #ffe08a; }
+#touch .joy-base.floating { left: var(--jx); top: var(--jy); bottom: auto; transform: translate(-50%, -50%); }
+#touch .joy-knob { width: 44px; height: 44px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fffcf4 0%, #ebd2aa 65%, #b57c4b 100%); border: 2.5px solid var(--ink); pointer-events: none; }
+#touch .joy-ring { position: absolute; inset: 12px; border-radius: 50%; border: 2px dashed rgba(255, 255, 255, 0.38); pointer-events: none; }
+#touch .joy-arrows { position: absolute; inset: 6px; pointer-events: none; font-size: 9px; color: rgba(255, 255, 255, 0.55); }
+#touch .joy-arrows span { position: absolute; }
+#touch .joy-arrows span:nth-child(1) { top: 2px; left: 50%; transform: translateX(-50%); }
+#touch .joy-arrows span:nth-child(2) { bottom: 2px; left: 50%; transform: translateX(-50%); }
+#touch .joy-arrows span:nth-child(3) { left: 4px; top: 50%; transform: translateY(-50%); }
+#touch .joy-arrows span:nth-child(4) { right: 4px; top: 50%; transform: translateY(-50%); }
+
+/* Red ใช้ button (bottom-right anchor) */
+#touch .act {
+  position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
+  width: 66px; height: 66px; border-radius: 16px; border: 3px solid var(--ink);
+  background: linear-gradient(180deg, #df7262 0%, #b84b3a 100%);
+  color: #fff8e6; font-size: 18px; font-weight: 700;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.38), 0 4px 0 var(--ink);
+  pointer-events: auto; z-index: 21;
+}
+/* Quick-slot rounded square button (left of ใช้) */
+#touch .quick420 {
+  position: fixed; right: calc(max(12px, env(safe-area-inset-right)) + 84px); bottom: max(16px, env(safe-area-inset-bottom));
+  width: 54px; height: 54px; border-radius: 14px; border: 2.5px solid var(--ink);
+  background: linear-gradient(180deg, #fff6dc 0%, #e9c983 100%);
+  color: var(--ink); font-size: 10px; font-weight: 700;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.6), 0 3px 0 var(--ink);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px;
+  pointer-events: auto; z-index: 21;
+}
+#touch .quick420 img { width: 32px; height: 32px; object-fit: contain; pointer-events: none; }
+#touch .quick420 span { position: absolute; right: 4px; bottom: 1px; font-size: 9px; font-weight: 700; pointer-events: none; }
+#touch .quick420:active { transform: translateY(1px); }
+
+/* Merged Sprint + Bicycle (long-press 0.5s toggles bike!) */
+#touch .run-confirm {
+  position: fixed; right: calc(max(12px, env(safe-area-inset-right)) + 148px); bottom: max(16px, env(safe-area-inset-bottom));
+  width: 54px; height: 54px; border-radius: 14px; border: 2.5px solid var(--ink);
+  background: linear-gradient(180deg, #fbf0cf 0%, #dfc48e 100%);
+  color: var(--ink); font-size: 10px; font-weight: 700;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  pointer-events: auto; opacity: 0.78; z-index: 21;
+  box-shadow: 0 3px 0 var(--ink);
+}
+#touch .run-confirm.ready, #touch .run-confirm.bike422on { opacity: 1; background: linear-gradient(180deg, #fae288 0%, #e0a336 100%); }
+#touch .run-confirm.locked { opacity: 1; background: linear-gradient(180deg, #f3a64b 0%, #cf572c 100%); color: #fff8e6; }
+#touch .run-confirm img.bike422 { display: none; width: 28px; height: 28px; object-fit: contain; pointer-events: none; }
+#touch .run-confirm.bike422on img.bike422 { display: block; }
+#touch .run-confirm.bike422on svg { display: none; }
+
+/* Spirit เรียก / ขว้าง cleanly stacked directly above Quick Slot */
+#touch .sbtn {
+  position: fixed; right: calc(max(12px, env(safe-area-inset-right)) + 86px);
+  width: 50px; height: 42px; border-radius: 12px; border: 2.5px solid var(--ink);
+  background: #fff3b0; font-size: 11px; font-weight: 700;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0;
+  pointer-events: auto; z-index: 21; box-shadow: 0 2px 0 var(--ink);
+}
+#touch .sbtn img { width: 16px; object-fit: contain; }
+#touch .whis { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 66px); }
+#touch .thr { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 116px); background: #e2d4ff; }
+
+/* Separate bike button permanently hidden (merged into long-press #tRunConfirm!) */
+#tBike420 { display: none !important; }
+
+#ui.dlg #touch,
+body:has(#dialog:not(.hidden)) #rightDock,
+body:has(#dialog:not(.hidden)) #hubPop { display: none !important; }

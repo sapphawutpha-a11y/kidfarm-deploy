@@ -1,0 +1,211 @@
+/* Adaptive FPS & Window Focus/Blur Manager (Phase 5.2).
+ * - Mobile/touch caps active FPS at 30 (universal divisor of 60/90/120 Hz) to cut heat & battery.
+ * - Desktop runs up to 60 FPS active / 30 FPS idle.
+ * - Hidden tabs sleep Phaser's TimeStep (0 FPS) and wake with resetDelta() to avoid dt spikes.
+ * - Exposes setMaxFpsOverride() for AdaptiveQualityController and isFishingActive() for FishingScene. */
+import type Phaser from 'phaser';
+
+const POWER_KEY = 'mae-ploy-chicken-v2:power';
+const RATE: Record<number, number> = {
+  60: 1000 / 62,
+  30: 1000 / 31.8,
+  24: 1000 / 25,
+  20: 1000 / 21.2,
+  15: 1000 / 16,
+};
+
+export interface PowerHost {
+  getGame: () => Phaser.Game | null;
+  isBusy: () => boolean;
+  isTitleVisible: () => boolean;
+  isBlockingUI: () => boolean;
+  isFishingActive?: () => boolean;
+}
+
+export function detectMobileDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (window.matchMedia?.('(pointer: coarse)').matches) return true;
+  } catch {
+    // ignore
+  }
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+}
+
+interface LoopLike {
+  fpsLimit: number;
+  _limitRate: number;
+  sleeping?: boolean;
+  sleep?: () => void;
+  wake?: () => void;
+  resetDelta?: () => void;
+}
+
+export class PowerManager {
+  public mode: 'auto' | 'off' = 'auto';
+  public focused = true;
+  public hidden = false;
+  public readonly isMobile: boolean;
+  private lastInput = -Infinity;
+  private current = -1;
+  private sleeping = false;
+  private maxFpsOverride: number | null = null;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private host: PowerHost | null = null;
+
+  constructor(opts?: { isMobile?: boolean }) {
+    this.isMobile = opts?.isMobile ?? detectMobileDevice();
+    try {
+      const v = localStorage.getItem(POWER_KEY);
+      if (v === 'off' || v === 'auto') this.mode = v;
+    } catch {
+      // ignore
+    }
+    if (typeof document !== 'undefined') {
+      this.hidden = document.hidden;
+      document.addEventListener('visibilitychange', this.onVisibility);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('blur', this.onBlur);
+      window.addEventListener('focus', this.onFocus);
+      for (const ev of ['pointerdown', 'touchstart', 'keydown', 'wheel']) {
+        document.addEventListener(ev, this.onInput, { capture: true, passive: true });
+      }
+    }
+  }
+
+  private onVisibility = (): void => {
+    this.hidden = document.hidden;
+    if (!this.hidden) this.lastInput = performance.now();
+    this.tick();
+  };
+
+  private onBlur = (): void => {
+    this.focused = false;
+    this.tick();
+  };
+
+  private onFocus = (): void => {
+    this.focused = true;
+    this.lastInput = performance.now();
+    this.tick();
+  };
+
+  private onInput = (): void => {
+    this.lastInput = performance.now();
+    if (this.mode !== 'off' && !this.hidden) {
+      this.setFps(this.applyCap(this.isMobile ? 30 : 60));
+    }
+  };
+
+  attach(host: PowerHost): void {
+    this.host = host;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = setInterval(() => this.tick(), 250);
+    this.tick();
+  }
+
+  /** Bug #23 fix: pause clock when tab is hidden, or when window loses focus and pauseOnBlur is true. */
+  isPausedByFocus(pauseOnBlur: boolean): boolean {
+    return this.hidden || (pauseOnBlur && !this.focused);
+  }
+
+  setMode(m: 'auto' | 'off'): void {
+    this.mode = m;
+    try {
+      localStorage.setItem(POWER_KEY, m);
+    } catch {
+      // ignore
+    }
+    this.tick();
+  }
+
+  /** Adaptive Quality override (e.g. Tier 1/0 caps FPS to 20 in World or 24-30 in Fishing). */
+  setMaxFpsOverride(cap: number | null): void {
+    this.maxFpsOverride = cap && cap > 0 ? cap : null;
+    this.tick();
+  }
+
+  getMaxFpsOverride(): number | null {
+    return this.maxFpsOverride;
+  }
+
+  getCurrentFps(): number {
+    return this.hidden || this.sleeping ? 0 : this.current;
+  }
+
+  isLoopSleeping(): boolean {
+    return this.sleeping;
+  }
+
+  recentInput(): boolean {
+    return performance.now() - this.lastInput < 2500;
+  }
+
+  private applyCap(target: number): number {
+    if (this.maxFpsOverride !== null) return Math.min(target, this.maxFpsOverride);
+    return target;
+  }
+
+  /** Pure target FPS decision exposed for unit testing. */
+  decide(): number {
+    if (this.hidden) return 0;
+    const fishing = !!this.host?.isFishingActive?.();
+    const activeCap = this.isMobile ? 30 : 60;
+    if (fishing) return this.applyCap(activeCap);
+    if (this.mode === 'off') return this.applyCap(activeCap);
+    if (this.host?.isTitleVisible()) return this.applyCap(15);
+    if (this.recentInput() || this.host?.isBusy()) return this.applyCap(activeCap);
+    if (this.host?.isBlockingUI()) return this.applyCap(20);
+    return this.applyCap(this.isMobile ? 20 : 30);
+  }
+
+  private setFps(n: number): void {
+    const g = this.host?.getGame();
+    if (!g?.loop) return;
+    const loop = g.loop as unknown as LoopLike;
+
+    if (n <= 0) {
+      if (!this.sleeping) {
+        this.sleeping = true;
+        this.current = 0;
+        loop.sleep?.();
+      }
+      return;
+    }
+
+    if (this.sleeping) {
+      this.sleeping = false;
+      loop.resetDelta?.();
+      loop.wake?.();
+    }
+
+    if (this.current === n) return;
+    this.current = n;
+    // Tolerant fpsLimit prevents vsync miss dropping 30 FPS -> 20 FPS on 60/120Hz displays.
+    loop.fpsLimit = n === 60 ? 62 : n === 30 ? 31 : n;
+    loop._limitRate = RATE[n] ?? (1000 / (n + 1.5));
+  }
+
+  tick(): void {
+    this.setFps(this.decide());
+  }
+
+  destroy(): void {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibility);
+      for (const ev of ['pointerdown', 'touchstart', 'keydown', 'wheel']) {
+        document.removeEventListener(ev, this.onInput, { capture: true });
+      }
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('blur', this.onBlur);
+      window.removeEventListener('focus', this.onFocus);
+    }
+  }
+}

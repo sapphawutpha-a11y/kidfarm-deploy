@@ -1,0 +1,431 @@
+/* Minigames, contests, quests, album stats, story chapters, farmScore/farmRank (expanded 8 tiers!).
+ * Fixes Phase 4.36 bugs: #11 (s.coop.level score), L11 (contestDay null-guard). */
+import { BALANCE } from '../config/balance';
+import { CROPS } from '../data/crops';
+import {
+  ARENA_OPPONENTS,
+  CHAPTERS,
+  COLLECTION_MILESTONES,
+  COLLECTION_TABS,
+  PRESTIGE_PROJECTS,
+  QUEST_POOL,
+  RACE_BREED,
+  RACE_TIERS,
+  RANKS,
+} from '../data/story';
+import type { AllNpcId, LivestockKind } from '../types/data';
+import type { ActionResult, ArenaBattle, ArenaTurnEvent, Chicken, GameState, LivestockAnimal, QuestEntry } from '../types/state';
+import { calendar } from './calendar';
+import { aliveChickens, hearts } from './coop';
+import { allItems, grantItem, invTake, itemSellValue, parseEggKey } from './inventory';
+import { rand } from './rng';
+import { barnReady } from './ranch';
+import { clamp, hasOwn } from './validators';
+
+// ---------- Collection / Compendium ----------
+export function collectionStats(s: GameState) {
+  let total = 0;
+  let found = 0;
+  const byTab: Record<string, { found: number; total: number; pct: number }> = {};
+  for (const tab of COLLECTION_TABS) {
+    let tf = 0;
+    for (const k of tab.items) {
+      total++;
+      if (s.collection.discovered[k]) {
+        found++;
+        tf++;
+      }
+    }
+    byTab[tab.id] = { found: tf, total: tab.items.length, pct: Math.round((tf / tab.items.length) * 100) };
+  }
+  return { found, total, pct: total ? Math.round((found / total) * 100) : 0, byTab };
+}
+
+export function claimCollectionReward(s: GameState, pct: number): ActionResult {
+  const ms = COLLECTION_MILESTONES.find(m => m.pct === pct);
+  if (!ms) return { ok: false, reason: 'invalid' };
+  if (s.collection.rewardsClaimed.includes(pct)) return { ok: false, reason: 'already' };
+  if (collectionStats(s).pct < pct) return { ok: false, reason: 'locked' };
+  s.collection.rewardsClaimed.push(pct);
+  s.player.money += ms.prize;
+  s.stats.moneyEarned += ms.prize;
+  return { ok: true, prize: ms.prize, pct };
+}
+
+// ---------- Score & Expanded Rank (0..7) ----------
+export function farmScore(s: GameState): number {
+  const alive = aliveChickens(s);
+  const ranchAlive = s.ranch.animals.filter(a => a.alive);
+  const barnLevel = s.ranch.built ? (s.ranch.cap > 6 ? 2 : 1) : 0;
+  const ranchScore =
+    ranchAlive.reduce((a, x) => a + 40 + Math.floor((x.aff || 0) / 100) * 10, 0) + barnLevel * 120;
+  const petsOwned = Object.values(s.p3.pets).filter(Boolean).length;
+  const houseLv = Number(s.p43.done.house ?? 0);
+  const coopLv = s.coop.level ?? 1; // Bug #11 fix!
+  const upgScore = (coopLv > 1 ? (coopLv - 1) * 100 : 0) + houseLv * 150 + petsOwned * 80;
+  const prestigeScore = PRESTIGE_PROJECTS.reduce(
+    (sum, p) => sum + (s.p50.prestige[p.id] ? p.score : 0),
+    0
+  );
+  return (
+    s.stats.eggsShipped * 2 +
+    alive.reduce((a, c) => a + hearts(c) * 10, 0) +
+    alive.length * 30 +
+    Math.floor(s.stats.moneyEarned / 100) +
+    s.stats.hatched * 20 +
+    alive.filter(c => c.breed === 'golden').length * 300 +
+    s.spirits.length * 20 +
+    (s.spouse ? 200 : 0) +
+    (s.stats.fishCaught || 0) * 3 +
+    (s.p3.stats.questsDone || 0) * 25 +
+    (s.mine.deepest || 0) * 10 +
+    Object.values(s.npc).reduce((a, n) => a + Math.floor(n.aff / 100) * 5, 0) +
+    ranchScore +
+    upgScore +
+    prestigeScore
+  );
+}
+
+export function farmRank(score: number): string {
+  let r = RANKS[0];
+  for (const x of RANKS) if (score >= x.min) r = x;
+  return r.key;
+}
+
+export function checkStory(s: GameState): string[] {
+  const done: string[] = [];
+  while (s.story.chapter < CHAPTERS.length && CHAPTERS[s.story.chapter].check(s)) {
+    done.push(CHAPTERS[s.story.chapter].id);
+    s.story.chapter++;
+  }
+  if (s.story.chapter >= CHAPTERS.length && !s.story.ending) {
+    s.story.ending = true;
+    done.push('ending');
+  }
+  return done;
+}
+
+// ---------- Livestock Contest (null-guard fix L11) ----------
+export function contestDay(s: GameState, kind?: LivestockKind | null): boolean {
+  if (!kind || (kind !== 'cow' && kind !== 'sheep')) return false;
+  const c = calendar(s.time.day);
+  const d = BALANCE.P42.CONTEST[kind];
+  return c.season === d.season && c.date === d.date;
+}
+
+export function enterContest(s: GameState, animal: LivestockAnimal): ActionResult {
+  const kind = animal.kind;
+  const key = `${kind}-y${calendar(s.time.day).year}`;
+  if (!contestDay(s, kind)) return { ok: false, reason: 'notToday' };
+  if (s.p42.contest[key]) return { ok: false, reason: 'already' };
+  if (!animal.alive || animal.stage === 'baby') return { ok: false, reason: 'young' };
+  if (animal.sick) return { ok: false, reason: 'sick' };
+  const C = BALANCE.P42.CONTEST;
+  const h = Math.floor(clamp(animal.aff, 0, 1000) / 100);
+  // P2-28 fix: transparent deterministic baseline (no hidden RNG failure when meeting Gold hearts + health)
+  // and enforce minimum health (>= 50%) for Silver too
+  const score = h * 10 + animal.health * 0.3 + Math.max(0, s.luck.today || 0) * 2;
+  const win = h >= C.MIN_HEARTS && animal.health >= C.MIN_HEALTH && score >= 90;
+  const second = !win && h >= 5 && animal.health >= 50;
+  s.p42.contest[key] = win ? 'gold' : second ? 'silver' : 'lose';
+  let prize = 0;
+  if (win) {
+    prize = C.PRIZE;
+    s.player.money += prize;
+    s.stats.moneyEarned += prize;
+    grantItem(s, 'ribbon_gold', 1, { allowOverflow: true });
+    animal.gradeBonus = Math.min(3, (animal.gradeBonus ?? 0) + 1);
+  } else if (second) {
+    prize = Math.round(C.PRIZE / 3);
+    s.player.money += prize;
+    s.stats.moneyEarned += prize;
+    grantItem(s, 'ribbon_silver', 1, { allowOverflow: true });
+  }
+  return { ok: true, result: s.p42.contest[key], name: animal.name, prize };
+}
+
+// ---------- Chicken Race ----------
+export function raceEligible(s: GameState): Chicken[] {
+  return aliveChickens(s).filter(c => c.stage === 'adult' && !c.sick);
+}
+
+export function raceSpeed(c: Chicken): number {
+  const b = RACE_BREED[c.breed] ?? 1;
+  const h = hearts(c);
+  const hp = clamp(c.health, 1, 100) / 100;
+  return 14 * b * (0.85 + h * 0.03) * Math.sqrt(hp);
+}
+
+export function raceCanStart(s: GameState, cid: number, tierIdx: number): ActionResult {
+  const tier = RACE_TIERS[tierIdx];
+  const c = s.chickens.find(x => x.id === cid && x.alive);
+  if (!tier) return { ok: false, reason: 'tier' };
+  if (!c || c.stage !== 'adult') return { ok: false, reason: 'young' };
+  if (c.sick) return { ok: false, reason: 'sick' };
+  if (s.p3.race.today >= BALANCE.RACE_MAX_PER_DAY) return { ok: false, reason: 'limit' };
+  if (s.player.money < tier.fee) return { ok: false, reason: 'money' };
+  return { ok: true, c, tier };
+}
+
+export function raceStart(s: GameState, cid: number, tierIdx: number): ActionResult {
+  const chk = raceCanStart(s, cid, tierIdx);
+  if (!chk.ok) return chk;
+  const tier = RACE_TIERS[tierIdx];
+  const c = chk.c as Chicken;
+  s.player.money -= tier.fee;
+  s.p3.race.today++;
+  s.p3.race.races++;
+  const base = 14;
+  const ai = tier.ai.map(m => base * m * (0.96 + rand(s) * 0.08));
+  return { ok: true, you: raceSpeed(c), ai, tier, tierIdx };
+}
+
+export function raceFinish(s: GameState, cid: number, tierIdx: number, place: number): { money: number; place: number } {
+  const tier = RACE_TIERS[tierIdx];
+  const c = s.chickens.find(x => x.id === cid);
+  let money = 0;
+  if (place === 1) {
+    money = tier.prize;
+    s.p3.race.wins++;
+    s.p3.race.best[tier.id] = 1;
+  } else if (place === 2) {
+    money = tier.fee;
+  }
+  if (money) {
+    s.player.money += money;
+    s.stats.moneyEarned += money;
+  }
+  if (c) c.aff = clamp(c.aff + (place === 1 ? 30 : 10), 0, 1000);
+  return { money, place };
+}
+
+// ---------- Daily Quests ----------
+export function genQuests(s: GameState): void {
+  const p = s.p3;
+  p.questDay = s.time.day;
+  const cal = calendar(s.time.day);
+  const ids = Object.keys(QUEST_POOL);
+  const out: QuestEntry[] = [];
+  const hasBarn = barnReady(s);
+
+  for (let i = 0; i < BALANCE.QUESTS_PER_DAY && ids.length; i++) {
+    const npc = ids.splice(Math.floor(rand(s) * ids.length), 1)[0] as AllNpcId;
+    const rawPool = QUEST_POOL[npc];
+    const filt = rawPool.filter(([cat]) => {
+      if ((cat === 'milk' || cat === 'wool' || cat === 'cheese') && !hasBarn) return false;
+      if (!cat.startsWith('crop_')) return true;
+      const cid = cat.slice(5);
+      return !hasOwn(CROPS, cid) || CROPS[cid as keyof typeof CROPS].seasons.includes(cal.season);
+    });
+    const pool = filt.length ? filt : rawPool;
+    const [cat, a, b, unit] = pool[Math.floor(rand(s) * pool.length)];
+    const qty = a + Math.floor(rand(s) * (b - a + 1));
+    out.push({
+      id: s.time.day * 10 + i,
+      npc,
+      cat,
+      qty,
+      money: Math.round((qty * unit * 1.5) / 10) * 10,
+      aff: 40,
+      done: false,
+    });
+  }
+  p.quests = out;
+}
+
+export function questItems(s: GameState, cat: string): Array<[string, number]> {
+  const star = s.p34.starred;
+  return allItems(s)
+    .filter(([k]) => {
+      if (star[k]) return false;
+      if (cat === 'eggB') {
+        if (!k.startsWith('egg:')) return false;
+        const e = parseEggKey(k.slice(4));
+        return !!e && e.grade !== 'C' && e.breed !== 'golden';
+      }
+      if (cat === 'fish') return k.startsWith('fish_');
+      if (cat === 'dish') return k.startsWith('dish_');
+      if (cat === 'milk') return k.startsWith('milk_');
+      if (cat === 'wool') return k.startsWith('wool_');
+      if (cat === 'cheese') return k.startsWith('cheese_');
+      return k === cat;
+    })
+    .sort((x, y) => itemSellValue(x[0]) - itemSellValue(y[0]));
+}
+
+export function questHave(s: GameState, q: QuestEntry): number {
+  return questItems(s, q.cat).reduce((a, [, n]) => a + n, 0);
+}
+
+export function deliverQuest(s: GameState, qid: number): ActionResult {
+  const q = s.p3.quests.find(x => x.id === qid);
+  if (!q || q.done) return { ok: false, reason: 'none' };
+  const have = questHave(s, q);
+  if (have < q.qty) return { ok: false, reason: 'missing', have };
+  let left = q.qty;
+  for (const [k, n] of questItems(s, q.cat)) {
+    const take = Math.min(n, left);
+    invTake(s, k, take);
+    left -= take;
+    if (!left) break;
+  }
+  q.done = true;
+  s.player.money += q.money;
+  s.stats.moneyEarned += q.money;
+  const affMult = s.p50?.prestige?.prestige_festival ? 1 + BALANCE.PRESTIGE_BONUS.FESTIVAL_AFF_MULT : 1;
+  const affGain = Math.round(q.aff * affMult);
+  s.npc[q.npc].aff = clamp(s.npc[q.npc].aff + affGain, 0, 1000);
+  s.p3.stats.questsDone++;
+  return { ok: true, money: q.money, npc: q.npc, aff: affGain };
+}
+
+// ---------- Rooster Arena ----------
+export function fighterStats(s: GameState, c: Chicken) {
+  const h = hearts(c);
+  const isRooster = c.sex === 'rooster';
+  const breedBonus = {
+    native:  { hp: 1.05, atk: 1.05, def: 1.00, spd: 1.15, crit: 0.14 },
+    leghorn: { hp: 0.95, atk: 1.00, def: 0.95, spd: 1.25, crit: 0.16 },
+    rir:     { hp: 1.12, atk: 1.22, def: 1.05, spd: 0.95, crit: 0.12 },
+    silkie:  { hp: 1.05, atk: 0.98, def: 1.22, spd: 1.05, crit: 0.22 },
+    golden:  { hp: 1.22, atk: 1.25, def: 1.20, spd: 1.18, crit: 0.25 },
+  }[c.breed];
+  const sexMult = isRooster ? 1.22 : 1.0;
+  const healthMult = 0.5 + 0.5 * (Math.max(10, c.health) / 100);
+  const luckBonus = (s.luck.today || 0) * 1.5;
+  return {
+    maxHp: Math.round((58 + h * 9 + Math.min(24, c.ageDays * 0.6)) * breedBonus.hp * sexMult * healthMult),
+    atk: Math.round((12 + h * 2.2 + Math.min(8, c.ageDays * 0.2)) * breedBonus.atk * sexMult * healthMult + Math.max(0, luckBonus)),
+    def: Math.round((7 + h * 1.5) * breedBonus.def * sexMult * healthMult),
+    spd: Math.round((10 + h * 1.2) * breedBonus.spd),
+    crit: Math.min(0.45, breedBonus.crit + h * 0.012 + Math.max(0, (s.luck.today || 0) * 0.03)),
+  };
+}
+
+export function startArenaMatch(s: GameState, chickenId: number, tierIdx: number): ActionResult {
+  if (s.arena.foughtToday >= BALANCE.ARENA_MAX_PER_DAY) return { ok: false, reason: 'arena_limit' };
+  const c = s.chickens.find(x => x.id === chickenId && x.alive);
+  if (!c) return { ok: false, reason: 'no_chicken' };
+  if (c.stage === 'chick') return { ok: false, reason: 'too_young' };
+  if (c.sick) return { ok: false, reason: 'sick' };
+  const opp = ARENA_OPPONENTS[tierIdx];
+  if (!opp) return { ok: false, reason: 'invalid' };
+  if (s.player.money < opp.entry) return { ok: false, reason: 'money' };
+  s.player.money -= opp.entry;
+  s.arena.foughtToday++;
+  const ps = fighterStats(s, c);
+  const battle: ArenaBattle = {
+    turn: 1,
+    done: false,
+    winner: null,
+    tierIdx,
+    opp,
+    player: {
+      id: c.id, name: c.name, breed: c.breed, sex: c.sex,
+      hp: ps.maxHp, maxHp: ps.maxHp, atk: ps.atk, def: ps.def, spd: ps.spd, crit: ps.crit,
+      sp: 25, guarding: false,
+    },
+    enemy: {
+      id: opp.id, hp: opp.hp, maxHp: opp.hp, atk: opp.atk, def: opp.def, spd: opp.spd, crit: 0.12,
+      sp: 20, guarding: false,
+    },
+    log: [],
+  };
+  return { ok: true, battle };
+}
+
+function calcDamage(
+  attacker: { atk: number; crit: number },
+  defender: { def: number; guarding: boolean },
+  mult: number,
+  rngVal: number
+) {
+  const raw = attacker.atk * mult - defender.def * 0.45;
+  const variance = 0.9 + rngVal * 0.22;
+  let dmg = Math.max(4, Math.round(raw * variance));
+  const isCrit = rngVal > 1 - attacker.crit;
+  if (isCrit) dmg = Math.round(dmg * 1.45);
+  if (defender.guarding) dmg = Math.max(2, Math.round(dmg * 0.4));
+  return { dmg, isCrit };
+}
+
+export function arenaTurn(s: GameState, b: ArenaBattle, move: 'peck' | 'wing' | 'guard' | 'special'): ActionResult {
+  if (!b || b.done) return { ok: false, reason: 'done' };
+  const p = b.player;
+  const e = b.enemy;
+  p.guarding = false;
+  e.guarding = false;
+  const events: ArenaTurnEvent[] = [];
+  const er = rand(s);
+  const eMove: 'peck' | 'wing' | 'guard' | 'special' =
+    e.sp >= 100 ? 'special' : er < 0.52 ? 'peck' : er < 0.8 ? 'wing' : 'guard';
+  if (move === 'guard') p.guarding = true;
+  if (eMove === 'guard') e.guarding = true;
+
+  const pFirst = move === 'guard' ? true : eMove === 'guard' ? false : p.spd >= e.spd;
+  const order: Array<['player' | 'enemy', typeof move]> = pFirst
+    ? [['player', move], ['enemy', eMove]]
+    : [['enemy', eMove], ['player', move]];
+
+  for (const [who, mv] of order) {
+    if (p.hp <= 0 || e.hp <= 0) break;
+    const atk = who === 'player' ? p : e;
+    const def = who === 'player' ? e : p;
+    const rv = rand(s);
+    if (mv === 'guard') {
+      atk.sp = Math.min(100, atk.sp + 28);
+      events.push({ who, mv, dmg: 0, spGain: 28 });
+    } else if (mv === 'peck') {
+      const { dmg, isCrit } = calcDamage(atk, def, 1.0, rv);
+      def.hp = Math.max(0, def.hp - dmg);
+      atk.sp = Math.min(100, atk.sp + 22);
+      events.push({ who, mv, dmg, isCrit });
+    } else if (mv === 'wing') {
+      const { dmg, isCrit } = calcDamage(atk, def, 1.4, rv);
+      def.hp = Math.max(0, def.hp - dmg);
+      const recoil = Math.max(2, Math.round(atk.maxHp * 0.05));
+      atk.hp = Math.max(1, atk.hp - recoil);
+      atk.sp = Math.min(100, atk.sp + 30);
+      events.push({ who, mv, dmg, isCrit, recoil });
+    } else {
+      if (atk.sp < 100) {
+        const { dmg, isCrit } = calcDamage(atk, def, 1.0, rv);
+        def.hp = Math.max(0, def.hp - dmg);
+        atk.sp = Math.min(100, atk.sp + 22);
+        events.push({ who, mv: 'peck', dmg, isCrit });
+      } else {
+        atk.sp = 0;
+        const { dmg, isCrit } = calcDamage(atk, def, 2.05, rv);
+        def.hp = Math.max(0, def.hp - dmg);
+        events.push({ who, mv: 'special', dmg, isCrit });
+      }
+    }
+    if (mv !== 'guard' && def.guarding && def.hp > 0) {
+      const counter = Math.max(3, Math.round(def.atk * 0.55));
+      atk.hp = Math.max(0, atk.hp - counter);
+      events.push({ who: who === 'player' ? 'enemy' : 'player', mv: 'counter', dmg: counter });
+    }
+  }
+
+  b.log.push({ turn: b.turn, events });
+  b.turn++;
+  if (e.hp <= 0 || p.hp <= 0) {
+    b.done = true;
+    if (e.hp <= 0) {
+      b.winner = 'player';
+      s.player.money += b.opp.prize;
+      s.stats.moneyEarned += b.opp.prize;
+      s.arena.wins++;
+      s.arena.streak++;
+      s.stats.arenaWins++;
+      if (b.opp.tier > s.arena.bestTier) s.arena.bestTier = b.opp.tier;
+      if (!s.arena.trophies.includes(b.opp.id)) s.arena.trophies.push(b.opp.id);
+      const ch = s.chickens.find(x => x.id === p.id);
+      if (ch) ch.aff = Math.min(1000, ch.aff + 25);
+    } else {
+      b.winner = 'enemy';
+      s.arena.streak = 0;
+    }
+  }
+  return { ok: true, events, done: b.done, winner: b.winner };
+}

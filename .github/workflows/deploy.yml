@@ -26,7 +26,7 @@ on:
         type: boolean
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: deploy-kid-chicken-farmer
@@ -226,3 +226,43 @@ jobs:
             process.exit(1);
           });
           EOF
+
+      - name: Sync extracted files to app/
+        env:
+          ZIP_PATH: ${{ steps.target.outputs.zip_path }}
+        run: |
+          set -euo pipefail
+          CLEAN_DIR="$RUNNER_TEMP/kidfarm-clean"
+          rm -rf "$CLEAN_DIR"
+          mkdir -p "$CLEAN_DIR"
+          unzip -q -o "$ZIP_PATH" -d "$CLEAN_DIR"
+
+          # รองรับทั้ง ZIP ที่ไฟล์อยู่ที่ root และ ZIP ที่มีโฟลเดอร์ครอบ 1 ชั้น
+          SRC_DIR="$CLEAN_DIR"
+          if [ ! -f "$SRC_DIR/package.json" ]; then
+            CANDIDATE="$(find "$CLEAN_DIR" -mindepth 2 -maxdepth 2 -name package.json -not -path '*/node_modules/*' | head -n 1 || true)"
+            if [ -n "$CANDIDATE" ]; then
+              SRC_DIR="$(dirname "$CANDIDATE")"
+            fi
+          fi
+
+          # ลบของเก่าใน app/ แล้วแทนที่ด้วยไฟล์จาก ZIP เวอร์ชันล่าสุดแบบ mirror 100%
+          rm -rf app
+          mkdir -p app
+          cp -a "$SRC_DIR/." app/
+
+          ZIP_NAME="$(basename "$ZIP_PATH")"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A app/
+
+          if git diff --cached --quiet; then
+            echo "No changes in app/ for $ZIP_NAME"
+            exit 0
+          fi
+
+          git commit -m "chore: extract $ZIP_NAME to app/ [skip ci]"
+          git pull --rebase --autostash origin "$BRANCH_NAME"
+          git push origin "HEAD:$BRANCH_NAME"
+          echo "Synced $ZIP_NAME to app/ and pushed to $BRANCH_NAME"
+

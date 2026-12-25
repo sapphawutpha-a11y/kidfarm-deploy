@@ -1,0 +1,189 @@
+/* Unified Keyboard + Touch Analog Joystick + Escape Priority Manager (Phase 5.0).
+ * Fixes Phase 4.36:
+ *   #2  isSprinting() returns false while ridingBike === true
+ *   #6  Escape advances dialogue cleanly when no modal/popover/toolbar/arrange mode is open
+ *   L9  Escape closes #toolbar before opening Menu */
+import type { UIManager } from '../../ui';
+
+export interface InputHost {
+  ui: UIManager;
+  isPlaying: () => boolean;
+  isRidingBike: () => boolean;
+  unlockAudio: () => void;
+  onExitArrange: () => void;
+  onOpenMenu: () => void;
+  onOpenInventory: () => void;
+  onSelectTool: (idx: number) => void;
+  onCycleSeed: () => void;
+  onToggleBike: () => void;
+  getToolCount: () => number;
+  getToolIdx: () => number;
+  isSeedToolAt: (idx: number) => boolean;
+}
+
+export class InputManager {
+  public keys: Record<string, boolean> = {};
+  public analog = { x: 0, y: 0, active: false };
+  public sprinting = false;
+  private actionQueued = false;
+  private cmdQueue: string[] = [];
+  private touchFlag: boolean | null = null;
+  private host: InputHost | null = null;
+
+  attach(host: InputHost): void {
+    this.host = host;
+    window.addEventListener('keydown', e => this.onKeyDown(e));
+    window.addEventListener('keyup', e => {
+      this.keys[e.code] = false;
+    });
+    window.addEventListener('blur', () => this.clear());
+    this.lockIosSafariZoom();
+  }
+
+  /** Lock pinch-zoom and rapid-tap double-tap zoom on iOS Safari while keeping rapid button taps responsive. */
+  private lockIosSafariZoom(): void {
+    const prevent = (e: Event) => { e.preventDefault(); };
+    document.addEventListener('gesturestart', prevent, { passive: false });
+    document.addEventListener('gesturechange', prevent, { passive: false });
+    document.addEventListener('gestureend', prevent, { passive: false });
+    document.addEventListener('dblclick', prevent, { passive: false });
+    document.addEventListener(
+      'touchstart',
+      e => {
+        if (e.touches.length > 1) e.preventDefault();
+      },
+      { passive: false }
+    );
+    document.addEventListener(
+      'touchmove',
+      e => {
+        if (e.touches.length > 1) e.preventDefault();
+      },
+      { passive: false }
+    );
+  }
+
+  private onKeyDown(e: KeyboardEvent): void {
+    const h = this.host;
+    if (!h) return;
+    const target = e.target as HTMLElement | null;
+    const inField = !!(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'));
+    h.unlockAudio();
+
+    if (e.code === 'Escape' && !e.repeat) {
+      const ui = h.ui;
+      // Strict Escape priority chain: #hubPop -> #notifPop -> #toolbar -> modal -> arrange -> dialog -> Menu
+      if (ui.isHubOpen()) { if (inField) target?.blur(); ui.setHub(false); return; }
+      if (ui.isNotifOpen()) { if (inField) target?.blur(); ui.setNotifOpen(false); return; }
+      if (ui.isSpBoxOpen()) { if (inField) target?.blur(); ui.setSpBoxOpen(false); return; }
+      if (ui.isToolbarOpen()) { if (inField) target?.blur(); ui.closeToolbar(); return; }
+      if (ui.modalOpen) { if (inField) target?.blur(); ui.closeModal(); return; }
+      if (ui.arrangeMode) { if (inField) target?.blur(); h.onExitArrange(); return; }
+      if (ui.hasDialog()) { ui.advanceDialog(); return; }
+      if (!inField && h.isPlaying()) h.onOpenMenu();
+      return;
+    }
+
+    if (inField || !h.isPlaying()) return;
+    this.keys[e.code] = true;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+    if (e.repeat) return;
+
+    if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'Enter' || e.code === 'KeyJ') {
+      this.pressAction();
+      return;
+    }
+    if (h.ui.isBlocking()) return;
+
+    if (e.code === 'KeyI' || e.code === 'Tab' || e.code === 'KeyM') {
+      e.preventDefault();
+      if (e.code === 'KeyM') h.onOpenMenu();
+      else h.onOpenInventory();
+      return;
+    }
+    if (e.code === 'KeyB') { h.onToggleBike(); return; }
+    if (e.code === 'KeyF' || e.code === 'KeyQ') { this.cmd('whistle'); return; }
+    if (e.code === 'KeyT' || e.code === 'KeyR') { this.cmd('throw'); return; }
+    if (e.code === 'KeyX') { this.cmd('cycle'); return; }
+    if (e.code === 'KeyC') { h.onCycleSeed(); return; }
+    if (/^Digit[1-9]$/.test(e.code)) {
+      const i = Number(e.code.slice(5)) - 1;
+      if (i < h.getToolCount()) {
+        if (i === h.getToolIdx() && h.isSeedToolAt(i)) h.onCycleSeed();
+        else h.onSelectTool(i);
+      }
+    }
+  }
+
+  cmd(c: string): void {
+    if (this.host && !this.host.ui.isBlocking()) this.cmdQueue.push(c);
+  }
+
+  consumeCmd(): string | undefined {
+    return this.cmdQueue.shift();
+  }
+
+  dir(): { x: number; y: number } {
+    const k = this.keys;
+    let x = 0;
+    let y = 0;
+    if (k.ArrowLeft || k.KeyA) x -= 1;
+    if (k.ArrowRight || k.KeyD) x += 1;
+    if (k.ArrowUp || k.KeyW) y -= 1;
+    if (k.ArrowDown || k.KeyS) y += 1;
+    if (!x && !y && this.analog.active) {
+      x = this.analog.x;
+      y = this.analog.y;
+    }
+    return { x, y };
+  }
+
+  /** Bug #2 fix: sprinting is disabled while actively riding the bicycle. */
+  isSprinting(): boolean {
+    if (this.host?.isRidingBike()) return false;
+    return !!(this.keys.ShiftLeft || this.keys.ShiftRight || this.sprinting);
+  }
+
+  public onModalAction: (() => void) | null = null;
+
+  pressAction(): void {
+    const h = this.host;
+    if (!h) return;
+    if (h.ui.hasDialog()) {
+      h.ui.advanceDialog();
+      return;
+    }
+    if (h.ui.modalOpen) {
+      this.onModalAction?.();
+      return;
+    }
+    if (h.ui.isBlocking()) return;
+    this.actionQueued = true;
+  }
+
+  consumeAction(): boolean {
+    const a = this.actionQueued;
+    this.actionQueued = false;
+    return a;
+  }
+
+  isTouch(): boolean {
+    if (this.touchFlag === null) {
+      const q = window.location?.search ?? '';
+      if (/[?&]touch\b/.test(q)) this.touchFlag = true;
+      else if (/[?&]notouch\b/.test(q)) this.touchFlag = false;
+      else this.touchFlag = (navigator.maxTouchPoints > 0) || window.matchMedia?.('(pointer: coarse)').matches || false;
+    }
+    return this.touchFlag;
+  }
+
+  clear(): void {
+    for (const k of Object.keys(this.keys)) this.keys[k] = false;
+    this.analog.x = 0;
+    this.analog.y = 0;
+    this.analog.active = false;
+    this.sprinting = false;
+    this.actionQueued = false;
+    this.cmdQueue.length = 0;
+  }
+}

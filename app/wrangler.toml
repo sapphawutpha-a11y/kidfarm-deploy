@@ -1,0 +1,9 @@
+# Cloudflare Pages project config (Phase 3.4). Replace database_id after `wrangler d1 create mae-ploy-db`.
+name = "mae-ploy-chicken"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mae-ploy-db"
+database_id = "1841dbce-bc1c-44fc-9551-73a2add22e76"
