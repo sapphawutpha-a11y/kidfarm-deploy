@@ -64,7 +64,11 @@
 .hud-right { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
 .hud-time-row, .hud-money-row, .hud-fish-row { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
 body.fishing-mode #hCoopClean,
-body.fishing-mode #hGoalChip { display: none !important; }
+body.fishing-mode #hGoalChip,
+body.fishing-mode #hSquad { display: none !important; }
+body.fishing-mode #toasts {
+  top: calc(max(8px, env(safe-area-inset-top)) + 112px);
+}
 @keyframes fReelDangerShake {
   0%, 100% { transform: translate3d(0, 0, 0); }
   25% { transform: translate3d(-2.5px, 1.5px, 0); }

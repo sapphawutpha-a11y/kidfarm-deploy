@@ -355,6 +355,18 @@ export function migrateState(raw: GameState): GameState {
   s.p42.lastSaveMin = typeof s.p42.lastSaveMin === 'number' && Number.isFinite(s.p42.lastSaveMin) ? s.p42.lastSaveMin : null;
   s.p42.jobs = objOr(s.p42.jobs, {});
   s.p42.jobClock = finiteOr(s.p42.jobClock, 0);
+  // R1-P1-08 fix: validate nested quarrel & carpenter job schemas so corrupt objects never crash runtime
+  const rawQuarrel = s.p42.quarrel as unknown;
+  if (
+    rawQuarrel &&
+    typeof rawQuarrel === 'object' &&
+    typeof (rawQuarrel as { a?: unknown }).a === 'number' &&
+    typeof (rawQuarrel as { b?: unknown }).b === 'number'
+  ) {
+    s.p42.quarrel = rawQuarrel as typeof s.p42.quarrel;
+  } else {
+    s.p42.quarrel = null;
+  }
   s.p42.lastQuarrelDay = finiteOr(s.p42.lastQuarrelDay, 0);
   s.p42.checkpoints = Array.isArray(s.p42.checkpoints) ? s.p42.checkpoints : [];
   s.p42.ladderDay = finiteOr(s.p42.ladderDay, -1);
@@ -391,7 +403,17 @@ export function migrateState(raw: GameState): GameState {
   });
   s.p43.done = objOr(s.p43.done, {});
   s.p43.stumps = objOr(s.p43.stumps, {});
-  if (s.p43.job === undefined) s.p43.job = null;
+  const rawJob = s.p43.job as unknown;
+  if (
+    rawJob &&
+    typeof rawJob === 'object' &&
+    typeof (rawJob as { id?: unknown }).id === 'string' &&
+    Number.isFinite((rawJob as { daysLeft?: unknown }).daysLeft)
+  ) {
+    s.p43.job = rawJob as typeof s.p43.job;
+  } else {
+    s.p43.job = null;
+  }
   if (s.p43.axe == null) s.p43.axe = false;
   if (s.p43.chestBase == null) s.p43.chestBase = Math.max(BALANCE.P43.CHEST_BASE, chestCount);
 

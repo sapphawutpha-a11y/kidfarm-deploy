@@ -231,9 +231,6 @@ export function breed(s: GameState, a: LivestockAnimal): ActionResult {
   const took = consumeItem(s, 'breed_kit', 1);
   if (!took.ok) return { ok: false, reason: took.reason === 'starred' ? 'starred' : 'noKit' };
   a.pregnant = BALANCE.RANCH.PREG_DAYS;
-  a.ready = false;
-  a.readyGrade = null;
-  if (a.kind === 'sheep') a.woolDays = 0; // R6-A07-05 fix!
   return { ok: true, days: BALANCE.RANCH.PREG_DAYS };
 }
 
@@ -424,7 +421,8 @@ export function endDayRanch(
     }
 
     if (!fed) report.push({ key: 'rpt_animal_hungry', p: { name: a.name } });
-    if (a.pregnant > 0) {
+    const wasPregnant = a.pregnant > 0;
+    if (wasPregnant) {
       a.pregnant--;
       if (a.pregnant === 0) born.push(a);
     }
@@ -434,7 +432,7 @@ export function endDayRanch(
       fed &&
       !a.sick &&
       a.health >= 30 &&
-      !(a.pregnant > 0) &&
+      !wasPregnant &&
       (a.stage !== 'elder' || rand(s) < BALANCE.P45.ELDER_YIELD_CHANCE);
 
     if (a.kind === 'cow') {

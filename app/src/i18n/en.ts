@@ -1347,7 +1347,7 @@ export const EN: WidenedTranslationDict = {
       "village_rules": "Friendship Hearts, Shop Hours, Events & Marriage",
       "spirit_tbl": "All 3 Rice Sprite Types (Max 6 Squad)",
       "spirit_rules": "Recruiting, Granary Rice, Throwing & Growth Stages",
-      "fish_tbl": "All 10 Fish Species (Location / Season / Price)",
+      "fish_tbl": "All 22 Fish Species (Location / Season / Price)",
       "mine_tbl": "Ores & Gems Across All 20 Mine Floors",
       "upgrade_tbl": "Tool Upgrade Costs & Material Table (Petch's Smithy)",
       "cook_tbl": "All 20 Recipes (Ingredients / Unlock / Stamina / Sell)",
@@ -2083,7 +2083,8 @@ export const EN: WidenedTranslationDict = {
     "pet_err": {
       "already": "Already done today",
       "noFood": "No food (Uncle Sek sells it)",
-      "none": "No pet yet"
+      "none": "No pet yet",
+      "starred": "Pet food is starred/locked (unstar in bag first)"
     },
     "pet_hint": "Pet or feed every day so happiness does not drop · closer friends bring more gifts",
     "fridge_title": "Refrigerator",
@@ -2450,6 +2451,7 @@ export const EN: WidenedTranslationDict = {
     "hold_drag_hint": "Hold Reel to pull · Drag L/R/Down without lifting to Counter!",
     "counter_ok": "Great counter!"
   },
+  "no_money": "Not enough money",
   "quality_label": "Graphics Quality (Thermal)",
   "quality_tier_now": "Active tier: Tier {tier}/3",
   "quality_auto": "Auto",

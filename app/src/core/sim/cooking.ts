@@ -69,7 +69,9 @@ export function fishKeysSorted(s: GameState): string[] {
     .filter(k => {
       if (!k.startsWith('fish_') || s.inv[k] <= 0 || isStarred(s, k)) return false;
       const id = k.slice(5);
-      return hasOwn(FISH, id) && FISH[id as keyof typeof FISH].tier < 3;
+      if (!hasOwn(FISH, id)) return false;
+      const f = FISH[id as keyof typeof FISH];
+      return f.tier < 3 && !f.where.includes('deep_sea');
     })
     .sort((a, b) => {
       const fa = FISH[a.slice(5) as keyof typeof FISH];

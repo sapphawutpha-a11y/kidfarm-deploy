@@ -31,6 +31,7 @@ import {
   petOwned,
   rockDrop,
   tick,
+  toolBusy,
   veinDrop,
   type AllNpcId,
   type CropId,
@@ -285,23 +286,40 @@ export class GameController {
     window.addEventListener('pagehide', () => {
       if (this.s) void this.saveNow(true);
     });
+    // R2-P2-22 fix: reset quality warmup on tab return so GC/resume frame spikes never falsely downgrade tier
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) this.quality?.resetWarmup();
+    });
     Cloud.onStorageError = () => {
       this.ui.toast(
         isThai() ? 'พื้นที่เก็บข้อมูลเบราว์เซอร์เต็ม (ซิงก์คลาวด์อาจไม่สมบูรณ์)' : 'Browser storage full (cloud sync metadata may be incomplete)',
         'bad'
       );
     };
-    Cloud.onSyncError = () => {
+    Cloud.onExternalChange = () => {
       this.ui.toast(
         isThai()
-          ? 'ซิงก์เซฟคลาวด์ไม่สำเร็จ — เซฟในเครื่องยังปลอดภัย'
-          : 'Cloud sync failed — local save is safe',
+          ? 'พบการบันทึกจากแท็บอื่น — หยุดซิงก์แท็บนี้ไว้ชั่วคราว กรุณารีเฟรชหน้าเพื่อซิงก์ล่าสุด'
+          : 'Save updated in another tab — autosync paused here; please reload to stay in sync',
+        'bad'
+      );
+    };
+    Cloud.onSyncError = err => {
+      this.ui.toast(
+        err === 'auth_expired'
+          ? (isThai() ? 'เซสชันคลาวด์หมดอายุ — กรุณาเข้าสู่ระบบใหม่' : 'Cloud session expired — please sign in again')
+          : isThai()
+            ? 'ซิงก์เซฟคลาวด์ไม่สำเร็จ — เซฟในเครื่องยังปลอดภัย'
+            : 'Cloud sync failed — local save is safe',
         'bad'
       );
     };
     Cloud.onConflict = () => {
       if (this.s) {
+        const expectedEpoch = Cloud.epoch;
+        const expectedUser = Cloud.user;
         void this.reconcileCloud(this.s).then(chosen => {
+          if (Cloud.epoch !== expectedEpoch || Cloud.user !== expectedUser) return;
           if (chosen && chosen !== this.s) this.resume(chosen);
         });
       }
@@ -309,13 +327,17 @@ export class GameController {
     maybeInstallQaHook(this);
   }
 
+  private lastLocalCorrupt = false;
+
   async loadLocalSave(): Promise<GameState | null> {
+    this.lastLocalCorrupt = false;
     try {
       const save = await this.saver.load();
       this.saveIsDev = !!(save?.p41?.dev);
       return save;
     } catch {
-      // R5-A09-02 fix: preserve corrupt save in backup slot & warn user instead of silent overwrite!
+      // R5-A09-02 / R1-P1-08 fix: preserve corrupt save in backup slot & flag so cloud never silently overwrites!
+      this.lastLocalCorrupt = true;
       await this.saver.backupCorrupt('slot1');
       this.ui.toast(t('save_corrupt_backup'), 'bad');
       return null;
@@ -326,6 +348,11 @@ export class GameController {
     this.audio.unlock();
     const local = await this.loadLocalSave();
     const titleEl = $('#title');
+    if (this.lastLocalCorrupt) {
+      // R1-P1-08 fix: stop & let user see the corrupt-backup warning before pulling cloud or starting fresh
+      this.title.refreshIfVisible();
+      return;
+    }
     if (Cloud.user) {
       if (local) {
         titleEl?.classList.add('hidden');
@@ -334,7 +361,10 @@ export class GameController {
         return;
       }
       try {
+        const expectedEpoch = Cloud.epoch;
+        const expectedUser = Cloud.user;
         const remote = await Cloud.pull();
+        if (Cloud.epoch !== expectedEpoch || Cloud.user !== expectedUser) return;
         if (remote.ok && remote.data) {
           if (typeof remote.rev === 'number' && Number.isFinite(remote.rev)) Cloud.setRev(remote.rev);
           const st = deserialize(remote.data);
@@ -360,8 +390,11 @@ export class GameController {
   }
 
   async reconcileCloud(localSave: GameState): Promise<GameState | null> {
+    const expectedEpoch = Cloud.epoch;
+    const expectedUser = Cloud.user;
     try {
       const remote = await Cloud.pull();
+      if (Cloud.epoch !== expectedEpoch || Cloud.user !== expectedUser) return null;
       if (!remote.ok) return localSave;
       if (typeof remote.rev === 'number' && Number.isFinite(remote.rev)) {
         Cloud.setRev(remote.rev);
@@ -369,7 +402,7 @@ export class GameController {
       if (!remote.data) return localSave;
       const remoteState = deserialize(remote.data);
       const chosen = await this.activity.openCloudConflict(localSave, remoteState);
-      if (!chosen) return null;
+      if (!chosen || Cloud.epoch !== expectedEpoch || Cloud.user !== expectedUser) return null;
       if (chosen === localSave && Cloud.user) {
         Cloud.queue(serialize(localSave));
       } else if (chosen === remoteState) {
@@ -584,7 +617,7 @@ export class GameController {
             });
             rend.on(Phaser.Renderer.Events.RESTORE_WEBGL, () => {
               this.webglLost = false;
-              if (this.scene && this.s) {
+              if (this.scene && this.s && !this.inFishingScene) {
                 this.scene.interiors?.syncActiveRoom(this.scene.room);
                 this.scene.refreshWorld(this.s);
               }
@@ -785,10 +818,15 @@ export class GameController {
         this.pendingSave = false;
         await this.saver.save(st);
         if (Cloud.user) {
+          const expectedEpoch = Cloud.epoch;
+          const expectedUser = Cloud.user;
           await Cloud.pull().then(r => {
+            if (Cloud.epoch !== expectedEpoch || Cloud.user !== expectedUser) return;
             if (r.ok && typeof r.rev === 'number' && Number.isFinite(r.rev)) Cloud.setRev(r.rev);
           }).catch(() => null);
-          Cloud.queue(serialize(st));
+          if (Cloud.epoch === expectedEpoch && Cloud.user === expectedUser) {
+            Cloud.queue(serialize(st));
+          }
         }
         onOk(st);
       } catch (e) {
@@ -863,7 +901,18 @@ export class GameController {
       if (autosaveDue(this.s)) void this.saveNow(true, true);
     }
     if (r.passout) {
-      if (this.inFishingScene) this.exitFishingSpot();
+      if (this.inFishingScene) {
+        // R2-P1-01 fix: stop FishingScene & wait 2 rAF ticks so World wakes & renders before Morning Report opens!
+        this.sleeping = true;
+        this.exitFishingSpot();
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            this.sleeping = false;
+            this.sleep(true);
+          });
+        });
+        return;
+      }
       this.sleep(true);
     }
     const workMs = typeof performance !== 'undefined' ? performance.now() - t0 : 0;
@@ -875,6 +924,19 @@ export class GameController {
   /** Sleep World + Overlay and launch decoupled 2.5D Deep-Sea FishingScene (0 World CPU/GPU cost!). */
   enterFishingSpot(island: IslandId, hasBoat: boolean): void {
     if (!this.s || !this.game || this.inFishingScene) return;
+    // R2-P1-04 fix: block deep-sea fishing while rod is upgrading at Smithy
+    if (toolBusy(this.s, 'rod')) {
+      this.audio.sfx('error');
+      this.ui.toast(
+        isThai() ? 'เบ็ดตกปลากำลังอัปเกรดอยู่ที่โรงตีเหล็ก' : 'Your fishing rod is being upgraded at the Smithy',
+        'bad'
+      );
+      return;
+    }
+    // R2-P2-02 & R2-P2-03 fix: close any active modals/dialogs and clear held movement keys on entry
+    this.ui.closeModal();
+    this.ui.closeDialog();
+    this.input.clear();
     this.inFishingScene = true;
     this.scene?.interiors.unloadAll();
     this.game.scene.sleep('World');

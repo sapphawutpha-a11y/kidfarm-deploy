@@ -146,7 +146,7 @@ export function enterContest(s: GameState, animal: LivestockAnimal): ActionResul
 
 // ---------- Chicken Race ----------
 export function raceEligible(s: GameState): Chicken[] {
-  return aliveChickens(s).filter(c => c.stage === 'adult' && !c.sick);
+  return aliveChickens(s).filter(c => (c.stage === 'adult' || c.stage === 'elder') && !c.sick);
 }
 
 export function raceSpeed(c: Chicken): number {
@@ -160,7 +160,7 @@ export function raceCanStart(s: GameState, cid: number, tierIdx: number): Action
   const tier = RACE_TIERS[tierIdx];
   const c = s.chickens.find(x => x.id === cid && x.alive);
   if (!tier) return { ok: false, reason: 'tier' };
-  if (!c || c.stage !== 'adult') return { ok: false, reason: 'young' };
+  if (!c || (c.stage !== 'adult' && c.stage !== 'elder')) return { ok: false, reason: 'young' };
   if (c.sick) return { ok: false, reason: 'sick' };
   if (s.p3.race.today >= BALANCE.RACE_MAX_PER_DAY) return { ok: false, reason: 'limit' };
   if (s.player.money < tier.fee) return { ok: false, reason: 'money' };

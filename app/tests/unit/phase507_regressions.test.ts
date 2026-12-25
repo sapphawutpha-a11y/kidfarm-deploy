@@ -71,6 +71,7 @@ describe('Phase 5.07 regression suite (Round 13–14 fixes)', () => {
 
   it('R13-CARRY-RAIN: carried chicken returns to coop before rainy weather check in endDay', () => {
     const s = newGame();
+    s.rng = 42;
     s.weather.today = 'rain';
     s.chickens[0].health = 100;
     s.chickens[0].fedToday = true;

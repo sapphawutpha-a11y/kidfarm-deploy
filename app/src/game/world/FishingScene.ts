@@ -119,8 +119,30 @@ const ROD_PALETTES: readonly RodPalette[] = [
   { handle: 0x274738, cork: 0x9e792c, blank: 0xd9a432, tip: 0xedd174, highlight: 0xfbf0c2, eyelet: 0x382a16 },
 ];
 
-const SVG_REEL =
-  '<svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true" fill="none" stroke="rgba(255,255,255,0.94)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="12" y="18" width="13" height="13" rx="3"/><circle cx="29" cy="24.5" r="6.5"/><circle cx="29" cy="24.5" r="2" fill="rgba(255,255,255,0.94)"/><path d="M18.5 18v-4.5h10.5v4"/><path d="M35.5 24.5h5.5M39.5 21v7"/><path d="M12 22H8.5v5H12"/></svg>';
+// Two-layer Apple Minimal Rotary Reel Mechanism: stationary glass dial + visibly spinning crank arm & knob!
+const SVG_REEL_DIAL =
+  '<svg id="fReelDial" viewBox="0 0 64 64" width="60" height="60" aria-hidden="true" style="position:absolute;pointer-events:none;" fill="none">' +
+  '<circle cx="32" cy="32" r="24" stroke="rgba(255,255,255,0.34)" stroke-width="1.4" stroke-dasharray="2.5 5.5"/>' +
+  '<circle cx="32" cy="32" r="14.5" stroke="rgba(255,255,255,0.52)" stroke-width="1.35"/>' +
+  '<circle cx="32" cy="32" r="4.2" fill="rgba(255,255,255,0.92)" stroke="rgba(12,30,48,0.36)" stroke-width="1"/>' +
+  '</svg>';
+
+const SVG_REEL_CRANK =
+  '<svg id="fReelCrank" viewBox="0 0 64 64" width="60" height="60" aria-hidden="true" style="position:absolute;pointer-events:none;will-change:transform;" fill="none">' +
+  '<line x1="32" y1="32" x2="50" y2="32" stroke="rgba(12,30,48,0.42)" stroke-width="6.2" stroke-linecap="round"/>' +
+  '<line x1="32" y1="32" x2="50" y2="32" stroke="rgba(255,255,255,0.96)" stroke-width="3.6" stroke-linecap="round"/>' +
+  '<circle cx="51" cy="32" r="6.2" fill="rgba(12,30,48,0.36)"/>' +
+  '<circle cx="51" cy="32" r="4.8" fill="#ffffff" stroke="rgba(200,234,255,0.95)" stroke-width="1.2"/>' +
+  '</svg>';
+
+const SVG_CAST_ARC =
+  '<svg id="fCastIcon" viewBox="0 0 56 56" width="46" height="46" aria-hidden="true" style="position:absolute;pointer-events:none;transition:opacity 0.14s;" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M16 40 Q22 18 42 15" stroke="rgba(12,30,48,0.38)" stroke-width="4.4"/>' +
+  '<path d="M16 40 Q22 18 42 15" stroke="#ffffff" stroke-width="2.2"/>' +
+  '<path d="M35 11 L43 15 L37 22" stroke="rgba(12,30,48,0.38)" stroke-width="4.2"/>' +
+  '<path d="M35 11 L43 15 L37 22" stroke="#ffffff" stroke-width="2.1"/>' +
+  '<circle cx="15" cy="41" r="2.6" fill="#ffffff"/>' +
+  '</svg>';
 
 const TENSION_RING_R = 47;
 const TENSION_RING_CIRC = 2 * Math.PI * TENSION_RING_R;
@@ -165,13 +187,17 @@ export class FishingScene extends Phaser.Scene {
   private portraitDismissed = false;
   private catchBannerTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // Hold-and-Drag pointer state on bottom-right reel button
+  // Hold-and-Drag pointer state on bottom-right reel button + separate multi-touch swipe pointer
   private reelPointerId: number | null = null;
+  private swipePointerId: number | null = null;
   private dragOriginX = 0;
   private dragOriginY = 0;
   private dragKnobX = 0;
   private dragKnobY = 0;
   private dragFlashTimer = 0;
+  private reelSpinDeg = -35;
+  private reelSpinVel = 0;
+  private reelLineSpan = 0.55; // Smoothed 0..1 visual span for iOS Home-style dynamic reel line!
 
   // Tracking & throttles
   private wavePhase = 0;
@@ -189,8 +215,12 @@ export class FishingScene extends Phaser.Scene {
 
   private keyDownHandler: ((e: KeyboardEvent) => void) | null = null;
   private keyUpHandler: ((e: KeyboardEvent) => void) | null = null;
+  private blurHandler: (() => void) | null = null;
+  private visHandler: (() => void) | null = null;
   private resizeHandler: (() => void) | null = null;
   private winResizeHandler: (() => void) | null = null;
+  private loadCompleteHandler: (() => void) | null = null;
+  private loadErrorHandler: (() => void) | null = null;
 
   constructor() {
     super({ key: 'FishingScene', active: false });
@@ -205,33 +235,92 @@ export class FishingScene extends Phaser.Scene {
     this.lastEventSeqSeen = 0;
     this.lastTakeoffSeq = 0;
     this.lastLandingSeq = 0;
+    this.reelSpinDeg = -35;
+    this.reelSpinVel = 0;
+  }
+
+  private mountTopActionsEarly(): void {
+    this.topActionsEl?.remove();
+    const uiRoot = document.getElementById('ui') ?? document.body;
+    const hudRight = document.querySelector<HTMLElement>('#hud .hud-right');
+    const actRow = document.createElement('div');
+    actRow.id = 'fTopRightActions';
+    actRow.className = 'hud-fish-row';
+    actRow.style.cssText = 'pointer-events:auto;';
+    actRow.innerHTML = `
+      <button type="button" class="btn small sky" id="fSwitchBtn" style="display:none;padding:2px 9px;min-height:24px;font-size:11px;"></button>
+      <button type="button" class="btn small danger" id="fExitBtn" style="padding:2px 10px;min-height:24px;font-size:11.5px;"></button>
+    `;
+    const exitBtn = actRow.querySelector<HTMLButtonElement>('#fExitBtn');
+    if (exitBtn) {
+      exitBtn.textContent = t('deep_sea.btn_back');
+      exitBtn.addEventListener('click', () => this.initData.onExit());
+    }
+    actRow.querySelector('#fSwitchBtn')?.addEventListener('click', () => {
+      const s = this.initData.getState();
+      if (!s || !this.sim) return;
+      const list = unlockedIslands(s);
+      if (list.length <= 1) return;
+      const curIdx = list.indexOf(this.sim.island);
+      this.switchIsland(list[(curIdx + 1) % list.length]);
+    });
+    if (hudRight) {
+      hudRight.appendChild(actRow);
+    } else {
+      actRow.style.cssText =
+        'position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));z-index:32;display:flex;gap:6px;pointer-events:auto;';
+      uiRoot.appendChild(actRow);
+    }
+    this.topActionsEl = actRow;
   }
 
   create(): void {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanup());
 
     this.cameras.main.setBackgroundColor('#4aaee0');
+    // R1-P1-01 fix: mount Exit button & Escape handler BEFORE atlas download so load failures never soft-lock!
+    this.mountTopActionsEarly();
+    this.bindKeys();
+
     if (this.textures.exists('fishing_25d')) {
       this.setupScene();
       return;
     }
 
     const base = `${getAssetBaseUrl()}assets/atlases/`;
+    this.loadCompleteHandler = () => {
+      if (this.scene?.isActive('FishingScene')) {
+        this.setupScene();
+      } else if (this.textures.exists('fishing_25d')) {
+        // R1-P1-02 fix: if player exited mid-load, immediately free the late-arriving atlas from VRAM!
+        this.textures.remove('fishing_25d');
+      }
+    };
+    this.loadErrorHandler = () => {
+      if (!this.scene?.isActive('FishingScene')) return;
+      this.initData.onToast(t('deep_sea.btn_back'), 'bad');
+      this.initData.onExit();
+    };
     this.load.atlas('fishing_25d', `${base}fishing_25d_atlas.webp`, `${base}fishing_25d_atlas.json`);
-    this.load.once(Phaser.Loader.Events.COMPLETE, () => {
-      if (this.scene?.isActive('FishingScene')) this.setupScene();
-    });
+    this.load.once(Phaser.Loader.Events.COMPLETE, this.loadCompleteHandler);
+    this.load.once(Phaser.Loader.Events.FILE_LOAD_ERROR, this.loadErrorHandler);
     this.load.start();
   }
 
   /** Exposed strictly for ?qa=1 live visual verification. */
   qaDebugControl(
-    action: 'fight' | 'thrash' | 'jump' | 'skills' | 'companions0' | 'companions1' | 'companions3',
+    action: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'skills' | 'companions0' | 'companions1' | 'companions3',
     fishId?: FishId,
     slashDir?: SwipeDir
   ): void {
     if (!this.sim) return;
-    if (action === 'fight') {
+    if (action === 'cast_fly') {
+      this.sim.resetToCast();
+      this.sim.startAim();
+      this.sim.castPower = 0.8;
+      this.sim.releaseCast();
+      this.sim.step(GAME_CONFIG.CAST.FLY_DURATION * 0.45);
+    } else if (action === 'fight') {
       this.sim.beginFight(fishId ?? 'sailfish');
     } else if (action === 'thrash') {
       if (this.sim.state !== 'FIGHT') this.sim.beginFight(fishId ?? 'sailfish');
@@ -300,9 +389,12 @@ export class FishingScene extends Phaser.Scene {
     this.slashGfx = this.add.graphics().setDepth(46);
     this.caughtFishImg = this.add.image(0, 0, 'fishing_25d', 'fish_snapper_red').setDepth(50).setVisible(false);
 
-    // Full-screen 8-way slash directly on canvas (ONLY triggers during airborne JUMPING so water stays clean!)
+    // Full-screen 8-way slash directly on canvas (ONLY triggers during airborne JUMPING, ignoring reelPointerId!)
     this.input.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
       if (this.initData.isBlocked?.() || !this.sim || this.sim.state !== 'FIGHT' || this.sim.fishBehavior !== 'JUMPING') return;
+      const pid = (ptr.event as PointerEvent | undefined)?.pointerId ?? ptr.id;
+      if (this.reelPointerId !== null && pid === this.reelPointerId) return;
+      this.swipePointerId = pid;
       this.screenSwipeActive = true;
       this.screenSwipeOriginX = ptr.x;
       this.screenSwipeOriginY = ptr.y;
@@ -310,6 +402,8 @@ export class FishingScene extends Phaser.Scene {
     });
     this.input.on('pointermove', (ptr: Phaser.Input.Pointer) => {
       if (!this.screenSwipeActive || !ptr.isDown || !this.sim || this.sim.state !== 'FIGHT' || this.sim.fishBehavior !== 'JUMPING') return;
+      const pid = (ptr.event as PointerEvent | undefined)?.pointerId ?? ptr.id;
+      if (this.swipePointerId !== null && pid !== this.swipePointerId) return;
       this.pushSlashPoint(ptr.x, ptr.y, 0xffffff);
       const dx = ptr.x - this.screenSwipeOriginX;
       const dy = ptr.y - this.screenSwipeOriginY;
@@ -317,10 +411,15 @@ export class FishingScene extends Phaser.Scene {
         const dir = classifySwipeVector(dx, dy, this.sim.jumpSlashDir, 38);
         this.handleSwipe(dir);
         this.screenSwipeActive = false;
+        this.swipePointerId = null;
       }
     });
-    this.input.on('pointerup', () => {
-      this.screenSwipeActive = false;
+    this.input.on('pointerup', (ptr: Phaser.Input.Pointer) => {
+      const pid = (ptr.event as PointerEvent | undefined)?.pointerId ?? ptr.id;
+      if (this.swipePointerId === null || pid === this.swipePointerId) {
+        this.screenSwipeActive = false;
+        this.swipePointerId = null;
+      }
     });
 
     this.resizeHandler = () => this.layout();
@@ -330,7 +429,6 @@ export class FishingScene extends Phaser.Scene {
 
     this.mountHud();
     this.syncViewportSize();
-    this.bindKeys();
     this.ready = true;
     this.refreshHudMeta();
   }
@@ -567,7 +665,25 @@ export class FishingScene extends Phaser.Scene {
     this.refreshHudMeta();
   }
 
+  private resetHeldInputs(): void {
+    const hadHeld = this.spaceHeld || this.reelPointerId !== null;
+    this.spaceHeld = false;
+    this.reelPointerId = null;
+    this.swipePointerId = null;
+    this.screenSwipeActive = false;
+    this.dragKnobX = 0;
+    this.dragKnobY = 0;
+    if (hadHeld && this.sim) {
+      if (this.sim.state === 'CAST' && this.sim.castSubPhase === 'AIM') {
+        this.sim.resetToCast();
+      } else {
+        this.sim.setReeling(false);
+      }
+    }
+  }
+
   private bindKeys(): void {
+    if (this.keyDownHandler) return;
     this.keyDownHandler = (e: KeyboardEvent) => {
       if (e.repeat) return;
       if (e.code === 'F9') {
@@ -576,12 +692,16 @@ export class FishingScene extends Phaser.Scene {
         this.refreshHudMeta();
         return;
       }
-      if (this.initData.isBlocked?.()) return;
+      if (e.code === 'Escape') {
+        this.initData.onExit();
+        return;
+      }
+      if (this.initData.isBlocked?.() || !this.sim) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        // Fresh Space tap during JUMPING acts as jump QTE counter!
-        if (this.sim?.state === 'FIGHT' && this.sim.fishBehavior === 'JUMPING' && !this.spaceHeld) {
-          this.handleSwipe('down');
+        // R1-P1-03 fix: during JUMPING, only trigger 'down' if jumpSlashDir IS 'down' (never 87.5% wrong-swipe penalty!)
+        if (this.sim.state === 'FIGHT' && this.sim.fishBehavior === 'JUMPING' && !this.spaceHeld) {
+          if (this.sim.jumpSlashDir === 'down') this.handleSwipe('down');
           return;
         }
         this.spaceHeld = true;
@@ -604,8 +724,6 @@ export class FishingScene extends Phaser.Scene {
         this.handleSkill(2);
       } else if (e.code === 'Digit3') {
         this.handleSkill(3);
-      } else if (e.code === 'Escape') {
-        this.initData.onExit();
       }
     };
     this.keyUpHandler = (e: KeyboardEvent) => {
@@ -614,33 +732,21 @@ export class FishingScene extends Phaser.Scene {
         this.releaseCastOrReel();
       }
     };
+    // R2-P1-09 fix: clear latched inputs on window blur or tab hide so Space/Reel never stay stuck!
+    this.blurHandler = () => this.resetHeldInputs();
+    this.visHandler = () => {
+      if (document.hidden) this.resetHeldInputs();
+    };
     window.addEventListener('keydown', this.keyDownHandler);
     window.addEventListener('keyup', this.keyUpHandler);
+    window.addEventListener('blur', this.blurHandler);
+    document.addEventListener('visibilitychange', this.visHandler);
   }
 
   private mountHud(): void {
     this.hudEl?.remove();
-    this.topActionsEl?.remove();
+    if (!this.topActionsEl) this.mountTopActionsEarly();
     const uiRoot = document.getElementById('ui') ?? document.body;
-
-    // Mount compact Return / Switch Island actions cleanly inside main #hud .hud-right (right below Money + Bell!)
-    const hudRight = document.querySelector<HTMLElement>('#hud .hud-right');
-    const actRow = document.createElement('div');
-    actRow.id = 'fTopRightActions';
-    actRow.className = 'hud-fish-row';
-    actRow.style.cssText = 'pointer-events:auto;';
-    actRow.innerHTML = `
-      <button type="button" class="btn small sky" id="fSwitchBtn" style="display:none;padding:2px 9px;min-height:24px;font-size:11px;"></button>
-      <button type="button" class="btn small danger" id="fExitBtn" style="padding:2px 10px;min-height:24px;font-size:11.5px;"></button>
-    `;
-    if (hudRight) {
-      hudRight.appendChild(actRow);
-    } else {
-      actRow.style.cssText =
-        'position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));z-index:32;display:flex;gap:6px;pointer-events:auto;';
-      uiRoot.appendChild(actRow);
-    }
-    this.topActionsEl = actRow;
 
     const el = document.createElement('div');
     el.id = 'fishingHud';
@@ -678,10 +784,8 @@ export class FishingScene extends Phaser.Scene {
         <button type="button" class="btn small" id="fRotateDismiss" style="padding:1px 7px;min-height:20px;font-size:10.5px;"></button>
       </div>
 
-      <!-- Calm Liquid Sapphire Blue Bottom-Center Fish HP Bar (soft glass sheen, eye-friendly!) -->
-      <div id="fFishHpFloat" style="display:none;position:fixed;bottom:max(18px,calc(env(safe-area-inset-bottom) + 10px));left:50%;transform:translateX(-50%);width:min(176px,42vw);height:6.5px;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,0.18),rgba(10,26,44,0.34));border:1px solid rgba(255,255,255,0.34);box-shadow:inset 0 1px 0 rgba(255,255,255,0.32),0 1px 6px rgba(8,22,38,0.22);overflow:hidden;pointer-events:none;">
-        <div id="fHpFill" style="height:100%;width:100%;background:linear-gradient(180deg,#7ab9f5 0%,#4688d6 56%,#3470bc 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,0.55);border-radius:999px;transition:width 0.08s linear;"></div>
-      </div>
+      <!-- Minimal iOS Home-Indicator Dynamic Reel Line (NO HP bar! Contracts IN while reeling, expands OUT as fish pulls away!) -->
+      <div id="fReelLine" style="display:none;position:fixed;bottom:max(12px,calc(env(safe-area-inset-bottom) + 6px));left:50%;transform:translateX(-50%);width:136px;height:5px;border-radius:999px;background:rgba(255,255,255,0.92);box-shadow:0 1px 4px rgba(8,22,38,0.42),0 0 0 0.5px rgba(10,28,46,0.22);pointer-events:none;transition:background-color 0.16s,height 0.12s;will-change:width;"></div>
 
       <!-- Compact iOS 26 Liquid Glass 3-Chevron Airborne Jump-Only 8-Way Slash Arrow (ZERO blur, clear sky ONLY!) -->
       <div id="fSwipeGuide" style="position:fixed;left:0;top:0;display:none;align-items:center;justify-content:center;pointer-events:none;will-change:transform;"></div>
@@ -698,16 +802,19 @@ export class FishingScene extends Phaser.Scene {
         ${skSlotsHtml}
       </div>
 
-      <!-- Bottom-Right: iOS 26 Liquid Glass Reel Button + Thin Matte Circular Tension Ring -->
+      <!-- Bottom-Right: High-Contrast iOS 26 Liquid Glass Spinning Rotary Reel Button + Tension Ring -->
       <div id="fReelWrap" style="position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));width:104px;height:104px;display:flex;align-items:center;justify-content:center;pointer-events:none;">
         <svg id="fTensionSvg" viewBox="0 0 104 104" width="104" height="104" aria-hidden="true" style="position:absolute;inset:0;opacity:0;transition:opacity 0.16s;pointer-events:none;overflow:visible;">
-          <circle cx="52" cy="52" r="${TENSION_RING_R}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="3.2"/>
-          <circle id="fTensionArc" cx="52" cy="52" r="${TENSION_RING_R}" fill="none" stroke="#78cfa8" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="${TENSION_RING_CIRC.toFixed(2)}" stroke-dashoffset="${TENSION_RING_CIRC.toFixed(2)}" transform="rotate(-90 52 52)"/>
-          <line id="fGuardTick" x1="12.8" y1="64.8" x2="4.2" y2="67.5" stroke="#a2dce8" stroke-width="2.5" stroke-linecap="round" style="display:none;"/>
+          <circle cx="52" cy="52" r="${TENSION_RING_R}" fill="none" stroke="rgba(10,24,42,0.36)" stroke-width="5.2"/>
+          <circle cx="52" cy="52" r="${TENSION_RING_R}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="3.4"/>
+          <circle id="fTensionArc" cx="52" cy="52" r="${TENSION_RING_R}" fill="none" stroke="#78cfa8" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="${TENSION_RING_CIRC.toFixed(2)}" stroke-dashoffset="${TENSION_RING_CIRC.toFixed(2)}" transform="rotate(-90 52 52)"/>
+          <line id="fGuardTick" x1="12.8" y1="64.8" x2="4.2" y2="67.5" stroke="#a2dce8" stroke-width="2.6" stroke-linecap="round" style="display:none;"/>
         </svg>
-        <button type="button" id="fReelBtn" aria-label="reel" style="position:relative;width:82px;height:82px;border-radius:50%;border:1.5px solid rgba(255,255,255,0.78);background:linear-gradient(155deg,rgba(255,255,255,0.34) 0%,rgba(255,255,255,0.10) 48%,rgba(190,228,255,0.20) 100%);box-shadow:inset 0 1.5px 1px rgba(255,255,255,0.82),inset 0 -1.5px 2px rgba(10,30,52,0.22),0 4px 14px rgba(8,24,42,0.24);display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;padding:0;pointer-events:auto;transition:background 0.12s,border-color 0.12s;">
-          ${SVG_REEL}
-          <span id="fDragKnob" style="position:absolute;right:1px;bottom:6px;width:12px;height:12px;border-radius:50%;background:linear-gradient(180deg,#ffffff,#d8ecfa);box-shadow:inset 0 1px 0 #ffffff,0 1px 4px rgba(8,22,38,0.32);pointer-events:none;transition:transform 0.06s;"></span>
+        <button type="button" id="fReelBtn" aria-label="reel" style="position:relative;width:84px;height:84px;border-radius:50%;border:2px solid rgba(255,255,255,0.88);background:linear-gradient(155deg,rgba(255,255,255,0.40) 0%,rgba(255,255,255,0.14) 48%,rgba(185,228,255,0.24) 100%);box-shadow:0 0 0 1px rgba(10,28,46,0.34),inset 0 1.5px 1px rgba(255,255,255,0.88),inset 0 -2px 3px rgba(10,30,52,0.26),0 4px 14px rgba(8,24,42,0.28);display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;padding:0;pointer-events:auto;transition:background 0.12s,border-color 0.12s,transform 0.08s;">
+          ${SVG_REEL_DIAL}
+          ${SVG_REEL_CRANK}
+          ${SVG_CAST_ARC}
+          <span id="fDragKnob" style="position:absolute;right:0;bottom:4px;width:11px;height:11px;border-radius:50%;background:linear-gradient(180deg,#ffffff,#d8ecfa);box-shadow:0 0 0 1px rgba(10,28,46,0.35),0 1px 4px rgba(8,22,38,0.32);pointer-events:none;transition:transform 0.06s;"></span>
         </button>
       </div>
     `;
@@ -755,6 +862,8 @@ export class FishingScene extends Phaser.Scene {
       };
       reelBtn.addEventListener('pointerup', onEnd);
       reelBtn.addEventListener('pointercancel', onEnd);
+      // R2-P1-09 fix: clear latched reel if browser steals pointer capture
+      reelBtn.addEventListener('lostpointercapture', onEnd);
     }
 
     // Bind 3 Active Skill Slots
@@ -769,15 +878,6 @@ export class FishingScene extends Phaser.Scene {
       this.portraitDismissed = true;
       this.refreshHudMeta();
     });
-    actRow.querySelector('#fSwitchBtn')?.addEventListener('click', () => {
-      const s = this.initData.getState();
-      if (!s || !this.sim) return;
-      const list = unlockedIslands(s);
-      if (list.length <= 1) return;
-      const curIdx = list.indexOf(this.sim.island);
-      this.switchIsland(list[(curIdx + 1) % list.length]);
-    });
-    actRow.querySelector('#fExitBtn')?.addEventListener('click', () => this.initData.onExit());
   }
 
   private updateLiveHud(snap: DeepSeaSnapshot, fishScreenX: number, fishScreenY: number): void {
@@ -795,14 +895,26 @@ export class FishingScene extends Phaser.Scene {
       }
     }
 
-    // 2. Minimal Borderless Bottom-Center Fish HP Bar (no stars, sky & island 100% open!)
-    const hpFloat = el.querySelector<HTMLDivElement>('#fFishHpFloat');
-    if (hpFloat) {
-      const fighting = snap.state === 'FIGHT' && !!snap.fishId;
-      hpFloat.style.display = fighting ? 'block' : 'none';
-      if (fighting) {
-        const hpFill = hpFloat.querySelector<HTMLElement>('#fHpFill');
-        if (hpFill) hpFill.style.width = `${snap.fishHpPct.toFixed(1)}%`;
+    // 2. Minimal iOS Home-Indicator Dynamic Reel Line (NO HP bar! Contracts IN while reeling, expands OUT when fish pulls away!)
+    const reelLine = el.querySelector<HTMLDivElement>('#fReelLine');
+    if (reelLine) {
+      const showLine =
+        (snap.state === 'FIGHT' && !!snap.fishId) ||
+        (snap.state === 'CAST' && (snap.castSubPhase === 'FLYING' || snap.castSubPhase === 'WAITING_BITE'));
+      reelLine.style.display = showLine ? 'block' : 'none';
+      if (showLine) {
+        const maxPx = Math.min(210, Math.round(this.scale.width * 0.52));
+        const minPx = 18;
+        const wPx = Math.round(minPx + this.reelLineSpan * (maxPx - minPx));
+        reelLine.style.width = `${wPx}px`;
+        const farDanger = snap.state === 'FIGHT' && snap.distance >= snap.maxDistance * 0.80;
+        const taut = snap.state === 'FIGHT' && snap.reeling;
+        reelLine.style.height = taut ? '4.5px' : '5px';
+        reelLine.style.background = farDanger
+          ? 'rgba(255, 186, 178, 0.96)'
+          : taut
+            ? 'rgba(255, 255, 255, 0.98)'
+            : 'rgba(255, 255, 255, 0.88)';
       }
     }
 
@@ -909,6 +1021,17 @@ export class FishingScene extends Phaser.Scene {
     const fighting = snap.state === 'FIGHT';
     const danger = fighting && snap.tension > GAME_CONFIG.FIGHT.DANGER_MIN;
     const guarded = fighting && snap.lineGuardTimer > 0;
+    const castIdleOrAim = snap.state === 'CAST' && (snap.castSubPhase === 'IDLE' || snap.castSubPhase === 'AIM');
+
+    const reelDial = el.querySelector<SVGElement>('#fReelDial');
+    const reelCrank = el.querySelector<SVGElement>('#fReelCrank');
+    const castIcon = el.querySelector<SVGElement>('#fCastIcon');
+    if (castIcon) castIcon.style.opacity = castIdleOrAim ? '0.96' : '0';
+    if (reelDial) reelDial.style.opacity = castIdleOrAim ? '0.26' : '0.92';
+    if (reelCrank) {
+      reelCrank.style.opacity = castIdleOrAim ? '0.18' : '0.98';
+      reelCrank.style.transform = `rotate(${this.reelSpinDeg.toFixed(1)}deg)`;
+    }
 
     if (reelWrap) reelWrap.classList.toggle('f-reel-danger', danger);
     if (tenSvg) tenSvg.style.opacity = fighting ? '1' : '0';
@@ -929,18 +1052,20 @@ export class FishingScene extends Phaser.Scene {
     if (guardTick) guardTick.style.display = guarded ? 'block' : 'none';
 
     if (reelBtn) {
+      const aiming = snap.state === 'CAST' && snap.castSubPhase === 'AIM';
+      reelBtn.style.transform = aiming || snap.reeling ? 'scale(0.95)' : 'scale(1)';
       reelBtn.style.background = danger
-        ? 'linear-gradient(155deg,rgba(242,132,126,0.34) 0%,rgba(217,83,79,0.18) 52%,rgba(255,190,186,0.22) 100%)'
+        ? 'linear-gradient(155deg,rgba(242,132,126,0.38) 0%,rgba(217,83,79,0.22) 52%,rgba(255,190,186,0.26) 100%)'
         : guarded
-          ? 'linear-gradient(155deg,rgba(204,244,255,0.38) 0%,rgba(162,220,232,0.18) 52%,rgba(220,248,255,0.24) 100%)'
-          : snap.reeling
-            ? 'linear-gradient(155deg,rgba(255,255,255,0.44) 0%,rgba(255,255,255,0.16) 50%,rgba(196,232,255,0.26) 100%)'
-            : 'linear-gradient(155deg,rgba(255,255,255,0.34) 0%,rgba(255,255,255,0.10) 48%,rgba(190,228,255,0.20) 100%)';
+          ? 'linear-gradient(155deg,rgba(204,244,255,0.42) 0%,rgba(162,220,232,0.22) 52%,rgba(220,248,255,0.28) 100%)'
+          : snap.reeling || aiming
+            ? 'linear-gradient(155deg,rgba(255,255,255,0.50) 0%,rgba(255,255,255,0.20) 50%,rgba(196,232,255,0.30) 100%)'
+            : 'linear-gradient(155deg,rgba(255,255,255,0.40) 0%,rgba(255,255,255,0.14) 48%,rgba(185,228,255,0.24) 100%)';
       reelBtn.style.borderColor = danger
-        ? 'rgba(236, 128, 122, 0.94)'
+        ? 'rgba(236, 128, 122, 0.96)'
         : guarded
-          ? 'rgba(186, 236, 246, 0.92)'
-          : 'rgba(255, 255, 255, 0.8)';
+          ? 'rgba(186, 236, 246, 0.94)'
+          : 'rgba(255, 255, 255, 0.9)';
     }
 
     // 6. Debug Panel (hidden by default; toggle with F9 or SHOW_DEBUG = true)
@@ -1093,7 +1218,23 @@ export class FishingScene extends Phaser.Scene {
       let p2x = restTipX;
       let p2y = restTipY;
 
-      if (flex > 0.001) {
+      if (snap.state === 'CAST' && snap.castSubPhase === 'AIM') {
+        // Wind-up backswing animation while holding button to charge cast!
+        const charge = Math.max(0, Math.min(1, snap.castPower));
+        p2x = restTipX + charge * 48;
+        p2y = restTipY - charge * 26;
+        p1x = straightMidX + charge * 32;
+        p1y = straightMidY + charge * 20;
+      } else if (snap.state === 'CAST' && snap.castSubPhase === 'FLYING') {
+        // Energetic forward whip-cast throw + elastic tip rebound!
+        const u = Math.max(0, Math.min(1, snap.castFlyProgress));
+        const whip = Math.sin(Math.min(1, u * 2.4) * Math.PI) * (1 - u * 0.55);
+        const settle = Math.sin(u * Math.PI * 3.2) * (1 - u) * 0.35;
+        p2x = restTipX - whip * 92 + settle * 24;
+        p2y = restTipY + whip * 64 + settle * 18;
+        p1x = straightMidX - whip * 24;
+        p1y = straightMidY - whip * 42;
+      } else if (flex > 0.001) {
         // Tip sweeps dramatically across toward (fishX, fishY) with lively whip-tip droop!
         const targetPullX = restTipX + (fishScreenX - restTipX) * (0.42 + flex * 0.42) + shakeX;
         const targetPullY =
@@ -1124,25 +1265,29 @@ export class FishingScene extends Phaser.Scene {
       for (let i = 1; i <= segs; i++) {
         const u = i / segs;
         const [nx, ny] = bez(u);
-        const thick = Math.max(2.2, 13.5 * (1 - u * 0.82));
+        const thick = Math.max(2.6, 13.5 * (1 - u * 0.80));
         const col = u < 0.2 ? rodPal.handle : u < 0.32 ? rodPal.cork : u > 0.8 ? rodPal.tip : rodPal.blank;
+        // Subtle dark optical backing along upper tapered tip so thin tip never blends into bright sky/island!
+        if (u > 0.58) {
+          rg.lineStyle(thick + 2.0, 0x102436, 0.32);
+          rg.lineBetween(prevX, prevY, nx, ny);
+        }
         rg.lineStyle(thick, col, 1);
         rg.lineBetween(prevX, prevY, nx, ny);
         // Glossy specular highlight ridge along upper rod
-        rg.lineStyle(Math.max(1, thick * 0.26), rodPal.highlight, 0.72);
+        rg.lineStyle(Math.max(1.1, thick * 0.28), rodPal.highlight, 0.78);
         rg.lineBetween(prevX - 1, prevY - 1, nx - 1, ny - 1);
         prevX = nx;
         prevY = ny;
       }
 
-      // Draw 5 sleek integrated metallic rod guide brackets hugging the Bezier spine (no floating wireframe circles!)
+      // Draw 5 sleek integrated metallic rod guide brackets hugging the Bezier spine
       for (const u of [0.38, 0.54, 0.69, 0.83, 0.96]) {
         const [gx, gy] = bez(u);
         const [gx2, gy2] = bez(Math.min(1, u + 0.02));
         const tx = gx2 - gx;
         const ty = gy2 - gy;
         const tl = Math.hypot(tx, ty) || 1;
-        // Outward normal pointing slightly up-right off the rod spine
         const nx = ty / tl;
         const ny = -tx / tl;
         const gr = 3.2 * (1 - u * 0.48);
@@ -1152,21 +1297,52 @@ export class FishingScene extends Phaser.Scene {
         rg.strokeCircle(gx + nx * (gr + 0.8), gy + ny * (gr + 0.8), gr);
       }
 
-      // Natural translucent silver-ivory monofilament fishing line (shifts calmly to muted coral-red at danger tension!)
-      if (snap.state === 'FIGHT' || (snap.state === 'CAST' && (snap.castSubPhase === 'FLYING' || snap.castSubPhase === 'WAITING_BITE'))) {
+      // Minimal High-Contrast Rod-Tip Sight Bead (clean white-gold ferrule clearly visible on sky, rocks & sea!)
+      rg.fillStyle(0x102436, 0.44);
+      rg.fillCircle(p2x, p2y, 4.4);
+      rg.fillStyle(0xffffff, 0.96);
+      rg.fillCircle(p2x, p2y, 2.8);
+      rg.fillStyle(rodPal.tip, 1);
+      rg.fillCircle(p2x, p2y, 1.45);
+
+      // Compute active lure/line tip position (handles dangling AIM lure, parabolic FLYING cast, bobbing WAIT, and FIGHT!)
+      const isAiming = snap.state === 'CAST' && snap.castSubPhase === 'AIM';
+      const isFlying = snap.state === 'CAST' && snap.castSubPhase === 'FLYING';
+      const isWaiting = snap.state === 'CAST' && snap.castSubPhase === 'WAITING_BITE';
+      if (snap.state === 'FIGHT' || isAiming || isFlying || isWaiting) {
+        let lx = fishScreenX;
+        let ly = snap.state === 'FIGHT' ? fishScreenY : waterSurfaceY;
+        if (isAiming) {
+          lx = p2x + Math.sin(this.wavePhase * 4.5) * 4;
+          ly = p2y + 24;
+        } else if (isFlying) {
+          const u = Math.max(0, Math.min(1, snap.castFlyProgress));
+          const easeU = 1 - Math.pow(1 - u, 1.35);
+          lx = p2x + (fishScreenX - p2x) * easeU;
+          ly = p2y + (waterSurfaceY - p2y) * easeU - 4 * 124 * u * (1 - u);
+        } else if (isWaiting) {
+          ly = waterSurfaceY + Math.sin(this.wavePhase * 4) * 2.5;
+        }
+
         const lineCol =
           snap.lineGuardTimer > 0
             ? 0xa6dce8
             : snap.tension > GAME_CONFIG.FIGHT.DANGER_MIN
               ? 0xd9534f
               : 0xf4f7f5;
-        const lx = fishScreenX;
-        const ly = snap.state === 'FIGHT' ? fishScreenY : waterSurfaceY;
-        const slack = snap.state === 'FIGHT' ? (snap.reeling ? 3.5 : Math.max(9, (100 - snap.tension) * 0.36)) : 14;
+        const slack =
+          snap.state === 'FIGHT'
+            ? (snap.reeling ? 3.5 : Math.max(9, (100 - snap.tension) * 0.36))
+            : isAiming
+              ? 3
+              : isFlying
+                ? 18
+                : 12;
         const midX = (p2x + lx) * 0.5;
         const midY = (p2y + ly) * 0.5 + slack;
 
-        rg.lineStyle(snap.state === 'FIGHT' ? 1.55 : 1.2, lineCol, snap.tension > GAME_CONFIG.FIGHT.DANGER_MIN ? 0.9 : 0.74);
+        // Subtle dark contrast shadow under line so thin monofilament stays readable over sunlit sea & sky
+        rg.lineStyle(snap.state === 'FIGHT' ? 3.2 : 2.5, 0x0e2236, 0.28);
         rg.beginPath();
         rg.moveTo(p2x, p2y);
         const lSegs = 10;
@@ -1176,6 +1352,33 @@ export class FishingScene extends Phaser.Scene {
           rg.lineTo(omt * omt * p2x + 2 * omt * u * midX + u * u * lx, omt * omt * p2y + 2 * omt * u * midY + u * u * ly);
         }
         rg.strokePath();
+
+        rg.lineStyle(snap.state === 'FIGHT' ? 1.75 : 1.4, lineCol, snap.tension > GAME_CONFIG.FIGHT.DANGER_MIN ? 0.94 : 0.84);
+        rg.beginPath();
+        rg.moveTo(p2x, p2y);
+        for (let i = 1; i <= lSegs; i++) {
+          const u = i / lSegs;
+          const omt = 1 - u;
+          rg.lineTo(omt * omt * p2x + 2 * omt * u * midX + u * u * lx, omt * omt * p2y + 2 * omt * u * midY + u * u * ly);
+        }
+        rg.strokePath();
+
+        // Crisp Minimal Red-Ivory Bobber/Lure Marker during CAST (AIM / FLYING / WAITING_BITE) so the cast arc & landing pop clearly!
+        if (isAiming || isFlying || isWaiting) {
+          if (isWaiting) {
+            const rip = 10 + ((this.wavePhase * 14) % 16);
+            const ripAlpha = Math.max(0, 1 - (rip - 10) / 16) * 0.62;
+            rg.lineStyle(1.4, 0xffffff, ripAlpha);
+            rg.strokeEllipse(lx, waterSurfaceY + 1, rip * 2.1, rip * 0.65);
+          }
+          const br = isFlying ? 4.6 : 4.2;
+          rg.fillStyle(0x102436, 0.42);
+          rg.fillCircle(lx, ly, br + 1.5);
+          rg.fillStyle(0xffffff, 0.98);
+          rg.fillCircle(lx, ly + 0.6, br);
+          rg.fillStyle(0xe0584f, 1);
+          rg.fillCircle(lx, ly - 1.0, br * 0.78);
+        }
       }
     }
   }
@@ -1194,25 +1397,45 @@ export class FishingScene extends Phaser.Scene {
     if (!blocked) this.sim.step(dtSec);
     const snap = this.sim.snapshot();
 
-    // Scale wave & splash visuals cleanly with slow-mo timeScale (0.55 during JUMPING!)
+    // Scale wave & splash visuals cleanly with slow-mo timeScale
     const visDt = blocked ? 0 : dtSec * snap.timeScale;
     this.wavePhase += visDt * 1.9;
     if (this.dragFlashTimer > 0) this.dragFlashTimer = Math.max(0, this.dragFlashTimer - dtSec);
+
+    // Smooth rotary reel crank velocity (spins briskly when reeling, coasts naturally on release!)
+    const targetSpin = snap.state === 'FIGHT' && snap.reeling ? 460 + snap.tension * 2.2 : snap.state === 'CAST' && snap.castSubPhase === 'FLYING' ? -320 : 0;
+    this.reelSpinVel += (targetSpin - this.reelSpinVel) * Math.min(1, dtSec * 9.5);
+    this.reelSpinDeg = (this.reelSpinDeg + this.reelSpinVel * dtSec) % 360;
 
     const { width, height } = this.scale;
     const horizonY = Math.round(height * 0.34);
     const land = width >= height;
 
-    // 2.5D Fish Projection from distance (sky & island open above with zero bulky top-center box!)
+    // 2.5D Fish Projection & Unified iOS-Home Reel-Line Span (expands OUT on cast/thrash/run, contracts IN while reeling!)
     const distNorm = Math.max(
       0,
       Math.min(1, (snap.distance - GAME_CONFIG.FIGHT.MIN_DISTANCE) / Math.max(1, snap.maxDistance - GAME_CONFIG.FIGHT.MIN_DISTANCE))
     );
-    const proj = project25D(1.35 + distNorm * 4.8, horizonY + 34, height * 0.82);
+    const hpNorm = Math.max(0, Math.min(1, snap.fishHpPct / 100));
+    let targetSpan = 0.55;
+    if (snap.state === 'CAST' && snap.castSubPhase === 'FLYING') {
+      targetSpan = 0.06 + snap.castFlyProgress * (0.48 + snap.castPower * 0.24);
+    } else if (snap.state === 'CAST' && snap.castSubPhase === 'WAITING_BITE') {
+      targetSpan = 0.54 + snap.castPower * 0.22;
+    } else if (snap.state === 'FIGHT') {
+      const combined = Math.min(1, distNorm * 0.62 + hpNorm * 0.38);
+      const capturePull = distNorm > 0.8 ? combined : combined * (0.20 + 0.80 * Math.sqrt(hpNorm));
+      const reelImpulse = snap.reeling ? -0.045 : snap.fishBehavior === 'THRASH_SIDE' ? 0.055 : 0.015;
+      targetSpan = Math.max(0.02, Math.min(1, capturePull + reelImpulse));
+    }
+    this.reelLineSpan += (targetSpan - this.reelLineSpan) * Math.min(1, dtSec * 11);
+
+    const visualDist = snap.state === 'FIGHT' ? Math.max(0, Math.min(1, this.reelLineSpan)) : distNorm;
+    const proj = project25D(1.15 + visualDist * 5.6, horizonY + 28, height * 0.84);
     const waterSurfaceY = proj.y;
     const perspScale = proj.scale;
     const fishScreenX = width * (0.5 + snap.fishX * 0.36);
-    const jumpScaleMult = 0.72 + (1 - distNorm) * 0.58;
+    const jumpScaleMult = 0.72 + (1 - visualDist) * 0.58;
     const minJumpY = Math.max(82, horizonY * 0.62);
     const maxVisualJump = Math.max(68, waterSurfaceY - minJumpY);
     const visualJumpOffset =
@@ -1321,15 +1544,9 @@ export class FishingScene extends Phaser.Scene {
       }
     }
 
-    // Update bobber (CAST waiting)
+    // Atlas bobber sprite hidden during procedural minimal bobber rendering (zero duplicate bobbers!)
     if (this.bobberImg) {
-      const showBob = snap.state === 'CAST' && (snap.castSubPhase === 'FLYING' || snap.castSubPhase === 'WAITING_BITE');
-      this.bobberImg.setVisible(showBob);
-      if (showBob) {
-        this.bobberImg
-          .setPosition(fishScreenX, waterSurfaceY + Math.sin(this.wavePhase * 4) * 3)
-          .setScale(0.7 + perspScale * 0.7);
-      }
+      this.bobberImg.setVisible(false);
     }
 
     // Update 2.5D Fish Sprite (distance scaling + airborne parabola + pitch rotation!)
@@ -1341,8 +1558,8 @@ export class FishingScene extends Phaser.Scene {
         if (this.fishImg.frame?.name !== fKey && this.textures.get('fishing_25d')?.has(fKey)) {
           this.fishImg.setTexture('fishing_25d', fKey);
         }
-        // Sleeker, ~40% smaller 2.5D fish scaling (0.42x..0.90x on landscape, 0.36x..0.77x on portrait)
-        const fScale = (0.42 + (1 - distNorm) * 0.48) * (land ? 1.0 : 0.86);
+        // Sleeker 2.5D fish scaling synchronized with visualDist (grows visibly nearer while reeling in!)
+        const fScale = (0.38 + (1 - visualDist) * 0.54) * (land ? 1.0 : 0.86);
         const wiggle =
           snap.fishBehavior === 'THRASH_SIDE'
             ? Math.sin(nowMs * 0.032) * 0.24
@@ -1401,9 +1618,15 @@ export class FishingScene extends Phaser.Scene {
 
   private cleanup(): void {
     this.ready = false;
+    // R1-P1-02 fix: cancel pending atlas load listeners so exiting mid-load never leaks VRAM!
+    if (this.loadCompleteHandler) { this.load.off(Phaser.Loader.Events.COMPLETE, this.loadCompleteHandler); this.loadCompleteHandler = null; }
+    if (this.loadErrorHandler) { this.load.off(Phaser.Loader.Events.FILE_LOAD_ERROR, this.loadErrorHandler); this.loadErrorHandler = null; }
+    if (this.load.isLoading()) this.load.reset();
     if (this.catchBannerTimer) { clearTimeout(this.catchBannerTimer); this.catchBannerTimer = null; }
     if (this.keyDownHandler) { window.removeEventListener('keydown', this.keyDownHandler); this.keyDownHandler = null; }
     if (this.keyUpHandler) { window.removeEventListener('keyup', this.keyUpHandler); this.keyUpHandler = null; }
+    if (this.blurHandler) { window.removeEventListener('blur', this.blurHandler); this.blurHandler = null; }
+    if (this.visHandler) { document.removeEventListener('visibilitychange', this.visHandler); this.visHandler = null; }
     if (this.resizeHandler) { this.scale.off('resize', this.resizeHandler); this.resizeHandler = null; }
     if (this.winResizeHandler) { window.removeEventListener('resize', this.winResizeHandler); this.winResizeHandler = null; }
     this.hudEl?.remove();
@@ -1417,6 +1640,7 @@ export class FishingScene extends Phaser.Scene {
     this.slashGfx = null;
     this.slashPts = [];
     this.screenSwipeActive = false;
+    this.swipePointerId = null;
     this.lastSwipeMode = '';
     this.horizonImg = null;
     this.fishImg = null;

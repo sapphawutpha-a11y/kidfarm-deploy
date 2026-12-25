@@ -127,7 +127,7 @@ export function maxRecipeRawCost(rid: string): number {
   const maxFish = Math.max(
     60,
     ...Object.values(FISH)
-      .filter(f => f.tier < 3)
+      .filter(f => f.tier < 3 && !f.where.includes('deep_sea'))
       .map(f => f.price)
   );
   const maxMilk = MATERIALS.milk_S ?? 520;

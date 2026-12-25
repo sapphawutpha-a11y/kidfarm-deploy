@@ -271,10 +271,20 @@ export class WorldScene extends Phaser.Scene {
       }
       this.fitZoom({ width: iw, height: ih });
     };
+    const onOrientation = () => {
+      setTimeout(onWinResize, 120);
+    };
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      this.hooks?.onEmergencySave();
+    };
     window.addEventListener('resize', onWinResize);
-    window.addEventListener('orientationchange', () => setTimeout(onWinResize, 120));
+    window.addEventListener('orientationchange', onOrientation);
+    this.game.canvas?.addEventListener('webglcontextlost', onContextLost);
     this.events.once('shutdown', () => {
       window.removeEventListener('resize', onWinResize);
+      window.removeEventListener('orientationchange', onOrientation);
+      this.game.canvas?.removeEventListener('webglcontextlost', onContextLost);
       this.groundLayer?.destroy();
       this.groundLayer = null;
       this.interiors?.unloadAll();
@@ -285,11 +295,6 @@ export class WorldScene extends Phaser.Scene {
     this.overlay = this.scene.get('Overlay') as OverlayScene;
     this.scene.bringToTop('Overlay');
 
-    // WebGL context-loss emergency save
-    this.game.canvas?.addEventListener('webglcontextlost', e => {
-      e.preventDefault();
-      this.hooks?.onEmergencySave();
-    });
     const rend = this.game.renderer;
     if (rend && 'on' in rend) {
       const onRestore = () => {
@@ -325,7 +330,7 @@ export class WorldScene extends Phaser.Scene {
     this.groundLayer = buildBakedGround(this, this.map, this.groundLayer, this.bakedSeason);
   }
 
-  /** R5-P2 #21 fix: sync seasonal ground palette & outdoor foliage tints across all 4 seasons. */
+  /** R5-P2 #21 + R2-P2-08 fix: sync seasonal ground palette, swap sakura canopies outside Spring, & apply foliage tints. */
   private syncSeasonVisuals(s: GameState): void {
     const season = calendar(s.time.day).season;
     if (season !== this.bakedSeason) {
@@ -335,6 +340,12 @@ export class WorldScene extends Phaser.Scene {
     const foliageTint = season === 2 ? 0xf2b56e : season === 3 ? 0xdbeeff : season === 1 ? 0xf8ffeb : 0xffffff;
     for (let i = 0; i < this.decorSprites.length; i++) {
       const im = this.decorSprites[i];
+      const origKey = (im.getData('origKey') as string | undefined) ?? texKeyOf(im);
+      // Outside Spring (season > 0), sakura trees become seasonal green/autumn/snowy canopies instead of pink blossoms!
+      if (origKey === 'treeSakura') {
+        const want = season === 0 ? 'treeSakura' : 'tree';
+        if (texKeyOf(im) !== want && hasFrame(this, want)) applyTex(this, im, want);
+      }
       const tk = texKeyOf(im);
       if (/^(tree|treeDark|treeSakura|bush|bushFlower|palm)/.test(tk)) {
         if (foliageTint === 0xffffff) im.clearTint();
@@ -372,6 +383,7 @@ export class WorldScene extends Phaser.Scene {
         }
       }
       const im = addImg(this, x, d.y, d.key).setOrigin(0, d.anchorBottom ? 1 : 0).setScale(scale);
+      im.setData('origKey', d.key);
       im.setDepth(d.flat ? -500 : d.front ? 100000 : bldg ? d.y - 2 : d.y);
       this.decorSprites.push(im);
       if (bldg) this.buildingSprites.set(d.key, im);
@@ -822,6 +834,81 @@ export class WorldScene extends Phaser.Scene {
     return k;
   }
 
+  private ensureSeedlingTex(): string {
+    const k = 'crop_stage_0';
+    if (this.textures.exists(k)) return k;
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (g) {
+      g.clearRect(0, 0, 32, 32);
+      // Soft dark soil shadow & tiny dirt mound at base
+      g.fillStyle = 'rgba(42, 26, 14, 0.34)';
+      g.beginPath();
+      g.ellipse(16, 28, 9, 3.2, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#6f4a2d';
+      g.beginPath();
+      g.ellipse(16, 26.8, 6.2, 2.5, 0, 0, Math.PI * 2);
+      g.fill();
+      // Tender central sprout stem
+      g.strokeStyle = '#2d5c22';
+      g.lineWidth = 3.2;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(16, 26.5);
+      g.quadraticCurveTo(15.5, 20.5, 16.2, 16);
+      g.stroke();
+      g.strokeStyle = '#73be43';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(16, 26.2);
+      g.quadraticCurveTo(15.6, 20.5, 16.2, 16.2);
+      g.stroke();
+      // Left leaf
+      g.save();
+      g.translate(15.6, 17.5);
+      g.rotate(-0.62);
+      g.fillStyle = '#69bd3c';
+      g.strokeStyle = '#29531f';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.ellipse(-5.2, -1.2, 6.2, 3.6, -0.15, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#bce973';
+      g.beginPath();
+      g.ellipse(-5.6, -2.0, 3.2, 1.4, -0.15, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+      // Right leaf
+      g.save();
+      g.translate(16.6, 16.6);
+      g.rotate(0.54);
+      g.fillStyle = '#78cc47';
+      g.strokeStyle = '#29531f';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.ellipse(5.5, -1.2, 6.6, 3.8, 0.12, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#d1f68c';
+      g.beginPath();
+      g.ellipse(5.8, -2.1, 3.4, 1.5, 0.12, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+      // Tiny central leaf bud highlight
+      g.fillStyle = '#e5fca8';
+      g.beginPath();
+      g.arc(16.2, 15.2, 1.5, 0, Math.PI * 2);
+      g.fill();
+    }
+    this.textures.addCanvas(k, c);
+    this.textures.get(k)?.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    return k;
+  }
+
   markDirty(): void {
     this.dirty = true;
   }
@@ -1231,19 +1318,33 @@ export class WorldScene extends Phaser.Scene {
       if (f.crop) {
         const def = CROPS[f.crop.type];
         const stage = f.crop.ripe ? 2 : f.crop.age >= Math.floor(def.days / 2) ? 1 : 0;
-        const cKey = `crop_${f.crop.type}_${stage}`;
+        const exactKey = `crop_${f.crop.type}_${stage}`;
+        const ripeKey = `crop_${f.crop.type}_2`;
+        // R2-P1-03 fix: world_props_atlas only packs stage-2 ripe sprites; synthesize crisp stage-0 seedling & scaled stage-1 young shoots!
+        const useSeedling = stage === 0 && !hasFrame(this, exactKey);
+        const useMidScale = stage === 1 && !hasFrame(this, exactKey);
+        const cKey = hasFrame(this, exactKey)
+          ? exactKey
+          : useSeedling
+            ? this.ensureSeedlingTex()
+            : ripeKey;
+        const baseSx = useSeedling ? 0.46 : useMidScale ? INV_S * 0.68 : INV_S;
+        const baseSy = useSeedling ? 0.46 : useMidScale ? INV_S * 0.62 : INV_S;
+
         let csp = this.cropSprites.get(k);
         if (!csp && hasFrame(this, cKey)) {
-          csp = addImg(this, fx * TS + 8, fy * TS + 14, cKey).setOrigin(0.5, 1).setScale(INV_S).setDepth(fy * TS + 12);
+          csp = addImg(this, fx * TS + 8, fy * TS + 14, cKey).setOrigin(0.5, 1).setScale(baseSx, baseSy).setDepth(fy * TS + 12);
           this.cropSprites.set(k, csp);
         } else if (csp && hasFrame(this, cKey) && texKeyOf(csp) !== cKey) {
           applyTex(this, csp, cKey);
         }
         if (csp) {
           if (f.crop.wilted) {
-            csp.setTint(0x8c6d46).setScale(INV_S * 0.92, INV_S * 0.7).setAngle(14);
+            csp.setTint(0x8c6d46).setScale(baseSx * 0.92, baseSy * 0.72).setAngle(14);
+          } else if (useMidScale) {
+            csp.setTint(0xd2f5b0).setScale(baseSx, baseSy).setAngle(0);
           } else {
-            csp.clearTint().setScale(INV_S, INV_S).setAngle(0);
+            csp.clearTint().setScale(baseSx, baseSy).setAngle(0);
           }
         }
         if (f.crop.ripe && !f.crop.wilted && !this.cropSparkles.has(k)) {

@@ -86,6 +86,9 @@ const SPECIAL_SVG_URIS: Record<string, string> = {
   prestige_fountain: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><ellipse cx="16" cy="24" rx="11" ry="4" fill="#9cd8f8" stroke="#3a2214" stroke-width="1.6"/><rect x="13.5" y="13" width="5" height="10" fill="#d8e4ec" stroke="#3a2214" stroke-width="1.5"/><path d="M16 12c-4-5-8-3-8 2M16 12c4-5 8-3 8 2" stroke="#4fb8f0" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`),
   dish_mango_sticky_rice: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><ellipse cx="16" cy="21" rx="13" ry="6.5" fill="#fffdf6" stroke="#3a2214" stroke-width="1.8"/><ellipse cx="11.5" cy="18.5" rx="5.5" ry="4" fill="#fff4d6" stroke="#3a2214" stroke-width="1.5"/><path d="M16 14c3.5-1.5 8 0.5 8.5 4.2 0.3 2.5-2.2 4.8-5.5 4.8-2.6 0-4.4-1.5-4.4-3.8 0-2.2 0.3-4.3 1.4-5.2z" fill="#ffc233" stroke="#3a2214" stroke-width="1.5"/><path d="M17.5 16.5l4.2 1.2M17 19.2l4.8 1.2" stroke="#d97b18" stroke-width="1.1" stroke-linecap="round"/><path d="M10.5 14c-1.8-2.2 0.5-4.2 2.8-2.5 1.2 0.9 0.5 2.5-1.2 2.8z" fill="#58b368" stroke="#3a2214" stroke-width="1.2"/></svg>`),
   prestige_estate: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><polygon points="4,15 16,5 28,15" fill="#f5b832" stroke="#3a2214" stroke-width="1.8" stroke-linejoin="round"/><rect x="7" y="15" width="18" height="12" fill="#fff6e0" stroke="#3a2214" stroke-width="1.8"/><rect x="13.5" y="19" width="5" height="8" fill="#8c5432" stroke="#3a2214" stroke-width="1.4"/><circle cx="16" cy="11" r="2" fill="#fff8d8"/></svg>`),
+  seasoning: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="12" y="4" width="8" height="4.5" rx="1.4" fill="#d94e4e" stroke="#3a2214" stroke-width="1.5"/><path d="M13 8.5h6l2.5 5.5v11.5a2.5 2.5 0 0 1-2.5 2.5h-6a2.5 2.5 0 0 1-2.5-2.5V14z" fill="#7c4224" stroke="#3a2214" stroke-width="1.7" stroke-linejoin="round"/><rect x="12" y="15" width="8" height="7" rx="1" fill="#fff4d8" stroke="#3a2214" stroke-width="1.1"/><circle cx="16" cy="18.5" r="1.8" fill="#d94e4e"/></svg>`),
+  stone: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M6 21c0-6 4.5-11 10.5-11 5.5 0 9.5 4.2 9.5 10.2 0 3.2-3.5 5.8-10 5.8S6 24.5 6 21z" fill="#b4b0bc" stroke="#3a2214" stroke-width="1.8" stroke-linejoin="round"/><ellipse cx="13" cy="15.5" rx="3.8" ry="2.2" fill="#dedbe6" opacity="0.85"/><path d="M10 22.5c3 1.4 9 1.2 12.5-0.8" stroke="#858090" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`),
+  bag_2: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M11 10V7.5a5 5 0 0 1 10 0V10" fill="none" stroke="#5a341a" stroke-width="2.2" stroke-linecap="round"/><rect x="5" y="10" width="22" height="17" rx="4" fill="#b86b35" stroke="#3a2214" stroke-width="1.8"/><path d="M5 16h22" stroke="#3a2214" stroke-width="1.6"/><rect x="13" y="14" width="6" height="5" rx="1.2" fill="#ffd84a" stroke="#3a2214" stroke-width="1.4"/></svg>`),
 };
 
 const BICYCLE_SVG_URI =
@@ -241,7 +244,16 @@ export function itemIconSrc(id: string): string {
   if (id === 'pet_cat' || id === 'pet_dog') {
     return firstIcon(KEY_MAP[id], `${id.slice(4)}_0`);
   }
-  if (id.startsWith('hen_') || id.startsWith('roo_') || id.startsWith('chick_') || id.startsWith('sp_')) {
+  if (id.startsWith('hen_')) {
+    return firstIcon(id, `${id}_0`, 'hen_native_0');
+  }
+  if (id.startsWith('roo_')) {
+    return firstIcon(id, `${id}_0`, 'roo_native_0');
+  }
+  if (id.startsWith('chick_')) {
+    return firstIcon(id, 'chick_native', 'hen_native_0');
+  }
+  if (id.startsWith('sp_')) {
     return firstIcon(id, `${id}_0`, `${id}_walk_0`);
   }
   if (id === 'tv_bicycle' || id === 'bicycle') {

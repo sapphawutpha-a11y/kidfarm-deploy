@@ -48,7 +48,7 @@ export const NPCS: Record<NpcId, NpcDef> = {
   rancher: {
     gender: 'm', marry: false, holiday: 4,
     work: 'rancher_work', home: 'rancher_home', leisure: 'rancher_leisure', service: 'rancher',
-    loved: ['milk', 'wool', 'cheese', 'dish_khai_jiao'], liked: ['egg', 'crop', 'dish'], disliked: ['ore', 'stone', 'gem'],
+    loved: ['milk', 'wool', 'yarn', 'cheese', 'dish_khai_jiao'], liked: ['egg', 'crop', 'dish'], disliked: ['ore', 'stone', 'gem'],
   },
   carpenter: {
     gender: 'f', marry: true, holiday: 1, // Tuesday (Bug #10 + P43.DAY_OFF drift fix!)

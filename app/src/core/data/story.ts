@@ -1,6 +1,6 @@
 /* Story chapters, expanded ranks (0..7), prestige gold sinks, quests, race, arena, album tabs. */
 import { NPC_IDS } from './npcs';
-import { SHELLS } from './world';
+import { FISH, SHELLS } from './world';
 import type {
   ArenaOpponentDef,
   GameStateRef,
@@ -50,7 +50,7 @@ export const CHAPTERS: ReadonlyArray<{ id: string; check: (s: GameStateRef) => b
 
 export const COLLECTION_TABS: ReadonlyArray<{ id: string; items: readonly string[] }> = [
   { id: 'eggs',    items: ['eggC', 'eggB', 'eggA', 'eggS', 'eggG'] },
-  { id: 'fish',    items: ['fish_nil', 'fish_taphian', 'fish_chon', 'fish_duk', 'fish_salit', 'fish_krai', 'fish_buek', 'fish_thu', 'fish_kaphong', 'fish_insee'] },
+  { id: 'fish',    items: Object.keys(FISH).map(k => `fish_${k}`) },
   { id: 'crops',   items: ['crop_morning_glory', 'crop_corn', 'crop_pumpkin'] },
   { id: 'produce', items: ['forage_mango', 'forage_mangosteen', 'forage_durian', 'forage_strawberry', 'forage_tomato', 'forage_chili'] },
   { id: 'ores',    items: ['stone', 'ore_copper', 'ore_silver', 'ore_gold', 'gem_ruby', 'gem_sapphire', 'gem_moon'] },

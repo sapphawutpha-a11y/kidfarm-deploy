@@ -187,7 +187,7 @@ export function summarizeIncubatorDial(input: IncubatorDialState): IncubatorDial
   const slots = Math.max(1, Math.min(3, Math.floor(input.slots || 1)));
   const eggs = input.eggs.slice(0, slots);
   const filled = eggs.length;
-  const minDays = filled > 0 ? Math.max(1, Math.min(...eggs.map(e => Math.max(1, Math.round(e.daysLeft))))) : 0;
+  const minDays = filled > 0 ? Math.max(0, Math.min(...eggs.map(e => Math.max(0, Math.round(e.daysLeft))))) : 0;
   const hasGolden = eggs.some(e => e.golden);
   const maxDays = Math.max(1, BALANCE.INCUBATE_DAYS);
   const progress =
@@ -449,8 +449,8 @@ export function ensureIncubatorDialTexture(scene: Phaser.Scene, summary: Incubat
   }
   ctx.restore();
 
-  // 10. High-contrast top-right mini brass stopwatch (`3d`, `2d`, `1d`)
-  if (summary.minDays > 0) {
+  // 10. High-contrast top-right mini brass stopwatch (`3d`, `2d`, `1d`, or `!` when daysLeft === 0!)
+  if (summary.filled > 0) {
     const wx = SW_CX;
     const wy = SW_CY;
     const wr = SW_R;
@@ -487,8 +487,8 @@ export function ensureIncubatorDialTexture(scene: Phaser.Scene, summary: Incubat
     ctx.fill();
     ctx.stroke();
 
-    // Ultra-legible bold countdown text (`3d`, `2d`, `1d`)
-    const label = `${summary.minDays}d`;
+    // Ultra-legible bold countdown text (`3d`, `2d`, `1d`, or `!` when ready/coop full)
+    const label = summary.minDays > 0 ? `${summary.minDays}d` : '!';
     ctx.font = '900 39px "Arial Black", "Mitr", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

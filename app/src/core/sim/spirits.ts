@@ -443,8 +443,9 @@ export function feedPet(s: GameState, k: PetKind): ActionResult {
   if (!petOwned(s, k)) return { ok: false, reason: 'none' };
   const pt = s.p42.pets[k];
   if (pt.fed) return { ok: false, reason: 'already' };
-  if (isStarred(s, 'food_pet')) return { ok: false, reason: 'starred' }; // R4-A09-N2 fix!
-  const took = consumeItem(s, 'food_pet', 1);
+  const hasUnified = (s.inv.food_pet ?? 0) > 0;
+  if (hasUnified && isStarred(s, 'food_pet')) return { ok: false, reason: 'starred' };
+  const took = hasUnified ? consumeItem(s, 'food_pet', 1) : { ok: false as const, reason: 'none' };
   if (!took.ok) {
     const legacy = consumeItem(s, `food_${k}`, 1);
     if (!legacy.ok) return { ok: false, reason: legacy.reason === 'starred' ? 'starred' : 'noFood' };

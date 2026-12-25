@@ -534,7 +534,8 @@ export class InfoPanels {
     const lucks = tList('luck');
     const luckLabel = lucks[s.luck.today + 2] ?? '';
     const tomLabel = s.luck.forecastKnown ? (lucks[s.luck.tomorrow + 2] ?? '') : '';
-    const wxTom = s.luck.forecastKnown ? t(`weather.${s.weather.tomorrow}`) : '';
+    const hasWxTom = !!(s.luck.forecastKnown || s.luck.weatherForecastKnown);
+    const wxTom = hasWxTom ? t(`weather.${s.weather.tomorrow}`) : '';
     const num = s.luck.siamsiNum;
     const body = `
       <div class="sp45-card">
@@ -542,7 +543,13 @@ export class InfoPanels {
         ${num ? `<div class="sub">${th ? `เซียมซีเลขที่ #${num}` : `Siamsi Stick #${num}`}</div>` : ''}
         ${s.luck.siamsiBumped ? `<div class="sub">${th ? '✨ พลังบุญช่วยหนุนดวง!' : '✨ Fortune boosted!'}</div>` : ''}
       </div>
-      ${s.luck.forecastKnown ? `<div class="stat"><span>${th ? 'พยากรณ์พรุ่งนี้' : 'Tomorrow Forecast'}</span><b>${esc(wxTom)} · ${esc(tomLabel)}</b></div>` : `<p class="note">${th ? 'ดูดวงกับหมอจันเพื่อรู้พยากรณ์อากาศและโชควันพรุ่งนี้' : 'Visit Jan for tomorrow’s forecast.'}</p>`}
+      ${
+        s.luck.forecastKnown
+          ? `<div class="stat"><span>${th ? 'พยากรณ์พรุ่งนี้' : 'Tomorrow Forecast'}</span><b>${esc(wxTom)} · ${esc(tomLabel)}</b></div>`
+          : hasWxTom
+            ? `<div class="stat"><span>${th ? 'พยากรณ์อากาศพรุ่งนี้ (ทีวี)' : 'Tomorrow Weather (TV)'}</span><b>${esc(wxTom)}</b></div><p class="note">${th ? 'ดูดวงกับหมอจัน (100฿) เพื่อรู้โชควันพรุ่งนี้' : 'Visit Jan (100฿) for tomorrow’s luck forecast.'}</p>`
+            : `<p class="note">${th ? 'ดูดวงกับหมอจันเพื่อรู้พยากรณ์อากาศและโชควันพรุ่งนี้' : 'Visit Jan for tomorrow’s forecast.'}</p>`
+      }
     `;
     this.d.ui.modal({ title: th ? 'ดวงวันนี้' : "Today's Fortune", body });
   }
@@ -696,8 +703,8 @@ export class InfoPanels {
         <button type="button" class="btn small" id="sBat">${th ? 'แบต' : 'Bat'}: ${esc(t(batOn ? 'on' : 'off'))}</button>
         <button type="button" class="btn small" id="sBlur">${th ? 'พัก' : 'Pause'}: ${esc(t(blurOn ? 'on' : 'off'))}</button>
       </div>
-      <div class="set42-row">
-        <div class="grow">${esc(t('quality_label'))}<div class="sub">${esc(t('quality_tier_now', { tier: String(this.d.getQualityTier?.() ?? 3) }))}</div></div>
+      <div class="set42-row" style="flex-wrap:wrap;gap:6px;">
+        <div class="grow" style="min-width:160px;">${esc(t('quality_label'))}<div class="sub">${esc(t('quality_tier_now', { tier: String(this.d.getQualityTier?.() ?? 3) }))}</div></div>
         <div style="display:flex;gap:4px;flex-wrap:wrap;">
           ${(['auto', 'high', 'medium', 'low', 'saver'] as const).map(q => {
             const cur = this.d.getQualityPref?.() ?? 'auto';
@@ -837,6 +844,7 @@ export class InfoPanels {
     };
     const submitBtn = p?.querySelector('#acSubmit') as HTMLButtonElement | null;
     const submit = async (): Promise<void> => {
+      if (submitBtn?.disabled) return;
       const u = (userEl?.value ?? '').trim().toLowerCase();
       const pw = passEl?.value ?? '';
       if (!u || !pw) {

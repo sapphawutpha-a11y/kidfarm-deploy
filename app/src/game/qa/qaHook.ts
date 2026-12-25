@@ -138,7 +138,7 @@ export function maybeInstallQaHook(ctl: GameController): void {
     teleport: (room, tx, ty) => {
       const sc = getWorldScene(ctl);
       if (!sc || !ctl.s) return false;
-      sc.teleportTo(ctl.s, room, tx, ty);
+      sc.teleportTo(ctl.s, room, Math.floor(tx), Math.floor(ty));
       return true;
     },
     setTime: min => {
@@ -471,15 +471,47 @@ export function maybeInstallQaHook(ctl: GameController): void {
       ctl.s.tools.rod = 3;
       api.enterFishingSpot('coral_bay', true);
     };
+    const triggerCastFly = () => {
+      const fs = (ctl as unknown as { fishingScene?: { qaDebugControl?: (a: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'skills' | 'companions0' | 'companions1' | 'companions3') => void } }).fishingScene;
+      fs?.qaDebugControl?.('cast_fly');
+    };
     const triggerThrash = () => {
-      const fs = (ctl as unknown as { fishingScene?: { qaDebugControl?: (a: 'fight' | 'thrash' | 'jump' | 'skills' | 'companions0' | 'companions1' | 'companions3') => void } }).fishingScene;
+      const fs = (ctl as unknown as { fishingScene?: { qaDebugControl?: (a: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'skills' | 'companions0' | 'companions1' | 'companions3') => void } }).fishingScene;
       fs?.qaDebugControl?.('companions1');
       fs?.qaDebugControl?.('thrash');
       fs?.qaDebugControl?.('skills');
     };
     const triggerJump = () => {
-      const fs = (ctl as unknown as { fishingScene?: { qaDebugControl?: (a: 'fight' | 'thrash' | 'jump' | 'skills' | 'companions0' | 'companions1' | 'companions3') => void } }).fishingScene;
+      const fs = (ctl as unknown as { fishingScene?: { qaDebugControl?: (a: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'skills' | 'companions0' | 'companions1' | 'companions3') => void } }).fishingScene;
       fs?.qaDebugControl?.('jump');
+    };
+    const goVillageSouth = () => {
+      const api = window.__KIDFARM_QA__;
+      if (!api) return;
+      api.exitFishingSpot();
+      while (ctl.ui.hasDialog()) ctl.ui.advanceDialog();
+      api.closeModal();
+      api.setTime(660);
+      api.teleport('out', 42, 19);
+    };
+    const goFarmCrops = () => {
+      const api = window.__KIDFARM_QA__;
+      if (!api || !ctl.s) return;
+      api.exitFishingSpot();
+      while (ctl.ui.hasDialog()) ctl.ui.advanceDialog();
+      api.closeModal();
+      api.setTime(660);
+      // Plant side-by-side Stage 0 (sprout), Stage 1 (growing), Stage 2 (ripe), and Wilted crops on open farm dirt (y=17, clear of well)!
+      ctl.s.fields['4,17'] = { watered: true, crop: { type: 'morning_glory', age: 0, ripe: false, harvests: 0 } };
+      ctl.s.fields['5,17'] = { watered: true, crop: { type: 'morning_glory', age: 1, ripe: false, harvests: 0 } };
+      ctl.s.fields['6,17'] = { watered: true, crop: { type: 'morning_glory', age: 3, ripe: true, harvests: 0 } };
+      ctl.s.fields['7,17'] = { watered: true, crop: { type: 'corn', age: 0, ripe: false, harvests: 0 } };
+      ctl.s.fields['8,17'] = { watered: true, crop: { type: 'corn', age: 3, ripe: false, harvests: 0 } };
+      ctl.s.fields['9,17'] = { watered: true, crop: { type: 'corn', age: 6, ripe: true, harvests: 0 } };
+      ctl.s.fields['10,17'] = { watered: false, crop: { type: 'pumpkin', age: 1, ripe: false, harvests: 0, wilted: true } };
+      api.teleport('out', 7, 19);
+      const sc = getWorldScene(ctl);
+      if (sc) sc.refreshWorld(ctl.s);
     };
     const goVillagePlaza = () => {
       const api = window.__KIDFARM_QA__;
@@ -488,7 +520,7 @@ export function maybeInstallQaHook(ctl: GameController): void {
       while (ctl.ui.hasDialog()) ctl.ui.advanceDialog();
       api.closeModal();
       api.setTime(660); // 11:00 bright sunlit midday
-      api.teleport('out', 46, 10);
+      api.teleport('out', 44, 10);
     };
     const goPier = () => {
       const api = window.__KIDFARM_QA__;
@@ -540,19 +572,22 @@ export function maybeInstallQaHook(ctl: GameController): void {
         bar.style.display = bar.style.display === 'none' ? 'flex' : 'none';
       } else if (e.code === 'F2') {
         e.preventDefault();
-        goVillagePlaza();
+        if (e.shiftKey) goVillageSouth();
+        else goVillagePlaza();
       } else if (e.code === 'F3') {
         e.preventDefault();
         goPier();
       } else if (e.code === 'F4') {
         e.preventDefault();
-        goCoopEmpty();
+        if (e.shiftKey) goFarmCrops();
+        else goCoopEmpty();
       } else if (e.code === 'F5') {
         e.preventDefault();
         goBarnReady();
       } else if (e.code === 'F6') {
         e.preventDefault();
-        enterFish();
+        if (e.shiftKey) triggerCastFly();
+        else enterFish();
       } else if (e.code === 'F7') {
         e.preventDefault();
         triggerThrash();

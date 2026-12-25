@@ -284,10 +284,12 @@ export class InteractionHandler {
           const drop = rk.rich
             ? veinDrop(s, rk.type, scene.mineFloor, rk.x, rk.y)
             : rockDrop(s, rk.type);
-          scene.removeMineRock(rk);
           if (drop.full) {
+            rk.hp = Math.max(0, rk.hp - 1);
+            this.h.audio.sfx('error');
             this.h.ui.toast(t('bag_and_chest_full'), 'bad');
           } else {
+            scene.removeMineRock(rk);
             const msg =
               drop.where === 'chest'
                 ? t('bag_chest_moved', { item: `${itemName(drop.key)} ×${drop.n}` })
@@ -299,6 +301,11 @@ export class InteractionHandler {
       }
       case 'water': {
         if (tool !== 'rod' || !tgt.waterKind) return;
+        if (toolBusy(s, 'rod')) {
+          this.h.audio.sfx('error');
+          this.h.ui.toast(isThai() ? 'เบ็ดตกปลากำลังอัปเกรดอยู่ที่โรงตีเหล็ก' : 'Your fishing rod is being upgraded at the Smithy', 'bad');
+          return;
+        }
         if (!useStamina(s, 'rod')) { this.h.ui.toast(t('tired'), 'bad'); return; }
         const fishId = rollFish(s, tgt.waterKind);
         if (!fishId) { this.h.ui.toast(isThai() ? 'ไม่มีปลาในเวลานี้' : 'No fish here', 'bad'); return; }

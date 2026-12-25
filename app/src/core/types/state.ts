@@ -193,6 +193,7 @@ export interface LuckState {
   siamsiNum?: number;
   siamsiBumped?: boolean;
   forecastKnown?: boolean;
+  weatherForecastKnown?: boolean;
 }
 
 export interface WeddingState {

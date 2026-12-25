@@ -37,6 +37,9 @@ export class InputManager {
       this.keys[e.code] = false;
     });
     window.addEventListener('blur', () => this.clear());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.clear();
+    });
     this.lockIosSafariZoom();
   }
 

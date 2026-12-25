@@ -33,12 +33,29 @@ function lsDel(k: string): void {
   }
 }
 
+const CLOUD_TIMEOUT_MS = 12000;
+
 async function api(
   method: string,
   path: string,
   body?: Record<string, unknown>,
   signal?: AbortSignal
 ): Promise<ApiResponse> {
+  // R2-P1-06 fix: enforce a 12s timeout so stalled mobile/captive-portal connections never lock Cloud.busy forever!
+  const timeoutCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timedOut = false;
+  const onParentAbort = () => timeoutCtrl?.abort();
+  if (signal && timeoutCtrl) {
+    if (signal.aborted) timeoutCtrl.abort();
+    else signal.addEventListener('abort', onParentAbort, { once: true });
+  }
+  const timer = timeoutCtrl
+    ? setTimeout(() => {
+        timedOut = true;
+        timeoutCtrl.abort();
+      }, CLOUD_TIMEOUT_MS)
+    : null;
+
   let res: Response;
   try {
     res = await fetch(`/api/${path}`, {
@@ -46,14 +63,19 @@ async function api(
       credentials: 'same-origin',
       headers: body ? { 'content-type': 'application/json' } : {},
       body: body ? JSON.stringify(body) : undefined,
-      signal,
+      signal: timeoutCtrl?.signal ?? signal,
     });
   } catch (e) {
+    if (timer) clearTimeout(timer);
+    if (signal) signal.removeEventListener('abort', onParentAbort);
+    if (timedOut) return { status: 0, body: { error: 'timeout' } };
     if (e instanceof DOMException && e.name === 'AbortError') {
       return { status: 0, body: { error: 'aborted' } };
     }
     return { status: 0, body: { error: 'network' } };
   }
+  if (timer) clearTimeout(timer);
+  if (signal) signal.removeEventListener('abort', onParentAbort);
   let data: Record<string, unknown> = {};
   try {
     data = (await res.json()) as Record<string, unknown>;
@@ -67,18 +89,49 @@ export const Cloud = {
   available: false,
   user: null as string | null,
   rev: 0,
+  epoch: 0,
   lastSync: null as Date | null,
   busy: false,
   failed: false,
+  pausedByTab: false,
   pending: null as string | null,
   activeController: null as AbortController | null,
   retryTimer: null as ReturnType<typeof setTimeout> | null,
   retryCount: 0,
+  listenersBound: false,
   onConflict: null as (() => void) | null,
   onSyncError: null as ((err: string) => void) | null,
   onStorageError: null as ((err: unknown) => void) | null,
+  onExternalChange: null as (() => void) | null,
+
+  bindWindowListeners(): void {
+    if (this.listenersBound || typeof globalThis.addEventListener !== 'function') return;
+    this.listenersBound = true;
+    // R2-P1-08 fix: resume draining pending cloud saves automatically when connectivity returns
+    globalThis.addEventListener('online', () => {
+      if (this.user && this.pending && !this.busy && !this.pausedByTab) {
+        this.retryCount = 0;
+        void this._drain();
+      }
+    });
+    // R2-P1-05 fix: detect cross-tab save/rev mutations so two open tabs never silently clobber each other!
+    globalThis.addEventListener('storage', (ev: StorageEvent) => {
+      if (!ev.key || !ev.key.startsWith(SAVE_PREFIX)) return;
+      const suffix = ev.key.slice(SAVE_PREFIX.length);
+      if (suffix === 'slot1' || suffix.startsWith('cloudRev:')) {
+        this.pausedByTab = true;
+        this.pending = null;
+        if (this.retryTimer) {
+          clearTimeout(this.retryTimer);
+          this.retryTimer = null;
+        }
+        this.onExternalChange?.();
+      }
+    });
+  },
 
   async init(): Promise<boolean> {
+    this.bindWindowListeners();
     if (typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return false;
     const h = await api('GET', 'health');
     this.available = h.status === 200 && h.body.ok === true;
@@ -109,6 +162,8 @@ export const Cloud = {
     const r = await api('POST', kind, payload);
     if ((r.status === 200 || r.status === 201) && r.body.user && typeof r.body.user === 'object') {
       const u = String((r.body.user as Record<string, unknown>).username ?? '');
+      this.epoch++;
+      this.pausedByTab = false;
       this.user = u;
       this.rev = Number(lsGet(`cloudRev:${u}`) ?? 0) || 0;
       return { ok: true, recoveryCode: (r.body.recoveryCode as string | null) ?? null };
@@ -138,6 +193,7 @@ export const Cloud = {
   },
 
   async logout(): Promise<void> {
+    this.epoch++;
     if (this.activeController) {
       this.activeController.abort();
       this.activeController = null;
@@ -171,34 +227,38 @@ export const Cloud = {
     json: string,
     baseRev?: number,
     signal?: AbortSignal
-  ): Promise<{ ok: boolean; conflict?: boolean; aborted?: boolean; rev?: number; error?: string }> {
+  ): Promise<{ ok: boolean; status?: number; conflict?: boolean; aborted?: boolean; rev?: number; error?: string }> {
+    const startEpoch = this.epoch;
+    const expectedUser = this.user;
     const r = await api('PUT', 'save', { baseRev: baseRev ?? this.rev, data: json }, signal);
+    if (this.epoch !== startEpoch || this.user !== expectedUser) {
+      return { ok: false, aborted: true, error: 'aborted' };
+    }
     if (r.status === 200) {
       this.setRev(Number(r.body.rev ?? 0));
       this.lastSync = new Date();
-      return { ok: true };
+      return { ok: true, status: 200 };
     }
     if (r.body.error === 'aborted') return { ok: false, aborted: true, error: 'aborted' };
-    if (r.status === 409) return { ok: false, conflict: true, rev: Number(r.body.rev ?? 0) };
-    return { ok: false, error: String(r.body.error ?? 'server') };
+    if (r.status === 409) return { ok: false, status: 409, conflict: true, rev: Number(r.body.rev ?? 0) };
+    return { ok: false, status: r.status, error: String(r.body.error ?? 'server') };
   },
 
   queue(json: string): void {
-    if (!this.user) return;
+    if (!this.user || this.pausedByTab) return;
     this.pending = json;
     if (this.retryTimer) {
       clearTimeout(this.retryTimer);
       this.retryTimer = null;
     }
-    this.retryCount = 0;
     if (this.busy) return;
     void this._drain();
   },
 
   async _drain(): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || this.pausedByTab) return;
     this.busy = true;
-    while (this.pending && this.user) {
+    while (this.pending && this.user && !this.pausedByTab) {
       const j = this.pending;
       this.pending = null;
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -215,9 +275,18 @@ export const Cloud = {
         break;
       }
       if (!r.ok) {
+        const st = r.status ?? 0;
+        // R2-P1-08 fix: NEVER retry permanent 4xx errors (400/401/403/413); only retry network/timeout/408/429/5xx!
+        const nonTransient4xx = st >= 400 && st < 500 && st !== 408 && st !== 429;
+        this.failed = true;
+        if (nonTransient4xx) {
+          this.pending = null;
+          this.retryCount = 0;
+          this.onSyncError?.(st === 401 ? 'auth_expired' : (r.error ?? `http_${st}`));
+          break;
+        }
         // Preserve failed snapshot for next retry unless superseded by a newer queued snapshot
         if (this.pending === null) this.pending = j;
-        this.failed = true;
         if (this.retryCount < 4) {
           this.retryCount++;
           const delay = 2000 * Math.pow(2, this.retryCount - 1);

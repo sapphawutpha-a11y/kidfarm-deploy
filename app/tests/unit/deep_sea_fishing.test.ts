@@ -4,9 +4,13 @@ import { describe, expect, it } from 'vitest';
 import {
   BALANCE,
   CARP_JOBS,
+  COLLECTION_TABS,
   DEEP_SEA_ISLANDS,
   DeepSeaFishingSim,
+  FISH,
   GAME_CONFIG,
+  NPCS,
+  RECIPES,
   SWIPE_DIRS,
   buyBoatTicket,
   canBoardWithFisher,
@@ -15,16 +19,24 @@ import {
   consumeTicketOrPay,
   deserialize,
   evalJumpParabola,
+  feedPet,
+  fishKeysSorted,
   hasPrivateBoat,
   isIslandUnlocked,
   islandProgress,
+  maxRecipeRawCost,
   newGame,
   orderJob,
   project25D,
+  raceCanStart,
+  raceEligible,
   serialize,
   tick,
+  toggleStar,
   unlockedIslands,
 } from '../../src/core';
+import { EN } from '../../src/i18n/en';
+import { TH } from '../../src/i18n/th';
 import { buildWorldMap } from '../../src/game/world/map';
 
 describe('Deep-Sea Pier, Boat, Tickets & 3-Island Progression (Phase 5.2)', () => {
@@ -342,5 +354,85 @@ describe('First-Person Action-RPG Fishing Strike Physics, Behaviors & Skills (Ph
     expect(meta.frames.island_deep_trench).toBeDefined();
     expect(meta.frames.island_emerald_abyss).toBeDefined();
     expect(meta.frames.fish_golden_marlin).toBeDefined();
+  });
+});
+
+describe('v5.2.5 QA & Casting Animation Regressions', () => {
+  it('exposes monotonic castFlyProgress (0..1) during CAST -> FLYING and resets on WAITING_BITE', () => {
+    const sim = new DeepSeaFishingSim({ island: 'coral_bay', seed: 19 });
+    expect(sim.snapshot().castFlyProgress).toBe(0);
+    sim.startAim();
+    sim.castPower = 0.78;
+    sim.releaseCast();
+    expect(sim.castSubPhase).toBe('FLYING');
+
+    const samples: number[] = [];
+    for (let i = 0; i < 60 && sim.castSubPhase === 'FLYING'; i++) {
+      sim.step(1 / 60);
+      if (sim.castSubPhase === 'FLYING') samples.push(sim.snapshot().castFlyProgress);
+    }
+    expect(samples.length).toBeGreaterThan(5);
+    expect(samples[0]).toBeGreaterThan(0);
+    expect(samples[samples.length - 1]).toBeGreaterThan(0.8);
+    for (let i = 1; i < samples.length; i++) {
+      expect(samples[i]).toBeGreaterThanOrEqual(samples[i - 1]);
+    }
+    expect(sim.castSubPhase).toBe('WAITING_BITE');
+    expect(sim.snapshot().castFlyProgress).toBe(0);
+  });
+
+  it('registers all 22 fish species in Compendium fish tab & excludes deep_sea fish from generic cooking', () => {
+    const fishTab = COLLECTION_TABS.find(t => t.id === 'fish');
+    expect(fishTab).toBeDefined();
+    expect(fishTab!.items.length).toBe(Object.keys(FISH).length);
+    expect(fishTab!.items.length).toBe(22);
+    expect(fishTab!.items).toContain('fish_golden_marlin');
+
+    const s = newGame({ name: 'Ploy', gender: 'f', lang: 'th' });
+    s.inv.fish_snapper_red = 2; // Tier 1 deep_sea fish (350+ THB) — MUST NOT be cooked as generic fish
+    s.inv.fish_golden_marlin = 1; // Tier 4 deep_sea fish
+    s.inv.fish_nil = 2; // Freshwater Tier 1 fish — allowed
+    const cookable = fishKeysSorted(s);
+    expect(cookable).toContain('fish_nil');
+    expect(cookable).not.toContain('fish_snapper_red');
+    expect(cookable).not.toContain('fish_golden_marlin');
+
+    const fishRecipe = Object.entries(RECIPES).find(([, r]) => (r.ing.fish ?? 0) > 0);
+    expect(fishRecipe).toBeDefined();
+    const maxNonDeepSeaFish = Math.max(
+      ...Object.values(FISH)
+        .filter(f => f.tier < 3 && !f.where.includes('deep_sea'))
+        .map(f => f.price)
+    );
+    expect(maxRecipeRawCost(fishRecipe![0])).toBeLessThan(maxNonDeepSeaFish * 5);
+  });
+
+  it('fixes i18n keys (no_money, p42.pet_err.starred), elder chicken racing, rancher yarn gift, and feedPet fallback', () => {
+    expect(TH.no_money).toBeTruthy();
+    expect(EN.no_money).toBeTruthy();
+    expect(TH.p42.pet_err.starred).toBeTruthy();
+    expect(EN.p42.pet_err.starred).toBeTruthy();
+    expect(NPCS.rancher.loved).toContain('yarn');
+
+    const s = newGame({ name: 'Ploy', gender: 'f', lang: 'th' });
+    s.player.money = 5000;
+    const ch = s.chickens[0];
+    ch.stage = 'elder';
+    ch.sick = false;
+    expect(raceEligible(s).some(x => x.id === ch.id)).toBe(true);
+    expect(raceCanStart(s, ch.id, 0).ok).toBe(true);
+
+    // feedPet should fall back to legacy food_cat when food_pet is starred AND qty === 0
+    s.p3.pets.cat = true;
+    s.inv.food_pet = 0;
+    s.inv.food_cat = 2;
+    toggleStar(s, 'food_pet');
+    expect(feedPet(s, 'cat').ok).toBe(true);
+    expect(s.inv.food_cat).toBe(1);
+
+    // When food_pet > 0 and starred, block with reason 'starred'
+    s.p42.pets.cat.fed = false;
+    s.inv.food_pet = 1;
+    expect(feedPet(s, 'cat')).toEqual({ ok: false, reason: 'starred' });
   });
 });

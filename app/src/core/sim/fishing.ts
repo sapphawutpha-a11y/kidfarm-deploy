@@ -434,6 +434,7 @@ export interface DeepSeaSnapshot {
   ownedSpirits: readonly SpiritType[];
   reeling: boolean;
   castPower: number; // 0..1
+  castFlyProgress: number; // 0..1 during CAST -> FLYING
   castGrade: CastGrade | null;
   castBuff: boolean;
   streak: number;
@@ -1078,6 +1079,10 @@ export class DeepSeaFishingSim {
       ownedSpirits: this.ownedSpirits,
       reeling: this.reeling,
       castPower: this.castPower,
+      castFlyProgress:
+        this.state === 'CAST' && this.castSubPhase === 'FLYING'
+          ? clamp(1 - this.castTimer / Math.max(0.01, GAME_CONFIG.CAST.FLY_DURATION), 0, 1)
+          : 0,
       castGrade: this.castGrade,
       castBuff: this.castBuff,
       streak: this.streak,

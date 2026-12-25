@@ -4,8 +4,8 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/hud.css';
 import './styles/modals.css';
-import './styles/mobile.css';
 import './styles/arrange.css';
+import './styles/mobile.css';
 
 import { Cloud } from './core';
 import { bootstrapArt } from './assets';

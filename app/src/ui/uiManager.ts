@@ -13,7 +13,7 @@ import { isThai, onLangChange, t, tList, weekdayShort } from '../i18n';
 import { $, esc, type DialogState, type ModalOptions, type NotifEntry, type PortraitInfo, type UIHostCallbacks } from './dom';
 import { coalesceNotif } from './notifUtils';
 
-export const APP_VERSION = 'v5.2.4';
+export const APP_VERSION = 'v5.2.5';
 
 const SVG_LUCK =
   '<svg class="luck-ic" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="8.5" r="5.5" fill="#d9c2ff" stroke="currentColor" stroke-width="1.6"/><path d="M8 6.5a2.4 2.4 0 0 1 2.2-1.2" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/><path d="M6.2 14.5h7.6l1 2.5H5.2z" fill="#b47a44" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -361,10 +361,13 @@ export class UIManager {
     zone.addEventListener('pointermove', e => { if (joyPtr === e.pointerId) updateJoy(e.clientX, e.clientY); });
     zone.addEventListener('pointerup', e => { if (joyPtr === e.pointerId) resetJoy(); });
     zone.addEventListener('pointercancel', e => { if (joyPtr === e.pointerId) resetJoy(); });
+    zone.addEventListener('lostpointercapture', e => { if (joyPtr === e.pointerId) resetJoy(); });
     base.addEventListener('pointerdown', e => startJoy(e, false));
     base.addEventListener('pointermove', e => { if (joyPtr === e.pointerId) updateJoy(e.clientX, e.clientY); });
     base.addEventListener('pointerup', e => { if (joyPtr === e.pointerId) resetJoy(); });
     base.addEventListener('pointercancel', e => { if (joyPtr === e.pointerId) resetJoy(); });
+    base.addEventListener('lostpointercapture', e => { if (joyPtr === e.pointerId) resetJoy(); });
+    window.addEventListener('blur', () => { if (joyPtr !== null) resetJoy(); });
 
     // 4.36 merged Run + Bicycle: tap = sprint toggle, long-press (0.5s) = toggle bicycle!
     runBtn.addEventListener('pointerdown', e => {
@@ -640,8 +643,9 @@ export class UIManager {
   refreshSquad(): void {
     const s = this.host?.getState();
     const el = $('#hSquad');
+    const inFishing = document.body.classList.contains('fishing-mode');
     const spInfo = this.host?.getSpiritCounts();
-    const has = !!(s && s.spirits.length > 0 && spInfo);
+    const has = !inFishing && !!(s && s.spirits.length > 0 && spInfo);
     el?.classList.toggle('hidden', !has);
     $('#tWhis')?.classList.toggle('hidden', !has);
     $('#tThr')?.classList.toggle('hidden', !has || !Object.values(spInfo?.counts ?? {}).some(c => c.f > 0));

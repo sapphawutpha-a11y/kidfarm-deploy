@@ -2,19 +2,19 @@
  * Ports v4.36 game8.js:178-194,348-357 + world.js:292-317,1080-1106,1385-1393 + game4.js:71-116,157-183 + game12.js:90-94. */
 import Phaser from 'phaser';
 import { addImg, getFrameSize, hasFrame } from '../../assets';
-import { buildingStatus, CARP_JOBS, contestDay, isChickenFestDay, isFestivalDay, NPCS, ROOM_NPC, type GameState, type ShopRoom } from '../../core';
+import { buildingStatus, CARP_JOBS, contestDay, isChickenFestDay, isFestivalDay, type GameState } from '../../core';
 import { isThai, t } from '../../i18n';
 import { isWater, nearestWalkable, roomAt, TS, type WorldMap } from './map';
 
 const SHOP_SIGNS: Array<[string, number, number]> = [
-  ['shop',       36,  6.5],
-  ['clinic',     43,  6.5],
-  ['smithy',     49,  6.5],
-  ['restaurant', 36, 17.5],
-  ['tent',       42, 17.5],
-  ['hut',        59, 15.5],
-  ['carpenter',  29, 16.5],
-  ['rancher',    22, 16.5],
+  ['shop',       35.9,  6.5],
+  ['clinic',     42.9,  6.5],
+  ['smithy',     48.9,  6.5],
+  ['restaurant', 36.0, 17.5],
+  ['tent',       42.55, 17.5],
+  ['hut',        59.0, 15.5],
+  ['carpenter',  28.95, 16.5],
+  ['rancher',    21.95, 16.5],
 ];
 
 const LANTERN_ANCHORS: Array<[number, number]> = [
@@ -24,24 +24,29 @@ const LANTERN_ANCHORS: Array<[number, number]> = [
   [72, 3.8], [9, 8.2], [19, 15.2],
 ];
 
-function shopOpenDaysLabel(room: string, thai: boolean): string {
-  const npcId = ROOM_NPC[room as ShopRoom];
-  if (!npcId || npcId === 'pha') return thai ? 'เปิดทุกวัน' : 'Open Daily';
-  const hol = NPCS[npcId].holiday;
-  if (hol === 6) return thai ? 'จ–ส' : 'Mon–Sat';
-  if (hol === 0) return thai ? 'อ–อา' : 'Tue–Sun';
-  const offTh: Record<number, string> = { 1: 'หยุด อ.', 2: 'หยุด พ.', 3: 'หยุด พฤ.', 4: 'หยุด ศ.', 5: 'หยุด ส.' };
-  const offEn: Record<number, string> = { 1: 'Off Tue', 2: 'Off Wed', 3: 'Off Thu', 4: 'Off Fri', 5: 'Off Sat' };
-  return (thai ? offTh[hol] : offEn[hol]) ?? (thai ? 'เปิดทุกวัน' : 'Open Daily');
-}
-
 interface SignEntry {
   room: string;
   board: Phaser.GameObjects.Image;
   txt: Phaser.GameObjects.Text;
-  hrs: Phaser.GameObjects.Text;
-  days: Phaser.GameObjects.Text;
   lastKey: string;
+}
+
+const COMPACT_SIGN_NAMES: Readonly<Record<string, readonly [string, string]>> = {
+  shop:       ['ร้านของ\nยายผา', "Grandma Pha's\nShop"],
+  clinic:     ['คลินิก\nหมอแพร', "Dr. Prae's\nClinic"],
+  smithy:     ['โรงตีเหล็ก\nเพชร', "Petch's\nSmithy"],
+  restaurant: ['ร้านอาหาร\nมะปราง', "Maprang's\nKitchen"],
+  tent:       ['กระโจม\nหมอดูจันทร์', "Jan's\nFortune Tent"],
+  hut:        ['กระท่อม\nประมงต้น', "Ton's\nFishing Hut"],
+  carpenter:  ['ร้านช่างไม้\nแก้ว', "Kaew's\nCarpentry"],
+  rancher:    ['ร้านปศุสัตว์\nลุงเสก', "Uncle Sek's\nRanch"],
+};
+
+function signDisplayName(room: string, thai: boolean): string {
+  const pair = COMPACT_SIGN_NAMES[room];
+  if (pair) return thai ? pair[0] : pair[1];
+  const raw = t(`signs.${room}.title`);
+  return raw.startsWith('signs.') ? room : raw;
 }
 
 const BIRD_TARGET_WORLD_H = 8.4; // ~0.52 tile (true sparrow proportion; 96px sprite -> scale ~0.0875)
@@ -117,72 +122,44 @@ export class WorldAmbiance {
   private buildSigns(): void {
     if (!hasFrame(this.scene, 'sign_shop')) return;
     const srcBoard = getFrameSize(this.scene, 'sign_shop');
-    const bwScale = 26 / Math.max(1, srcBoard?.width || 128);
+    // Compact minimal wooden nameplate (~17.2 world px — 1 crisp line showing ONLY shop name, zero doorway clutter!)
+    const bwScale = 17.2 / Math.max(1, srcBoard?.width || 128);
 
     for (const [room, dx, dy] of SHOP_SIGNS) {
       const x = (dx + 1.85) * TS;
       const y = (dy + 0.1) * TS;
       const baseDepth = (dy + 0.5) * TS - 1.5;
       const board = addImg(this.scene, x, y, 'sign_shop').setOrigin(0.5, 1).setScale(bwScale).setDepth(baseDepth);
-      const rawTitle = t(`signs.${room}.title`);
-      const name = room === 'rancher'
-        ? (isThai() ? 'ร้านปศุสัตว์ลุงเสก' : "Uncle Sek's Ranch")
-        : rawTitle.startsWith('signs.') ? room : rawTitle;
-      // 3-line wood-engraved dark walnut ink layout cleanly centered inside wood plank
+      const name = signDisplayName(room, isThai());
+      // Centered wood-engraved shop name ONLY (2 balanced short lines fill the compact 17.2px plank cleanly at high legibility!)
       const txt = this.scene.add
-        .text(x, y - board.displayHeight * 0.57, name, {
+        .text(x, y - board.displayHeight * 0.34, name, {
           fontFamily: 'Mitr, sans-serif',
-          fontSize: '19px',
+          fontSize: '20px',
           fontStyle: 'bold',
-          color: '#3a1e0c',
+          color: '#2a1205',
+          stroke: 'rgba(255, 240, 210, 0.65)',
+          strokeThickness: 1.6,
           align: 'center',
-          padding: { x: 4, y: 5 },
-          resolution: 3,
-          shadow: { offsetX: 0, offsetY: 1.5, color: 'rgba(244, 218, 178, 0.45)', blur: 0, fill: true },
+          lineSpacing: -4,
+          padding: { x: 4, y: 4 },
+          resolution: 2,
+          shadow: { offsetX: 0, offsetY: 1, color: 'rgba(255, 236, 200, 0.72)', blur: 0, fill: true },
         })
         .setOrigin(0.5)
-        .setAlpha(0.93)
+        .setAlpha(0.96)
         .setDepth(baseDepth + 0.2);
       txt.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
       const maxW = board.displayWidth * 0.84;
-      const baseTitleScale = 0.175;
-      txt.setScale(txt.width * baseTitleScale > maxW && txt.width > 0 ? maxW / txt.width : baseTitleScale);
+      const maxH = board.displayHeight * 0.56;
+      const fitScale = Math.min(
+        0.165,
+        txt.width > 0 ? maxW / txt.width : 0.165,
+        txt.height > 0 ? maxH / txt.height : 0.165
+      );
+      txt.setScale(fitScale);
 
-      const hrs = this.scene.add
-        .text(x, y - board.displayHeight * 0.37, '', {
-          fontFamily: 'Mitr, sans-serif',
-          fontSize: '15px',
-          fontStyle: 'bold',
-          color: '#4e2d18',
-          align: 'center',
-          padding: { x: 3, y: 4 },
-          resolution: 3,
-          shadow: { offsetX: 0, offsetY: 1, color: 'rgba(244, 218, 178, 0.4)', blur: 0, fill: true },
-        })
-        .setOrigin(0.5)
-        .setAlpha(0.9)
-        .setScale(0.145)
-        .setDepth(baseDepth + 0.2);
-      hrs.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
-
-      const days = this.scene.add
-        .text(x, y - board.displayHeight * 0.18, '', {
-          fontFamily: 'Mitr, sans-serif',
-          fontSize: '15px',
-          fontStyle: 'bold',
-          color: '#5c3822',
-          align: 'center',
-          padding: { x: 3, y: 4 },
-          resolution: 3,
-          shadow: { offsetX: 0, offsetY: 1, color: 'rgba(244, 218, 178, 0.38)', blur: 0, fill: true },
-        })
-        .setOrigin(0.5)
-        .setAlpha(0.9)
-        .setScale(0.155)
-        .setDepth(baseDepth + 0.2);
-      days.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
-
-      this.signs.push({ room, board, txt, hrs, days, lastKey: '' });
+      this.signs.push({ room, board, txt, lastKey: '' });
     }
   }
 
@@ -280,47 +257,32 @@ export class WorldAmbiance {
     for (const sg of this.signs) {
       sg.board.setVisible(isOut);
       sg.txt.setVisible(isOut);
-      sg.hrs.setVisible(isOut);
-      sg.days.setVisible(isOut);
       if (!isOut) continue;
       const st = buildingStatus(s, sg.room);
       const isOpen = st.open && (!isShopOnDuty || isShopOnDuty(sg.room));
       const thai = isThai();
-      const key = `${st.state}|${isOpen}|${st.openH}|${st.closeH}|${thai}`;
+      const key = `${st.state}|${isOpen}|${thai}`;
       if (sg.lastKey === key) continue;
       sg.lastKey = key;
-      const rawTitle = t(`signs.${sg.room}.title`);
-      const name = sg.room === 'rancher'
-        ? (thai ? 'ร้านปศุสัตว์ลุงเสก' : "Uncle Sek's Ranch")
-        : rawTitle.startsWith('signs.') ? sg.room : rawTitle;
+      const name = signDisplayName(sg.room, thai);
       sg.txt.setText(name);
       sg.txt.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
       const maxW = sg.board.displayWidth * 0.84;
-      const baseTitleScale = 0.175;
-      sg.txt.setScale(sg.txt.width * baseTitleScale > maxW && sg.txt.width > 0 ? maxW / sg.txt.width : baseTitleScale);
+      const maxH = sg.board.displayHeight * 0.56;
+      const fitScale = Math.min(
+        0.165,
+        sg.txt.width > 0 ? maxW / sg.txt.width : 0.165,
+        sg.txt.height > 0 ? maxH / sg.txt.height : 0.165
+      );
+      sg.txt.setScale(fitScale);
 
-      const hrSpan = `${String(st.openH).padStart(2, '0')}:00 - ${String(st.closeH).padStart(2, '0')}:00`;
-      const dayLbl = shopOpenDaysLabel(sg.room, thai);
       if (isOpen) {
         sg.board.clearTint();
-        sg.txt.setAlpha(0.93);
-        sg.hrs.setColor('#4e2d18').setAlpha(0.9).setText(hrSpan);
-        sg.days.setColor('#5c3822').setAlpha(0.88).setText(dayLbl);
+        sg.txt.setAlpha(0.96);
       } else {
         sg.board.setTint(0xd8cbb9);
         sg.txt.setAlpha(0.76);
-        sg.hrs.setColor('#66402a').setAlpha(0.82).setText(hrSpan);
-        sg.days.setColor('#7e3226').setAlpha(0.88).setText(`${dayLbl} · ${thai ? 'ปิด' : 'Closed'}`);
       }
-      const maxHrW = sg.board.displayWidth * 0.84;
-      const baseHrScale = 0.145;
-      sg.hrs.setScale(sg.hrs.width * baseHrScale > maxHrW && sg.hrs.width > 0 ? maxHrW / sg.hrs.width : baseHrScale);
-      sg.hrs.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
-
-      const maxDayW = sg.board.displayWidth * 0.82;
-      const baseDayScale = 0.155;
-      sg.days.setScale(sg.days.width * baseDayScale > maxDayW && sg.days.width > 0 ? maxDayW / sg.days.width : baseDayScale);
-      sg.days.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
     }
   }
 
@@ -513,8 +475,6 @@ export class WorldAmbiance {
     for (const sg of this.signs) {
       sg.board.destroy();
       sg.txt.destroy();
-      sg.hrs.destroy();
-      sg.days.destroy();
     }
     this.signs = [];
     for (const e of this.lanterns) e.destroy();

@@ -11,8 +11,8 @@ import pack423 from '../../src/assets/packs/pack423';
 import { APP_VERSION } from '../../src/ui/uiManager';
 
 describe('Phase 5.08 Regressions — Fishing UX & Side-Wall Calendar', () => {
-  it('bumps APP_VERSION to v5.2.4', () => {
-    expect(APP_VERSION).toBe('v5.2.4');
+  it('bumps APP_VERSION to v5.2.5', () => {
+    expect(APP_VERSION).toBe('v5.2.5');
   });
 
   it('embeds perspective side-wall calendar texture in pack423', () => {

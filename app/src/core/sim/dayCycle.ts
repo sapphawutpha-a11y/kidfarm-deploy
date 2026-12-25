@@ -29,7 +29,7 @@ import {
 import { advanceOrchard, spawnForage } from './farm';
 import { chestAdd, enforceBag, grantItem, itemSellValue } from './inventory';
 import { checkStory, farmRank, farmScore, genQuests } from './minigames';
-import { endDayRanch } from './ranch';
+import { aliveAnimals, barnReady, endDayRanch, fillBarnTrough } from './ranch';
 import { pick, rand } from './rng';
 import { carpWorkMinutes, progressCarpJob } from './shop';
 import {
@@ -321,6 +321,7 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
   s.luck.siamsiNum = 0;
   s.luck.siamsiBumped = false;
   s.luck.forecastKnown = false;
+  s.luck.weatherForecastKnown = false;
 
   // Amulet keeps luck >= -1
   if (s.p34.equip.amulet) {
@@ -412,7 +413,8 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
   } else if (s.spouse) {
     // R14-A05-04: filter eligible chores first before rolling so spouse never silently skips
     const aliveLen = aliveChickens(s).length;
-    const canFeed = aliveLen > 0 && s.coop.trough < aliveLen && totalFeed(s) > 0;
+    const barnNeed = barnReady(s) && aliveAnimals(s).length > s.ranch.trough && s.ranch.hay > 0;
+    const canFeed = (aliveLen > 0 && s.coop.trough < aliveLen && totalFeed(s) > 0) || barnNeed;
     const canWater =
       tomorrow !== 'rain' &&
       tomorrow !== 'storm' &&
@@ -425,7 +427,9 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
     if (chores.length) {
       const choice = pick(s, chores);
       if (choice === 'feed') {
-        if (spiritTroughFull(s)) report.push({ key: 'rpt_spouse_feed', p: { npc: s.spouse } });
+        const fedCoop = spiritTroughFull(s);
+        const fedBarn = barnReady(s) ? fillBarnTrough(s) > 0 : false;
+        if (fedCoop || fedBarn) report.push({ key: 'rpt_spouse_feed', p: { npc: s.spouse } });
       } else if (choice === 'water') {
         let n = 0;
         for (const f of Object.values(s.fields)) {

@@ -265,7 +265,7 @@ export class ShopPanels {
     const s = this.d.getState();
     if (!s) return;
     const th = isThai();
-    s.luck.forecastKnown = true;
+    s.luck.weatherForecastKnown = true;
     const tmw = s.weather.tomorrow;
     const wName = t(`weather.${tmw}`);
     const tips: Record<string, [string, string]> = {
