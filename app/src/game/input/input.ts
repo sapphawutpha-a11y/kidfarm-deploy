@@ -19,6 +19,8 @@ export interface InputHost {
   getToolCount: () => number;
   getToolIdx: () => number;
   isSeedToolAt: (idx: number) => boolean;
+  isSprinklerMoveMode?: () => boolean;
+  onCancelSprinklerMove?: () => void;
 }
 
 export class InputManager {
@@ -29,40 +31,57 @@ export class InputManager {
   private cmdQueue: string[] = [];
   private touchFlag: boolean | null = null;
   private host: InputHost | null = null;
+  private boundCleanup: Array<() => void> = [];
 
   attach(host: InputHost): void {
+    this.destroy();
     this.host = host;
-    window.addEventListener('keydown', e => this.onKeyDown(e));
-    window.addEventListener('keyup', e => {
+    const onKeyDown = (e: KeyboardEvent) => this.onKeyDown(e);
+    const onKeyUp = (e: KeyboardEvent) => {
       this.keys[e.code] = false;
-    });
-    window.addEventListener('blur', () => this.clear());
-    document.addEventListener('visibilitychange', () => {
+    };
+    const onBlur = () => this.clear();
+    const onVis = () => {
       if (document.hidden) this.clear();
-    });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVis);
+    this.boundCleanup.push(
+      () => window.removeEventListener('keydown', onKeyDown),
+      () => window.removeEventListener('keyup', onKeyUp),
+      () => window.removeEventListener('blur', onBlur),
+      () => document.removeEventListener('visibilitychange', onVis)
+    );
     this.lockIosSafariZoom();
+  }
+
+  destroy(): void {
+    for (const off of this.boundCleanup.splice(0)) off();
+    this.host = null;
+    this.clear();
   }
 
   /** Lock pinch-zoom and rapid-tap double-tap zoom on iOS Safari while keeping rapid button taps responsive. */
   private lockIosSafariZoom(): void {
     const prevent = (e: Event) => { e.preventDefault(); };
+    const preventMultiTouch = (e: TouchEvent) => {
+      if (e.touches.length > 1) e.preventDefault();
+    };
     document.addEventListener('gesturestart', prevent, { passive: false });
     document.addEventListener('gesturechange', prevent, { passive: false });
     document.addEventListener('gestureend', prevent, { passive: false });
     document.addEventListener('dblclick', prevent, { passive: false });
-    document.addEventListener(
-      'touchstart',
-      e => {
-        if (e.touches.length > 1) e.preventDefault();
-      },
-      { passive: false }
-    );
-    document.addEventListener(
-      'touchmove',
-      e => {
-        if (e.touches.length > 1) e.preventDefault();
-      },
-      { passive: false }
+    document.addEventListener('touchstart', preventMultiTouch, { passive: false });
+    document.addEventListener('touchmove', preventMultiTouch, { passive: false });
+    this.boundCleanup.push(
+      () => document.removeEventListener('gesturestart', prevent),
+      () => document.removeEventListener('gesturechange', prevent),
+      () => document.removeEventListener('gestureend', prevent),
+      () => document.removeEventListener('dblclick', prevent),
+      () => document.removeEventListener('touchstart', preventMultiTouch),
+      () => document.removeEventListener('touchmove', preventMultiTouch)
     );
   }
 
@@ -75,13 +94,14 @@ export class InputManager {
 
     if (e.code === 'Escape' && !e.repeat) {
       const ui = h.ui;
-      // Strict Escape priority chain: #hubPop -> #notifPop -> #toolbar -> modal -> arrange -> dialog -> Menu
+      // Strict Escape priority chain: #hubPop -> #notifPop -> #toolbar -> modal -> arrange -> sprinklerMove -> dialog -> Menu
       if (ui.isHubOpen()) { if (inField) target?.blur(); ui.setHub(false); return; }
       if (ui.isNotifOpen()) { if (inField) target?.blur(); ui.setNotifOpen(false); return; }
       if (ui.isSpBoxOpen()) { if (inField) target?.blur(); ui.setSpBoxOpen(false); return; }
       if (ui.isToolbarOpen()) { if (inField) target?.blur(); ui.closeToolbar(); return; }
       if (ui.modalOpen) { if (inField) target?.blur(); ui.closeModal(); return; }
       if (ui.arrangeMode) { if (inField) target?.blur(); h.onExitArrange(); return; }
+      if (h.isSprinklerMoveMode?.()) { if (inField) target?.blur(); h.onCancelSprinklerMove?.(); return; }
       if (ui.hasDialog()) { ui.advanceDialog(); return; }
       if (!inField && h.isPlaying()) h.onOpenMenu();
       return;

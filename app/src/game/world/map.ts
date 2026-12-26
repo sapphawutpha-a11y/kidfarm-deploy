@@ -233,7 +233,7 @@ export function buildWorldMap(): WorldMap {
   };
   building('house', 3, 2, 4, 5, { to: [7, 50], room: 'house' });
   building('coop', 11, 2, 5, 13, { to: [25, 50], room: 'coop' });
-  building('shop', 34, 4, 5, 36, { to: [42, 48], room: 'shop' });
+  building('shop', 34, 4, 5, 36, { to: [41, 49], room: 'shop' });
   building('clinic', 41, 4, 5, 43, { to: [6, 63], room: 'clinic' });
   building('smithy', 47, 4, 5, 49, { to: [21, 64], room: 'smithy' });
   building('restaurant', 34, 15, 5, 36, { to: [36, 64], room: 'restaurant' });
@@ -435,25 +435,6 @@ export function buildWorldMap(): WorldMap {
   act([coopLayout.sign], { type: 'coopSign' });
   for (const x of [24, 25]) { solid[52][x] = false; doors[k(x, 52)] = { to: [13, 5], room: 'out' }; }
 
-  // Shop
-  room(36, 42, 47, 49);
-  open(39, 47, 44, 48);
-  openNpc(39, 45, 39, 46);
-  openNpc(40, 45, 44, 45);
-  openNpc(44, 46, 44, 46);
-  act([[40, 46], [41, 46], [42, 46], [43, 46]], { type: 'counter' });
-  for (const x of [41, 42]) { solid[49][x] = false; doors[k(x, 49)] = { to: [36, 7], room: 'out' }; }
-
-  // Mine
-  fill(49, 42, 66, 42, 'mineWall', true);
-  fill(50, 43, 65, 54, 'mineFloor', false);
-  for (let y = 43; y <= 55; y++) { set(49, y, 'mineWall', true); set(66, y, 'mineWall', true); }
-  fill(49, 55, 66, 55, 'mineWall', true);
-  set(51, 43, 'ladderUp', false);
-  doors[k(51, 43)] = { to: [72, 4], room: 'out' };
-  const mineCells: Array<[number, number]> = [];
-  for (let y = 43; y <= 54; y++) for (let x = 50; x <= 65; x++) if (!(x <= 53 && y <= 46)) mineCells.push([x, y]);
-
   // 8 Standardized NPC Shop Interiors (12x9, 4:3 — rear NPC lane y0+3, side aisles x0+1/x0+10, straight counter x0+2..x0+9 at y0+4, open floor y0+5..y0+6, doorway x0+5..x0+6 at y0+7)
   const buildStdShop = (x0: number, y0: number, counterObj: InteractObj, doorTo: [number, number]) => {
     room(x0, y0, x0 + 11, y0 + 8);
@@ -467,6 +448,19 @@ export function buildWorldMap(): WorldMap {
     act(counterCells, counterObj);
     for (const x of [x0 + 5, x0 + 6]) { solid[y0 + 8][x] = false; doors[k(x, y0 + 8)] = { to: doorTo, room: 'out' }; }
   };
+
+  // Shop (standardized 12x9 matching all 7 other NPC shops — eliminates left/right tan pillarbox bars)
+  buildStdShop(36, 42, { type: 'counter' }, [36, 7]);
+
+  // Mine
+  fill(49, 42, 66, 42, 'mineWall', true);
+  fill(50, 43, 65, 54, 'mineFloor', false);
+  for (let y = 43; y <= 55; y++) { set(49, y, 'mineWall', true); set(66, y, 'mineWall', true); }
+  fill(49, 55, 66, 55, 'mineWall', true);
+  set(51, 43, 'ladderUp', false);
+  doors[k(51, 43)] = { to: [72, 4], room: 'out' };
+  const mineCells: Array<[number, number]> = [];
+  for (let y = 43; y <= 54; y++) for (let x = 50; x <= 65; x++) if (!(x <= 53 && y <= 46)) mineCells.push([x, y]);
 
   buildStdShop(1,  57, { type: 'npcCounter', npc: 'vet' },    [43, 7]);
   buildStdShop(16, 57, { type: 'npcCounter', npc: 'smith' },  [49, 7]);
@@ -523,8 +517,8 @@ export function buildWorldMap(): WorldMap {
       lamp: { at: [11.35, 10.95], w: 0.8, solid: [[11, 10]] },
       aquarium: { at: [3.2, 10.6], w: 1.4, solid: [[2, 10], [3, 10]] },
       rug: { at: [7.8, 9.2], w: 3.2, floor: true },
-      workbench: { at: [13.15, 10.65], w: 1.25, solid: [[13, 10]], alwaysOwned: true },
-      diary: { at: [13.5, 8.0], w: 1.0, solid: [[13, 7]], alwaysOwned: true },
+      workbench: { at: [13.0, 10.65], w: 1.45, solid: [[13, 10]], alwaysOwned: true },
+      diary: { at: [13.4, 8.0], w: 1.15, solid: [[13, 7]], alwaysOwned: true },
     },
     [[11, 5], [12, 5], [13, 5]],
     [7, 10], [9, 8], [11, 8], [7, 8]
@@ -540,8 +534,8 @@ export function buildWorldMap(): WorldMap {
       lamp: { at: [14.0, 9.8], w: 0.8, solid: [[14, 9]] },
       aquarium: { at: [2.45, 14.35], w: 1.55, solid: [[1, 13], [2, 13]] },
       rug: { at: [13.8, 12.3], w: 3.4, floor: true },
-      workbench: { at: [21.0, 13.6], w: 1.35, solid: [[21, 13]], alwaysOwned: true },
-      diary: { at: [19.4, 7.8], w: 1.0, solid: [[19, 7]], alwaysOwned: true },
+      workbench: { at: [20.5, 13.7], w: 2.25, solid: [[20, 13], [21, 13]], alwaysOwned: true },
+      diary: { at: [20.3, 10.7], w: 1.65, solid: [[20, 10]], alwaysOwned: true },
     },
     R(16, 7, 18, 9),
     [11, 14], [15, 10], [17, 10], [11, 12]
@@ -551,7 +545,7 @@ export function buildWorldMap(): WorldMap {
     out: { x0: 0, y0: 0, x1: 79, y1: 39, outdoor: true },
     house: { x0: 1, y0: 42, x1: 13, y1: 51 },
     coop: { x0: 18, y0: 42, x1: 31, y1: 52 },
-    shop: { x0: 36, y0: 42, x1: 47, y1: 49 },
+    shop: { x0: 36, y0: 42, x1: 47, y1: 50 },
     mine: { x0: 49, y0: 42, x1: 66, y1: 55 },
     clinic: { x0: 1, y0: 57, x1: 12, y1: 65 },
     smithy: { x0: 16, y0: 57, x1: 27, y1: 65 },
@@ -586,7 +580,7 @@ export function buildWorldMap(): WorldMap {
   const interiors: WorldMap['interiors'] = {
     house: { x0: 1, y0: 42, w: 13, h: 10 },
     coop: { x0: 17 + 2 / 3, y0: 42, w: 14 + 2 / 3, h: 11 },
-    shop: { x0: 36 + 2 / 3, y0: 42, w: 10 + 2 / 3, h: 8 },
+    shop: { x0: 36, y0: 42, w: 12, h: 9 },
     clinic: { x0: 1, y0: 57, w: 12, h: 9 },
     smithy: { x0: 16, y0: 57, w: 12, h: 9 },
     restaurant: { x0: 31, y0: 57, w: 12, h: 9 },

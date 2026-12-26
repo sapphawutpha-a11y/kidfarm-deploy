@@ -291,11 +291,14 @@ export class InteractionHandler {
             this.h.ui.toast(t('bag_and_chest_full'), 'bad');
           } else {
             scene.removeMineRock(rk);
-            const msg =
+            const baseMsg =
               drop.where === 'chest'
                 ? t('bag_chest_moved', { item: `${itemName(drop.key)} ×${drop.n}` })
                 : `${itemName(drop.key)} ×${drop.n}`;
-            this.h.ui.toast(msg, 'good', itemIconSrc(drop.key));
+            const msg = drop.partial
+              ? `${baseMsg} (${isThai() ? 'กระเป๋าและหีบเต็ม แร่โบนัสบางส่วนหล่นหาย' : 'bag & chest full — bonus ore lost'})`
+              : baseMsg;
+            this.h.ui.toast(msg, drop.partial ? 'bad' : 'good', itemIconSrc(drop.key));
           }
         }
         return this.h.after(false);

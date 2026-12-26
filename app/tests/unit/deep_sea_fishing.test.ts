@@ -310,18 +310,18 @@ describe('First-Person Action-RPG Fishing Strike Physics, Behaviors & Skills (Ph
     expect(sim.fishHp).toBeCloseTo(hp0 - sim.fishMaxHp * 0.12, 3);
     expect(sim.distance).toBeCloseTo(30, 3);
 
-    // Skill 2: Interrupt / Shock cancels JUMPING -> STUNNED 3.0s
+    // Skill 2: Interrupt / Shock cancels JUMPING -> STUNNED (3.0s * stage-1 1.18x = 3.54s)
     sim.forceBehavior('JUMPING');
     expect(sim.triggerSkill(2)).toBe(true);
     expect(sim.fishBehavior).toBe('STUNNED');
-    expect(sim.behaviorTimer).toBeCloseTo(3.0, 3);
+    expect(sim.behaviorTimer).toBeCloseTo(3.0 * 1.18, 3);
     expect(sim.timeScale).toBe(1.0);
 
-    // Skill 3: Line Guard (-45 tension + cap <= 70 for 4.0s)
+    // Skill 3: Line Guard (-45 * stage-2 1.35x = -60.75 tension, cap <= 70 for 4.0s * 1.35x = 5.4s)
     sim.tension = 92;
     expect(sim.triggerSkill(3)).toBe(true);
-    expect(sim.tension).toBeCloseTo(47, 3);
-    expect(sim.lineGuardTimer).toBeCloseTo(4.0, 3);
+    expect(sim.tension).toBeCloseTo(92 - 45 * 1.35, 3);
+    expect(sim.lineGuardTimer).toBeCloseTo(4.0 * 1.35, 3);
     sim.tension = 95;
     sim.step(1 / 60);
     expect(sim.tension).toBeLessThanOrEqual(70);
@@ -430,8 +430,9 @@ describe('v5.2.5 QA & Casting Animation Regressions', () => {
     expect(feedPet(s, 'cat').ok).toBe(true);
     expect(s.inv.food_cat).toBe(1);
 
-    // When food_pet > 0 and starred, block with reason 'starred'
+    // When food_pet > 0 and starred with no unstarred legacy food left, block with reason 'starred'
     s.p42.pets.cat.fed = false;
+    s.inv.food_cat = 0;
     s.inv.food_pet = 1;
     expect(feedPet(s, 'cat')).toEqual({ ok: false, reason: 'starred' });
   });

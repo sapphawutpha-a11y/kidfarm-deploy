@@ -110,13 +110,13 @@ describe('Phase 5.07 regression suite (Round 13–14 fixes)', () => {
     s.p42.jobs[String(niao.id)] = 'water';
     expect(spiritWaterOnce(s, niao)).toBeNull();
 
-    // R14-A05-02: calmSpirit restores +30 en and +15 happy
+    // R14-A05-02 + v5.2.9 dish bonus: calmSpirit restores +30 en (+15 dish bonus = 65) and +15 happy
     s.inv.dish_khai_palo = 2;
     s.p42.quarrel = { a: khao.id, b: niao.id, day: s.time.day, fed: { [niao.id]: true } };
     const rCalm = calmSpirit(s, khao.id, 'dish_khai_palo');
     expect(rCalm.ok).toBe(true);
-    expect(khao.en).toBe(50);
-    expect(khao.happy).toBe(55);
+    expect(khao.en).toBe(65);
+    expect(khao.happy).toBe(65);
     expect(s.p42.quarrel).toBeNull();
 
     // R14-A05-01: unresolved quarrel overnight penalizes unfed spirit (-10) while sparing fed spirit

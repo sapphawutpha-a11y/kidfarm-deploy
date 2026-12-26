@@ -132,7 +132,9 @@ export function getSprinklerTile(s: GameState): [number, number] {
   return [DEFAULT_SPRINKLER_TILE[0], DEFAULT_SPRINKLER_TILE[1]];
 }
 
-/** Validates whether the outdoor sprinkler can be placed on tile (tx, ty) in the farm/village west area. */
+const SPRINKLER_BLOCKED_SPOTS = new Set(['5,5', '5,6', '13,5', '19,17', '25,18', '26,6', '22,17', '29,17']);
+
+/** Validates whether the outdoor sprinkler can be placed on tile (tx, ty) in the farm west zone. */
 export function canPlaceSprinklerAt(
   map: WorldMap,
   s: GameState,
@@ -140,10 +142,13 @@ export function canPlaceSprinklerAt(
   ty: number,
   ignoreTile?: readonly [number, number] | null
 ): boolean {
-  if (tx < 1 || tx > 29 || ty < 3 || ty > 30) return false;
+  // R4-P2-08 fix: restrict strictly to the farm west zone (x=1..19, y=3..30) — never pasture2, village, or NPC yards
+  if (tx < 1 || tx > 19 || ty < 3 || ty > 30) return false;
   if (map.water[ty]?.[tx]) return false;
   const k = `${tx},${ty}`;
-  if (map.doors[k]) return false;
+  if (map.doors[k] || SPRINKLER_BLOCKED_SPOTS.has(k)) return false;
+  // R4-P1-01 fix: block outdoor door exit aprons ([dx, dy+1] directly south of any outdoor door)
+  if (map.doors[`${tx},${ty - 1}`]) return false;
   const inter = map.interact[k];
   if (inter && inter.type !== 'sprinkler') return false;
   if (s.fields[k]?.crop) return false;

@@ -63,43 +63,43 @@ const PERSONAL: Record<AllNpcId, [string, string]> = {
 
 const GREET_AND_TALK: Record<AllNpcId, [string[], string[]]> = {
   pha: [
-    ['สวัสดีจ้ะ{name} วันนี้อากาศน่านั่งดูไก่เดินเล่นหน้าเล้าเชียว', 'มีของสดมาขายหรืออยากได้เมล็ดพันธุ์ บอกยายได้เลยนะจ๊ะ'],
+    ['สวัสดีจ้ะ {name} วันนี้อากาศน่านั่งดูไก่เดินเล่นหน้าเล้าเชียว', 'มีของสดมาขายหรืออยากได้เมล็ดพันธุ์ บอกยายได้เลยนะจ๊ะ'],
     ['Hello {name}! Such lovely weather for watching the hens roam outside.', 'Bring fresh produce or grab seeds anytime, dear!'],
   ],
   vet: [
-    ['สวัสดี{name} วันนี้สัตว์ในฟาร์มสบายดีกันไหม', 'ถ้ามีตัวไหนซึมหรือไม่สบาย แวะพาหมอช่วยดูได้ตลอดนะ'],
+    ['สวัสดี {name} วันนี้สัตว์ในฟาร์มสบายดีกันไหม', 'ถ้ามีตัวไหนซึมหรือไม่สบาย แวะพาหมอช่วยดูได้ตลอดนะ'],
     ['Hi {name}! Are all your farm animals feeling lively today?', 'Stop by anytime if any animal looks under the weather.'],
   ],
   fisher: [
-    ['วันนี้น้ำใสลมดี น่าตกปลาชะมัดเลย{name}', 'ได้ปลาตัวใหญ่ๆ มาฝากขายให้ลุงได้ราคาดีเสมอนะ!'],
+    ['วันนี้น้ำใสลมดี น่าตกปลาชะมัดเลย {name}', 'ได้ปลาตัวใหญ่ๆ มาฝากขายให้ลุงได้ราคาดีเสมอนะ!'],
     ['Clear water and a fine breeze today, {name} — great fishing weather!', 'Sell your big catches to me for an extra +10% bonus!'],
   ],
   smith: [
-    ['เครื่องมือยังคมดีอยู่ไหม{name} มีแร่เมื่อไหร่แวะมาตีบวกได้', 'งานเหล็กต้องใช้ทั้งแรงและความใจเย็น ถึงจะออกมาดีที่สุด'],
+    ['เครื่องมือยังคมดีอยู่ไหม {name} มีแร่เมื่อไหร่แวะมาตีบวกได้', 'งานเหล็กต้องใช้ทั้งแรงและความใจเย็น ถึงจะออกมาดีที่สุด'],
     ['How are your tools holding up, {name}? Bring ore anytime for upgrades!', 'Good metalwork takes both patience and a steady hammer.'],
   ],
   cook: [
-    ['กลิ่นกับข้าวหอมไหม{name} วันนี้ลองทำเมนูใหม่ๆ ดูสิ', 'ใช้วัตถุดิบเกรดดี อาหารจะอร่อยขึ้นและขายได้ราคาดีมากเลยนะ'],
+    ['กลิ่นกับข้าวหอมไหม {name} วันนี้ลองทำเมนูใหม่ๆ ดูสิ', 'ใช้วัตถุดิบเกรดดี อาหารจะอร่อยขึ้นและขายได้ราคาดีมากเลยนะ'],
     ['Smells delicious in here, doesn’t it, {name}? Try cooking a new dish!', 'Better ingredients make ★ Gourmet dishes worth way more.'],
   ],
   teller: [
-    ['วันนี้ดวงดาวเปล่งประกายสวยจังนะ{name} อยากเปิดดูชะตาไหม', 'สายลมมักกระซิบข่าวดีให้คนที่ดูแลฟาร์มด้วยใจเสมอ'],
+    ['วันนี้ดวงดาวเปล่งประกายสวยจังนะ {name} อยากเปิดดูชะตาไหม', 'สายลมมักกระซิบข่าวดีให้คนที่ดูแลฟาร์มด้วยใจเสมอ'],
     ['The stars shimmer brightly today, {name}. Care to glimpse your fortune?', 'Gentle breezes bring good omens to caring farmers.'],
   ],
   rancher: [
-    ['โอ้โห วันนี้{name}ขยันแต่เช้าเลยนะ วัวแกะเป็นยังไงบ้าง', 'อยากขยายฝูงหรือซื้อหญ้าแห้งเพิ่ม แวะเข้ามาคุยในร้านลุงได้นะ'],
+    ['โอ้โห วันนี้ {name} ขยันแต่เช้าเลยนะ วัวแกะเป็นยังไงบ้าง', 'อยากขยายฝูงหรือซื้อหญ้าแห้งเพิ่ม แวะเข้ามาคุยในร้านลุงได้นะ'],
     ['Early riser today, {name}! How are the cows and sheep doing?', 'Come inside the shop anytime for livestock or hay!'],
   ],
   carpenter: [
-    ['สวัสดี{name} วันนี้มีงานไม้หรืออยากต่อเติมฟาร์มไหม', 'ถ้ามีท่อนซุงพอแล้วบอกได้เลย จะได้รีบลงมือสร้างให้!'],
+    ['สวัสดี {name} วันนี้มีงานไม้หรืออยากต่อเติมฟาร์มไหม', 'ถ้ามีท่อนซุงพอแล้วบอกได้เลย จะได้รีบลงมือสร้างให้!'],
     ['Hey {name}! Planning any farm expansions or upgrades today?', 'Bring enough logs and I’ll get right to work!'],
   ],
   phosop: [
-    ['ขอให้พืชผลงอกงามและหมู่บ้านร่มเย็นเป็นสุขนะ{name}', 'เหล่าภูติยินดีช่วยเหลือผู้ที่หมั่นดูแลผืนดินด้วยความรัก'],
+    ['ขอให้พืชผลงอกงามและหมู่บ้านร่มเย็นเป็นสุขนะ {name}', 'เหล่าภูติยินดีช่วยเหลือผู้ที่หมั่นดูแลผืนดินด้วยความรัก'],
     ['May your crops thrive and your farm stay peaceful, {name}.', 'The sprites gladly aid those who tend the land with care.'],
   ],
   courier: [
-    ['พัสดุสั่งจากทีวีพร้อมส่งเสมอครับ{name}!', 'ขี่จักรยานส่งของตอนเช้าสดชื่นสุดๆ ไปเลยครับ'],
+    ['พัสดุสั่งจากทีวีพร้อมส่งเสมอครับ {name}!', 'ขี่จักรยานส่งของตอนเช้าสดชื่นสุดๆ ไปเลยครับ'],
     ['TV orders are always ready for morning delivery, {name}!', 'Cycling around delivering parcels makes every morning bright!'],
   ],
 };
@@ -133,21 +133,21 @@ export function npcRichChat(id: AllNpcId, mode: NpcChatMode, s: GameState, heart
     if (id === 'pha') {
       if (wx === 'rain' || wx === 'storm') {
         return th
-          ? `ฝนตกนะจ๊ะ${name} รีบพาไก่เข้าเล้าอย่าให้เปียกฝนล่ะ`
+          ? `ฝนตกนะจ๊ะ ${name} รีบพาไก่เข้าเล้าอย่าให้เปียกฝนล่ะ`
           : `It’s raining, ${name} — bring the hens inside so they stay dry!`;
       }
       if (h < 11) {
         return th
-          ? `อรุณสวัสดิ์จ้ะ${name} วันนี้แดดดีน่านำไก่เดินเล่นหน้าเล้าเชียว`
+          ? `อรุณสวัสดิ์จ้ะ ${name} วันนี้แดดดีน่านำไก่เดินเล่นหน้าเล้าเชียว`
           : `Good morning, ${name}! Lovely sunshine for letting the hens out today.`;
       }
       if (h >= 17) {
         return th
-          ? `เย็นแล้วนะจ๊ะ${name} อย่าลืมปิดประตูเล้าและพักผ่อนเร็วๆ ล่ะ`
+          ? `เย็นแล้วนะจ๊ะ ${name} อย่าลืมปิดประตูเล้าและพักผ่อนเร็วๆ ล่ะ`
           : `Evening already, ${name}. Remember to close the coop door and get some rest!`;
       }
       return th
-        ? `สวัสดีจ้ะ${name} ฟาร์มเป็นยังไงบ้าง มีอะไรให้ยายช่วยบอกได้เลยนะ`
+        ? `สวัสดีจ้ะ ${name} ฟาร์มเป็นยังไงบ้าง มีอะไรให้ยายช่วยบอกได้เลยนะ`
         : `Hello, ${name}! How’s the farm going? Let Grandma know if you need anything.`;
     }
     if (id === 'carpenter' && wd === 1) {

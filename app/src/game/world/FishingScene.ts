@@ -32,6 +32,7 @@ import {
   islandProgress,
   itemSellValue,
   project25D,
+  treasureLoot,
   unlockedIslands,
   type ActiveSkillId,
   type CastGrade,
@@ -265,8 +266,8 @@ export class FishingScene extends Phaser.Scene {
     actRow.className = 'hud-fish-row';
     actRow.style.cssText = 'pointer-events:auto;';
     actRow.innerHTML = `
-      <button type="button" class="btn small sky" id="fSwitchBtn" style="display:none;padding:2px 9px;min-height:24px;font-size:11px;"></button>
-      <button type="button" class="btn small danger" id="fExitBtn" style="padding:2px 10px;min-height:24px;font-size:11.5px;"></button>
+      <button type="button" class="btn small sky" id="fSwitchBtn" style="display:none;padding:4px 10px;min-height:30px;font-size:11.5px;white-space:nowrap;"></button>
+      <button type="button" class="btn small danger" id="fExitBtn" style="padding:4px 12px;min-height:30px;font-size:12px;white-space:nowrap;"></button>
     `;
     const exitBtn = actRow.querySelector<HTMLButtonElement>('#fExitBtn');
     if (exitBtn) {
@@ -315,7 +316,8 @@ export class FishingScene extends Phaser.Scene {
     };
     this.loadErrorHandler = () => {
       if (!this.scene?.isActive('FishingScene')) return;
-      this.initData.onToast(t('deep_sea.btn_back'), 'bad');
+      const errMsg = t('deep_sea.load_error');
+      this.initData.onToast(errMsg !== 'deep_sea.load_error' ? errMsg : t('deep_sea.btn_back'), 'bad');
       this.initData.onExit();
     };
     this.load.atlas('fishing_25d', `${base}fishing_25d_atlas.webp`, `${base}fishing_25d_atlas.json`);
@@ -392,6 +394,13 @@ export class FishingScene extends Phaser.Scene {
     if (this.slashPts.length > 26) this.slashPts.shift();
   }
 
+  private resolveActiveBait(s: GameState | null): 'none' | 'bait' | 'bait_gold' {
+    if (!s) return 'none';
+    if (invCount(s, 'bait_gold') > 0 && !isStarred(s, 'bait_gold')) return 'bait_gold';
+    if (invCount(s, 'bait') > 0 && !isStarred(s, 'bait')) return 'bait';
+    return 'none';
+  }
+
   private setupScene(): void {
     const s = this.initData.getState();
     const ownedSpirits = s ? Array.from(new Set(s.spirits.map(sp => sp.type))) : [];
@@ -400,11 +409,12 @@ export class FishingScene extends Phaser.Scene {
       rodLevel: s?.tools.rod ?? 0,
       ownedSpirits,
       companionSpirits: this.initData.companionSpirits ?? [],
+      baitKind: this.resolveActiveBait(s),
       seed: (Date.now() ^ Math.floor(Math.random() * 1e6)) >>> 0,
     });
 
     this.bgGfx = this.add.graphics().setDepth(0);
-    const isl = DEEP_SEA_ISLANDS[this.initData.island];
+    const isl = DEEP_SEA_ISLANDS[this.sim.island];
     this.horizonImg = this.add.image(0, 0, 'fishing_25d', isl.horizonFrame).setOrigin(0.5, 1).setDepth(5);
     this.waterFxGfx = this.add.graphics().setDepth(12);
 
@@ -451,13 +461,15 @@ export class FishingScene extends Phaser.Scene {
         this.swipePointerId = null;
       }
     });
-    this.input.on('pointerup', (ptr: Phaser.Input.Pointer) => {
+    const clearSwipe = (ptr: Phaser.Input.Pointer) => {
       const pid = (ptr.event as PointerEvent | undefined)?.pointerId ?? ptr.id;
       if (this.swipePointerId === null || pid === this.swipePointerId) {
         this.screenSwipeActive = false;
         this.swipePointerId = null;
       }
-    });
+    };
+    this.input.on('pointerup', clearSwipe);
+    this.input.on('pointercancel', clearSwipe);
 
     this.resizeHandler = () => this.layout();
     this.winResizeHandler = () => this.syncViewportSize();
@@ -487,15 +499,63 @@ export class FishingScene extends Phaser.Scene {
     this.layout();
   }
 
+  private lastAtmosphereKey = '';
+
+  private atmosphereKey(): string {
+    const s = this.initData.getState();
+    const min = s ? ((s.time.min % 1440) + 1440) % 1440 : 660;
+    const h = min / 60;
+    const tod = h >= 19.2 || h < 5.5 ? 'night' : h >= 16.5 ? 'dusk' : h < 7.5 ? 'dawn' : 'day';
+    const wx = s?.weather?.today ?? 'sun';
+    return `${this.sim?.island ?? this.initData.island}:${tod}:${wx}`;
+  }
+
   private drawBackdrop(): void {
     if (!this.bgGfx) return;
     const { width, height } = this.scale;
     const horizonY = Math.round(height * 0.34);
-    const island = this.sim?.island ?? this.initData.island;
-    const isl = DEEP_SEA_ISLANDS[island];
-    const pal = OCEAN_PALETTE[island];
-    const skyTop = Phaser.Display.Color.HexStringToColor(isl.skyTop).color;
-    const skyBot = Phaser.Display.Color.HexStringToColor(isl.skyBot).color;
+    const island = this.sim?.island ?? 'coral_bay';
+    const isl = DEEP_SEA_ISLANDS[island] ?? DEEP_SEA_ISLANDS.coral_bay;
+    const pal = OCEAN_PALETTE[island] ?? OCEAN_PALETTE.coral_bay;
+    const s = this.initData.getState();
+    const min = s ? ((s.time.min % 1440) + 1440) % 1440 : 660;
+    const h = min / 60;
+    const wx = s?.weather?.today ?? 'sun';
+    const isOvercast = wx === 'rain' || wx === 'storm';
+    const isDusk = h >= 16.5 && h < 19.2;
+    const isDawn = h >= 5.5 && h < 7.5;
+    const isNight = h >= 19.2 || h < 5.5;
+    this.lastAtmosphereKey = this.atmosphereKey();
+
+    let skyTop = Phaser.Display.Color.HexStringToColor(isl.skyTop).color;
+    let skyBot = Phaser.Display.Color.HexStringToColor(isl.skyBot).color;
+    let oHoriz = pal.horizon;
+    let oMid = pal.mid;
+    let oNear = pal.near;
+    if (isNight) {
+      skyTop = lerpColor(skyTop, 0x0d1838, 0.72);
+      skyBot = lerpColor(skyBot, 0x1e2c54, 0.68);
+      oHoriz = lerpColor(oHoriz, 0x142648, 0.62);
+      oMid = lerpColor(oMid, 0x0e1d3b, 0.65);
+      oNear = lerpColor(oNear, 0x09142b, 0.68);
+    } else if (isDusk) {
+      skyTop = lerpColor(skyTop, 0x5d4c86, 0.42);
+      skyBot = lerpColor(skyBot, 0xf29f6d, 0.56);
+      oHoriz = lerpColor(oHoriz, 0xd48b6a, 0.36);
+      oMid = lerpColor(oMid, 0x3b5878, 0.32);
+    } else if (isDawn) {
+      skyTop = lerpColor(skyTop, 0x86a8d8, 0.32);
+      skyBot = lerpColor(skyBot, 0xf7cfa8, 0.38);
+      oHoriz = lerpColor(oHoriz, 0xb8cfd6, 0.25);
+    }
+    if (isOvercast) {
+      const ov = wx === 'storm' ? 0.52 : 0.34;
+      skyTop = lerpColor(skyTop, 0x4c5d72, ov);
+      skyBot = lerpColor(skyBot, 0x7b8c9e, ov);
+      oHoriz = lerpColor(oHoriz, 0x526b80, ov * 0.85);
+      oMid = lerpColor(oMid, 0x385268, ov * 0.85);
+      oNear = lerpColor(oNear, 0x263c52, ov * 0.85);
+    }
 
     const g = this.bgGfx;
     g.clear();
@@ -508,7 +568,9 @@ export class FishingScene extends Phaser.Scene {
       g.fillRect(0, Math.floor(i * skyH), width, Math.ceil(skyH) + 1);
     }
 
-    // Soft organic watercolor cloud wisps (varied asymmetrical silhouettes, subtle low opacity)
+    // Soft organic watercolor cloud wisps (varied asymmetrical silhouettes, tinted by time/weather)
+    const cloudCol = isNight ? 0x5e7098 : isOvercast ? 0xc2ced8 : isDusk ? 0xffdfc4 : 0xfffdf8;
+    const cloudAlphaScale = isOvercast ? 1.35 : isNight ? 0.65 : 1.0;
     const clouds: Array<[number, number, number, number, number]> = [
       [0.14, 0.24, 118, 22, 0.22],
       [0.19, 0.20, 74, 18, 0.18],
@@ -517,7 +579,7 @@ export class FishingScene extends Phaser.Scene {
       [0.83, 0.21, 78, 17, 0.16],
     ];
     for (const [fx, fy, cw, ch, ca] of clouds) {
-      g.fillStyle(0xfffdf8, ca);
+      g.fillStyle(cloudCol, Math.min(0.42, ca * cloudAlphaScale));
       g.fillEllipse(width * fx, horizonY * fy, cw, ch);
     }
 
@@ -528,13 +590,13 @@ export class FishingScene extends Phaser.Scene {
     for (let i = 0; i < oceanSteps; i++) {
       const tVal = i / (oceanSteps - 1);
       const ease = Math.pow(tVal, 0.86);
-      const col = ease < 0.46 ? lerpColor(pal.horizon, pal.mid, ease / 0.46) : lerpColor(pal.mid, pal.near, (ease - 0.46) / 0.54);
+      const col = ease < 0.46 ? lerpColor(oHoriz, oMid, ease / 0.46) : lerpColor(oMid, oNear, (ease - 0.46) / 0.54);
       g.fillStyle(col, 1);
       g.fillRect(0, Math.floor(horizonY + i * oStepH), width, Math.ceil(oStepH) + 1);
     }
 
     // Gentle sunlit atmospheric horizon mist (seamless horizontal blend — zero hard oval shapes!)
-    g.fillStyle(0xf6f9f4, 0.14);
+    g.fillStyle(isDusk ? 0xffcba0 : isNight ? 0x6280aa : 0xf6f9f4, isNight ? 0.1 : 0.14);
     g.fillRect(0, horizonY - 2, width, 4);
   }
 
@@ -547,10 +609,13 @@ export class FishingScene extends Phaser.Scene {
 
     if (this.horizonImg) {
       this.horizonImg.setPosition(width * 0.5, horizonY + 3);
-      const maxH = Math.max(58, horizonY * 0.78);
-      const fitW = (width * (land ? 0.96 : 1.1)) / 512;
-      const fitH = maxH / Math.max(1, this.horizonImg.height || 160);
-      this.horizonImg.setScale(Math.max(0.45, Math.min(fitW, fitH * 1.18)));
+      // R4-P2-01 fix: strictly cap island display height below y=8 so tall cliffs (deep_trench/emerald_abyss) never clip at y=0!
+      const frameW = Math.max(1, this.horizonImg.frame?.cutWidth || this.horizonImg.width || 512);
+      const frameH = Math.max(1, this.horizonImg.frame?.cutHeight || this.horizonImg.height || 160);
+      const maxH = Math.max(52, horizonY - 8);
+      const fitW = (width * (land ? 0.96 : 1.08)) / frameW;
+      const fitH = maxH / frameH;
+      this.horizonImg.setScale(Math.max(0.35, Math.min(fitW, fitH)));
     }
     this.refreshHudMeta();
   }
@@ -595,9 +660,10 @@ export class FishingScene extends Phaser.Scene {
     if (!s || !isIslandUnlocked(s, next)) return;
     this.dismissCatchCard(false);
     this.sim.setIsland(next);
-    const isl = DEEP_SEA_ISLANDS[next];
+    const isl = DEEP_SEA_ISLANDS[this.sim.island];
     this.horizonImg?.setTexture('fishing_25d', isl.horizonFrame);
-    this.drawBackdrop();
+    // R4-P2-01 fix: recompute horizonImg scale & backdrop for newly selected island!
+    this.layout();
     this.initData.onSfx('boat_horn');
     this.refreshHudMeta();
   }
@@ -710,7 +776,7 @@ export class FishingScene extends Phaser.Scene {
     const fallbackImg = el.querySelector<HTMLImageElement>('#fCatchArtImg');
     let drewCanvas = false;
     if (cvs) {
-      const ctx = cvs.getContext('2d', { willReadFrequently: true });
+      const ctx = cvs.getContext('2d');
       if (ctx) {
         ctx.clearRect(0, 0, cvs.width, cvs.height);
         const tex = this.textures.get('fishing_25d');
@@ -767,6 +833,8 @@ export class FishingScene extends Phaser.Scene {
         return;
       }
       this.caughtFishImg?.setVisible(false);
+      // R4-P1-02 fix: sync active unstarred bait before each cast so rollFightFish() & resistance bonuses apply!
+      this.sim.setBaitKind(this.resolveActiveBait(s));
       this.sim.startAim();
     } else if (this.sim.state === 'FIGHT') {
       this.sim.setReeling(true);
@@ -779,6 +847,7 @@ export class FishingScene extends Phaser.Scene {
     const s = this.initData.getState();
     if (this.sim.state === 'CAST' && this.sim.castSubPhase === 'AIM') {
       if (s) s.player.stamina = Math.max(0, s.player.stamina - BALANCE.DEEP_SEA.CAST_STAMINA);
+      this.sim.setBaitKind(this.resolveActiveBait(s));
       this.sim.releaseCast();
       this.initData.onSfx('cast');
       this.initData.onHudSync?.();
@@ -796,11 +865,8 @@ export class FishingScene extends Phaser.Scene {
     if (ok) {
       this.dragFlashTimer = 0.28;
       this.initData.onSfx('win');
-      if (this.sim.lastEvent === 'jump_counter_ok') {
-        this.initData.onToast(t('deep_sea.jump_counter_ok'), 'good');
-      } else {
-        this.initData.onToast(t('deep_sea.counter_ok'), 'good');
-      }
+      // R4-P3-22 fix: always show jump counter feedback even when the counter hit finishes the fish (lastEvent === 'win')
+      this.initData.onToast(t('deep_sea.jump_counter_ok'), 'good');
     }
   }
 
@@ -823,13 +889,31 @@ export class FishingScene extends Phaser.Scene {
     const fKey = `fish_${fishId}`;
     const isNew = !s.collection.discovered[fKey];
 
-    const bait: 'bait_gold' | 'bait' | null =
-      invCount(s, 'bait_gold') > 0 && !isStarred(s, 'bait_gold')
-        ? 'bait_gold'
-        : invCount(s, 'bait') > 0 && !isStarred(s, 'bait')
-          ? 'bait'
-          : null;
-    if (bait) consumeBait(s, bait);
+    const bait = this.resolveActiveBait(s);
+    if (bait !== 'none') {
+      consumeBait(s, bait);
+      const baitMsg = t('deep_sea.bait_used', { name: itemName(bait) });
+      if (baitMsg !== 'deep_sea.bait_used') {
+        this.initData.onToast(baitMsg, 'good', itemIconSrc(bait) || undefined);
+      }
+      // R4-P1-02: Golden Bait grants a real treasure bonus roll on deep-sea catch!
+      if (bait === 'bait_gold') {
+        const bonus = treasureLoot(s);
+        const bonusTxt = bonus.money
+          ? `+${bonus.money.toLocaleString()} ${t('thb') !== 'thb' ? t('thb') : 'THB'}`
+          : bonus.key
+            ? `${itemName(bonus.key)}${(bonus.n ?? 1) > 1 ? ` ×${bonus.n}` : ''}`
+            : '';
+        if (bonusTxt) {
+          this.initData.onToast(
+            `✨ ${bonusTxt}`,
+            'good',
+            bonus.money ? itemIconSrc('coin') || undefined : bonus.key ? itemIconSrc(bonus.key) || undefined : undefined
+          );
+        }
+      }
+    }
+    this.sim?.setBaitKind(this.resolveActiveBait(s));
     const catchRes = catchFish(s, fishId);
 
     const val = itemSellValue(fKey);
@@ -986,10 +1070,10 @@ export class FishingScene extends Phaser.Scene {
       <!-- Debug Telemetry Overlay (hidden by default; toggle with F9 or SHOW_DEBUG = true) -->
       <div id="fDbgPanel" style="display:none;position:fixed;top:calc(max(8px,env(safe-area-inset-top)) + 74px);left:max(8px,env(safe-area-inset-left));background:rgba(8,14,26,0.82);color:#b8f4ff;border:1px solid rgba(126,226,255,0.45);border-radius:8px;padding:4px 7px;font-family:ui-monospace,Consolas,monospace;font-size:10px;line-height:1.35;white-space:pre;pointer-events:none;"></div>
 
-      <!-- Portrait rotate suggestion pill (only on tall screens while idle) -->
-      <div id="fRotatePill" style="display:none;position:fixed;top:calc(max(8px,env(safe-area-inset-top)) + 78px);left:50%;transform:translateX(-50%);align-items:center;gap:6px;background:rgba(255,244,204,0.92);color:#3a2214;padding:3px 10px;border-radius:999px;border:2px solid #3a2214;font-size:11px;font-weight:600;pointer-events:auto;">
-        <span id="fRotateTxt"></span>
-        <button type="button" class="btn small" id="fRotateDismiss" style="padding:1px 7px;min-height:20px;font-size:10.5px;"></button>
+      <!-- Portrait rotate suggestion pill (only on tall screens while idle, nowrap & clear of HUD/toasts) -->
+      <div id="fRotatePill" style="display:none;position:fixed;top:calc(max(8px,env(safe-area-inset-top)) + 104px);left:50%;transform:translateX(-50%);align-items:center;gap:6px;background:rgba(255,244,204,0.94);color:#3a2214;padding:4px 10px;border-radius:999px;border:2px solid #3a2214;font-size:11px;font-weight:600;max-width:calc(100vw - 24px);pointer-events:auto;z-index:26;">
+        <span id="fRotateTxt" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
+        <button type="button" class="btn small" id="fRotateDismiss" style="padding:2px 8px;min-height:24px;font-size:10.5px;white-space:nowrap;flex:0 0 auto;"></button>
       </div>
 
       <!-- Right-Edge Tall Vertical Dynamic Reel Gauge (Liquid Glass track; contracts IN to vertical center while reeling, color synced to reel tension ring!) -->
@@ -1219,23 +1303,23 @@ export class FishingScene extends Phaser.Scene {
             const mkChev = (tx: number, cls: string) => `
               <g transform="translate(${tx}, 0)">
                 <g class="${cls}">
-                  <path d="M4 6 L15 16 L4 26" fill="none" stroke="rgba(12,32,52,0.38)" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M4 6 L15 16 L4 26" fill="none" stroke="rgba(6,20,38,0.64)" stroke-width="8.4" stroke-linecap="round" stroke-linejoin="round"/>
                   <path d="M4 6 L15 16 L4 26" fill="none" stroke="url(#fLgFill)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M4 6 L15 16 L4 26" fill="none" stroke="url(#fLgRim)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M4.6 5.8 L13.8 14.3" fill="none" stroke="rgba(255,255,255,0.95)" stroke-width="1.1" stroke-linecap="round"/>
+                  <path d="M4 6 L15 16 L4 26" fill="none" stroke="url(#fLgRim)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M4.6 5.8 L13.8 14.3" fill="none" stroke="rgba(255,255,255,0.96)" stroke-width="1.2" stroke-linecap="round"/>
                 </g>
               </g>`;
             const svgLg = `<svg viewBox="0 0 92 32" width="96" height="34" aria-hidden="true" style="overflow:visible;">
                 <defs>
                   <linearGradient id="fLgFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#ffffff" stop-opacity="0.76"/>
-                    <stop offset="48%" stop-color="#dff2ff" stop-opacity="0.34"/>
-                    <stop offset="100%" stop-color="#ffffff" stop-opacity="0.58"/>
+                    <stop offset="0%" stop-color="#ffffff" stop-opacity="0.90"/>
+                    <stop offset="48%" stop-color="#dff4ff" stop-opacity="0.54"/>
+                    <stop offset="100%" stop-color="#ffffff" stop-opacity="0.78"/>
                   </linearGradient>
                   <linearGradient id="fLgRim" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98"/>
-                    <stop offset="55%" stop-color="#e4f4ff" stop-opacity="0.76"/>
-                    <stop offset="100%" stop-color="#ffffff" stop-opacity="0.94"/>
+                    <stop offset="0%" stop-color="#ffffff" stop-opacity="1"/>
+                    <stop offset="55%" stop-color="#e4f4ff" stop-opacity="0.88"/>
+                    <stop offset="100%" stop-color="#ffffff" stop-opacity="0.98"/>
                   </linearGradient>
                 </defs>
                 ${mkChev(10, 'f-lg-chev-1')}
@@ -1248,18 +1332,18 @@ export class FishingScene extends Phaser.Scene {
               </div>`;
           } else {
             guide.innerHTML =
-              '<div class="f-timing-ring" style="width:42px;height:42px;border-radius:50%;border:1.5px solid rgba(255,255,255,0.72);"></div>';
+              '<div class="f-timing-ring" style="width:42px;height:42px;border-radius:50%;border:2px solid rgba(255,255,255,0.85);box-shadow:0 0 0 2px rgba(8,22,40,0.35);"></div>';
           }
         }
         const halfW = snap.fishBehavior === 'JUMPING' ? 48 : 21;
         const halfH = snap.fishBehavior === 'JUMPING' ? 17 : 21;
         const horizonY = Math.round(this.scale.height * 0.34);
-        // Keep 3-chevron arrow strictly inside unobstructed sky safe-zone (never overlapping top-left stamina or top-right clock/exit!)
+        // Keep 3-chevron arrow strictly inside unobstructed sky safe-zone and clearly above jumping fish silhouette!
         const minCx = Math.min(this.scale.width * 0.36, 138);
         const maxCx = Math.max(this.scale.width * 0.64, this.scale.width - 210);
         const cx = Math.max(minCx, Math.min(maxCx, fishScreenX));
-        const targetY = snap.fishBehavior === 'JUMPING' ? Math.min(horizonY - 28, fishScreenY - 12) : fishScreenY;
-        const cy = Math.max(60, Math.min(this.scale.height - 64, targetY));
+        const targetY = snap.fishBehavior === 'JUMPING' ? Math.min(horizonY - 34, fishScreenY - 34) : fishScreenY - 10;
+        const cy = Math.max(54, Math.min(this.scale.height - 64, targetY));
         guide.style.display = 'flex';
         guide.style.transform = `translate3d(${Math.round(cx - halfW)}px, ${Math.round(cy - halfH)}px, 0)`;
       } else {
@@ -1660,6 +1744,32 @@ export class FishingScene extends Phaser.Scene {
         }
       }
     }
+
+    // 3. Lightweight zero-alloc weather overlay (rain/storm streaks or snow flakes, scaled by particleScale, +0 B VRAM)
+    const wx = this.initData.getState()?.weather?.today ?? 'sun';
+    if (this.waterFxGfx && this.quality.particleScale > 0 && (wx === 'rain' || wx === 'storm' || wx === 'snow')) {
+      const wg = this.waterFxGfx;
+      const baseN = wx === 'storm' ? 42 : wx === 'rain' ? 28 : 24;
+      const count = Math.max(8, Math.round(baseN * Math.min(1, this.quality.particleScale)));
+      if (wx === 'snow') {
+        wg.fillStyle(0xf4fbff, 0.72);
+        for (let i = 0; i < count; i++) {
+          const sx = ((i * 197.3 + this.wavePhase * 18 + Math.sin(this.wavePhase + i) * 14) % (width + 40) + (width + 40)) % (width + 40) - 20;
+          const sy = ((i * 93.7 + this.wavePhase * (42 + (i % 5) * 9)) % (height + 20) + (height + 20)) % (height + 20) - 10;
+          wg.fillCircle(sx, sy, 1.4 + (i % 3) * 0.6);
+        }
+      } else {
+        const slant = wx === 'storm' ? -11 : -5;
+        const len = wx === 'storm' ? 20 : 14;
+        const speed = wx === 'storm' ? 320 : 220;
+        wg.lineStyle(wx === 'storm' ? 1.4 : 1.1, 0xd8f0ff, wx === 'storm' ? 0.54 : 0.42);
+        for (let i = 0; i < count; i++) {
+          const rx = ((i * 173.1 + this.wavePhase * slant * 16) % (width + 60) + (width + 60)) % (width + 60) - 30;
+          const ry = ((i * 89.3 + this.wavePhase * speed) % (height + 40) + (height + 40)) % (height + 40) - 20;
+          wg.lineBetween(rx, ry, rx + slant, ry + len);
+        }
+      }
+    }
   }
 
   override update(_time: number, deltaMs: number): void {
@@ -1673,12 +1783,21 @@ export class FishingScene extends Phaser.Scene {
     const dtSec = Math.min(0.05, Math.max(0.001, deltaMs / 1000));
     const blocked = !!this.initData.isBlocked?.();
     this.initData.onUpdate(dtSec);
+    // R2-P1-01 & R3-P1-03 fix: onUpdate() may trigger 02:00 passout -> exitFishingSpot() -> cleanup() (setting this.sim = null)!
+    if (!this.ready || !this.sim) return;
     if (!blocked) this.sim.step(dtSec);
     const snap = this.sim.snapshot();
 
-    // Scale wave & splash visuals cleanly with slow-mo timeScale
+    // Sync time-of-day / weather backdrop tint when atmosphere bucket changes
+    if (this.atmosphereKey() !== this.lastAtmosphereKey) {
+      this.drawBackdrop();
+    }
+
+    // Scale wave & splash visuals cleanly with slow-mo timeScale + choppy seas during rain/storm
+    const wxNow = this.initData.getState()?.weather?.today ?? 'sun';
+    const choppyMult = wxNow === 'storm' ? 1.55 : wxNow === 'rain' ? 1.25 : 1.0;
     const visDt = blocked ? 0 : dtSec * snap.timeScale;
-    this.wavePhase += visDt * 1.9;
+    this.wavePhase += visDt * 1.9 * choppyMult;
     if (this.dragFlashTimer > 0) this.dragFlashTimer = Math.max(0, this.dragFlashTimer - dtSec);
 
     // Smooth rotary reel crank velocity (spins briskly when reeling, coasts naturally on release!)
@@ -1920,6 +2039,7 @@ export class FishingScene extends Phaser.Scene {
     this.rodGfx = null;
     this.slashGfx = null;
     this.slashPts = [];
+    this.spaceHeld = false;
     this.screenSwipeActive = false;
     this.swipePointerId = null;
     this.lastSwipeMode = '';

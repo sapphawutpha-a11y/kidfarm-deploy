@@ -51,6 +51,7 @@ export class ActionFxManager {
   private steamTimer = 0;
   private sprinklerTimer = 0;
   private hitStopTimer: number | null = null;
+  private toolFallbackTimer: number | null = null;
 
   // In-world fishing state
   private fishActive = false;
@@ -61,6 +62,21 @@ export class ActionFxManager {
   private fishTime = 0;
 
   constructor(private scene: Phaser.Scene) {}
+
+  destroy(): void {
+    if (this.hitStopTimer !== null) {
+      window.clearTimeout(this.hitStopTimer);
+      this.hitStopTimer = null;
+      if (this.scene?.time) this.scene.time.timeScale = 1;
+      this.scene?.physics?.world?.resume();
+    }
+    if (this.toolFallbackTimer !== null) {
+      window.clearTimeout(this.toolFallbackTimer);
+      this.toolFallbackTimer = null;
+    }
+    this.activeTool = false;
+    this.stopFishingVisual();
+  }
 
   getToolTelemetry(): ToolAnimTelemetry {
     return {
@@ -86,7 +102,7 @@ export class ActionFxManager {
     const c = document.createElement('canvas');
     c.width = 8;
     c.height = 8;
-    const g = c.getContext('2d', { willReadFrequently: true });
+    const g = c.getContext('2d');
     if (g) {
       g.fillStyle = color;
       g.beginPath();
@@ -340,7 +356,11 @@ export class ActionFxManager {
         });
       }
     } else {
-      window.setTimeout(() => { this.activeTool = false; }, 220);
+      if (this.toolFallbackTimer !== null) window.clearTimeout(this.toolFallbackTimer);
+      this.toolFallbackTimer = window.setTimeout(() => {
+        this.toolFallbackTimer = null;
+        this.activeTool = false;
+      }, 220);
     }
 
     // Kind-specific particles & camera feedback

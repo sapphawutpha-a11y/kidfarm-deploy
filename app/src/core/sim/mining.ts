@@ -112,7 +112,7 @@ export function rockDrop(
   s: GameState,
   type: RockType,
   allowOverflow = false
-): { key: string; n: number; where?: 'bag' | 'chest' | 'overflow'; full?: boolean } {
+): { key: string; n: number; where?: 'bag' | 'chest' | 'overflow'; full?: boolean; partial?: boolean } {
   const d = ROCKS[type].drop;
   let key = d;
   if (d === 'gem') {
@@ -135,7 +135,7 @@ export function veinDrop(
   x?: number,
   y?: number,
   allowOverflow = false
-): { key: string; n: number; where?: 'bag' | 'chest' | 'overflow'; full?: boolean } {
+): { key: string; n: number; where?: 'bag' | 'chest' | 'overflow'; full?: boolean; partial?: boolean } {
   const d = rockDrop(s, type, allowOverflow);
   if (d.full) return d;
   if (floor != null && x != null && y != null) markVeinClaimed(s, floor, x, y);
@@ -147,6 +147,7 @@ export function veinDrop(
       recordCollectionKey(s, d.key, extra);
       return { key: d.key, n: d.n + extra, where: g.where ?? d.where };
     }
+    return { key: d.key, n: d.n, where: d.where, partial: true };
   }
   return { key: d.key, n: d.n, where: d.where };
 }

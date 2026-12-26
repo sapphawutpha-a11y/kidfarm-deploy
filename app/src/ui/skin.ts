@@ -31,7 +31,7 @@ function decodeToDataUri(url: string): Promise<string | null> {
         const c = document.createElement('canvas');
         c.width = w;
         c.height = h;
-        const ctx = c.getContext('2d', { willReadFrequently: true });
+        const ctx = c.getContext('2d');
         if (!ctx) { resolve(null); return; }
         ctx.drawImage(img, 0, 0);
         const uri = c.toDataURL('image/png');

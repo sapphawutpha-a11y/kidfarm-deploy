@@ -373,7 +373,7 @@ export function maybeInstallQaHook(ctl: GameController): void {
       const hLv = m.lvl419?.house ?? 1;
       const cLv = m.lvl419?.coop ?? 1;
       const bLv = m.lvl419?.barn ?? 1;
-      test('in:shop->exit', [42, 48], [41, 49]);
+      test('in:shop->exit', [42, 48], [41, 50]);
       test('in:clinic->exit', [6, 63], [6, 65]);
       test('in:smithy->exit', [21, 64], [21, 65]);
       test('in:restaurant->exit', [36, 64], [36, 65]);
@@ -639,6 +639,60 @@ export function maybeInstallQaHook(ctl: GameController): void {
       getWorldScene(ctl)?.refreshWorld(ctl.s);
       ctl.startSprinklerMove();
     };
+    const goHouseLv2 = () => {
+      const api = window.__KIDFARM_QA__;
+      if (!api || !ctl.s) return;
+      api.exitFishingSpot();
+      ctl.cancelSprinklerMove();
+      while (ctl.ui.hasDialog()) ctl.ui.advanceDialog();
+      api.closeModal();
+      ctl.s.p43.done.house = 1;
+      ctl.s.spirits = [
+        { id: 1, type: 'hom', stage: 1, xp: 5, happy: 90, en: 100 },
+        { id: 2, type: 'niao', stage: 1, xp: 5, happy: 90, en: 100 },
+        { id: 3, type: 'berry', stage: 2, xp: 10, happy: 95, en: 100 },
+      ];
+      api.setWeather('sunny');
+      api.setTime(600);
+      const sc = getWorldScene(ctl);
+      if (sc) {
+        sc.spirits.sync(ctl.s);
+        [1, 2, 3].forEach(sid => {
+          const ent = sc.spirits.ents.get(sid);
+          if (ent) ent.mode = 'follow';
+        });
+        sc.refreshWorld(ctl.s);
+      }
+      api.teleport('house', 35, 111);
+      if (sc) sc.refreshWorld(ctl.s);
+      ctl.ui.refreshHUD();
+    };
+    const goDeepTrenchRainJump = () => {
+      const api = window.__KIDFARM_QA__;
+      if (!api || !ctl.s) return;
+      ctl.cancelSprinklerMove();
+      while (ctl.ui.hasDialog()) ctl.ui.advanceDialog();
+      api.closeModal();
+      ctl.s.weather.today = 'rain';
+      ctl.s.time.min = 18 * 60 + 25;
+      ctl.s.tools.rod = 3;
+      ctl.s.player.stamina = 100;
+      ctl.s.spirits = [{ id: 1, type: 'berry', stage: 2, xp: 10, happy: 95, en: 100 }];
+      const sc = getWorldScene(ctl);
+      if (sc) {
+        sc.spirits.sync(ctl.s);
+        const ent = sc.spirits.ents.get(1);
+        if (ent) ent.mode = 'follow';
+      }
+      api.enterFishingSpot('deep_trench');
+      setTimeout(() => {
+        triggerJump();
+      }, 650);
+    };
+    const triggerFishingPassout = () => {
+      if (!ctl.s) return;
+      ctl.s.time.min = 26 * 60 + 5;
+    };
     mk('Plaza', goVillagePlaza);
     mk('Pier', goPier);
     mk('Coop', goCoopEmpty);
@@ -672,6 +726,15 @@ export function maybeInstallQaHook(ctl: GameController): void {
       } else if (e.altKey && e.code === 'F5') {
         e.preventDefault();
         ctl.panels.openToolsPanel('slot');
+      } else if (e.altKey && e.code === 'F6') {
+        e.preventDefault();
+        goHouseLv2();
+      } else if (e.altKey && e.code === 'F7') {
+        e.preventDefault();
+        goDeepTrenchRainJump();
+      } else if (e.altKey && e.code === 'F8') {
+        e.preventDefault();
+        triggerFishingPassout();
       } else if (e.code === 'F2') {
         e.preventDefault();
         if (e.shiftKey) goVillageSouth();

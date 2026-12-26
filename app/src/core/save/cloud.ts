@@ -179,6 +179,8 @@ export const Cloud = {
     const r = await api('POST', 'reset-password', { username, recoveryCode, newPassword });
     if (r.status === 200 && r.body.user && typeof r.body.user === 'object') {
       const u = String((r.body.user as Record<string, unknown>).username ?? '');
+      this.epoch++;
+      this.pausedByTab = false;
       this.user = u;
       this.rev = Number(lsGet(`cloudRev:${u}`) ?? 0) || 0;
       return { ok: true, recoveryCode: (r.body.recoveryCode as string | null) ?? null };
@@ -194,6 +196,7 @@ export const Cloud = {
 
   async logout(): Promise<void> {
     this.epoch++;
+    this.pausedByTab = false;
     if (this.activeController) {
       this.activeController.abort();
       this.activeController = null;

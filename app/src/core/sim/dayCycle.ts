@@ -157,6 +157,17 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
   const hens = alive.filter(c => c.sex === 'hen').length;
   const nestCap = Math.max(hens, 1);
 
+  // Dog bonus for chickens (applied BEFORE daily survival check so +3 HP can save low-HP chickens)
+  if (s.p3.pets.dog && alive.length > 0) {
+    for (const c of alive) {
+      if (!c.sick) {
+        c.aff = clamp(c.aff + 3, 0, 1000);
+        c.health = clamp(c.health + 3, 0, 100);
+      }
+    }
+    report.push({ key: 'rpt_pet_dog', p: {} });
+  }
+
   for (const c of alive) {
     const b = BREEDS[c.breed];
     const outside = isOutside(s, c);
@@ -486,16 +497,6 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
     if (n) report.push({ key: 'rpt_sprinkler', p: { n } });
   }
 
-  // Dog bonus for chickens
-  if (s.p3.pets.dog) {
-    for (const c of aliveChickens(s)) {
-      if (!c.sick) {
-        c.aff = clamp(c.aff + 3, 0, 1000);
-        c.health = clamp(c.health + 3, 0, 100);
-      }
-    }
-    report.push({ key: 'rpt_pet_dog', p: {} });
-  }
   petsEndDay(s, report, prevDay);
   maybeQuarrel(s, report);
   s.p42.dig.day = -1;
@@ -534,7 +535,7 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
   if (festTomorrow) report.push({ key: 'rpt_festival_tomorrow', p: { fest: festTomorrow.key } });
   for (const id of checkStory(s)) report.push({ key: 'story_done', p: { id } });
 
-  // Carryover #3 & R10-15 fix: reserve critical milestone/season rows before slicing summary rows to 24
+  // Carryover #3, R10-15, R3-P2-05, R4-P2-15 fix: reserve all critical milestone/alert rows before slicing summary rows
   const PRIORITY_KEYS = new Set([
     'rpt_year_end',
     'rpt_season',
@@ -545,9 +546,20 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
     'rpt_carp_done',
     'rpt_died_neglect',
     'rpt_died_age',
+    'rpt_died',
+    'rpt_animal_born',
+    'rpt_animal_died',
     'rpt_animal_sick',
     'rpt_sick',
+    'rpt_wilted',
+    'rpt_machine_done',
+    'rpt_hatch_blocked',
+    'rpt_spirit_hungry',
     'rpt_spirit_left',
+    'rpt_quarrel',
+    'rpt_bag_overflow',
+    'rpt_feed_low',
+    'rpt_barn_hay_low',
     'rpt_tool_ready',
     'rpt_delivered',
     'rpt_passout',

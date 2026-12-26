@@ -34,7 +34,13 @@ export function ingKeys(s: GameState, tok: string): string[] {
   else if (tok === 'eggS') keys = eggs('S');
   else if (tok === 'fish') {
     keys = Object.keys(s.inv)
-      .filter(k => k.startsWith('fish_') && s.inv[k] > 0 && hasOwn(FISH, k.slice(5)))
+      .filter(k => {
+        if (!k.startsWith('fish_') || s.inv[k] <= 0) return false;
+        const fid = k.slice(5);
+        if (!hasOwn(FISH, fid)) return false;
+        const def = FISH[fid as keyof typeof FISH];
+        return def.tier < 3 && !def.where.includes('deep_sea');
+      })
       .sort((a, b) => FISH[a.slice(5) as keyof typeof FISH].price - FISH[b.slice(5) as keyof typeof FISH].price);
   } else if (tok === 'fishRare') {
     keys = Object.keys(s.inv).filter(

@@ -62,24 +62,38 @@ export class AudioManager {
   private nextNoteTime = 0;
   private stepIdx = 0;
   private lastStep = 0;
+  private boundCleanup: Array<() => void> = [];
 
   constructor() {
     if (typeof document !== 'undefined') {
-      const evs = ['touchstart', 'touchend', 'pointerup', 'click', 'keydown'];
+      const evs = ['touchstart', 'touchend', 'pointerup', 'click', 'keydown'] as const;
       const onGesture = () => {
         const st = this.ctx?.state as string | undefined;
         if (st === 'running' && this.primed && (!this.mediaEl || !this.mediaEl.paused)) return;
         this.unlock();
       };
-      for (const ev of evs) document.addEventListener(ev, onGesture, { capture: true, passive: true });
-      document.addEventListener('visibilitychange', () => {
+      const onVis = () => {
         if (document.hidden) this.pause(true);
         else {
           const st = this.ctx?.state as string | undefined;
           if (st && st !== 'running') this.primed = false;
           this.pause(false);
         }
-      });
+      };
+      const onPageHide = () => {
+        this.unmountSeaNodes();
+        this.pause(true);
+      };
+      for (const ev of evs) {
+        document.addEventListener(ev, onGesture, { capture: true, passive: true });
+        this.boundCleanup.push(() => document.removeEventListener(ev, onGesture, { capture: true }));
+      }
+      document.addEventListener('visibilitychange', onVis);
+      this.boundCleanup.push(() => document.removeEventListener('visibilitychange', onVis));
+      if (typeof window !== 'undefined') {
+        window.addEventListener('pagehide', onPageHide);
+        this.boundCleanup.push(() => window.removeEventListener('pagehide', onPageHide));
+      }
     }
   }
 
@@ -464,11 +478,16 @@ export class AudioManager {
   }
 
   destroy(): void {
+    for (const off of this.boundCleanup.splice(0)) off();
     this.unmountSeaNodes();
     this.seaWantOn = false;
     if (this.bgmTimer) {
       clearInterval(this.bgmTimer);
       this.bgmTimer = null;
+    }
+    if (this.mediaEl) {
+      try { this.mediaEl.pause(); } catch { /* ignore */ }
+      this.mediaEl = null;
     }
     this.ctx?.close().catch(() => null);
     this.ctx = null;

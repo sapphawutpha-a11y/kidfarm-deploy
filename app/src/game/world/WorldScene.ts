@@ -264,7 +264,8 @@ export class WorldScene extends Phaser.Scene {
 
     this.cameras.main.setRoundPixels(false);
     this.cameras.main.setBackgroundColor('#2b2140');
-    this.scale.on('resize', (gameSize: Phaser.Structs.Size) => this.fitZoom(gameSize));
+    const onScaleResize = (gameSize: Phaser.Structs.Size) => this.fitZoom(gameSize);
+    this.scale.on('resize', onScaleResize);
     const onWinResize = () => {
       const iw = window.innerWidth;
       const ih = window.innerHeight;
@@ -273,8 +274,13 @@ export class WorldScene extends Phaser.Scene {
       }
       this.fitZoom({ width: iw, height: ih });
     };
+    let orientationTimer: ReturnType<typeof setTimeout> | null = null;
     const onOrientation = () => {
-      setTimeout(onWinResize, 120);
+      if (orientationTimer !== null) clearTimeout(orientationTimer);
+      orientationTimer = setTimeout(() => {
+        orientationTimer = null;
+        onWinResize();
+      }, 120);
     };
     const onContextLost = (e: Event) => {
       e.preventDefault();
@@ -284,9 +290,22 @@ export class WorldScene extends Phaser.Scene {
     window.addEventListener('orientationchange', onOrientation);
     this.game.canvas?.addEventListener('webglcontextlost', onContextLost);
     this.events.once('shutdown', () => {
+      this.scale.off('resize', onScaleResize);
+      if (orientationTimer !== null) {
+        clearTimeout(orientationTimer);
+        orientationTimer = null;
+      }
       window.removeEventListener('resize', onWinResize);
       window.removeEventListener('orientationchange', onOrientation);
       this.game.canvas?.removeEventListener('webglcontextlost', onContextLost);
+      for (const c of this.machineReadyObjs) {
+        this.tweens.killTweensOf(c);
+        c.destroy(true);
+      }
+      this.machineReadyObjs = [];
+      if (this.coopLever?.timer) { clearTimeout(this.coopLever.timer); this.coopLever.timer = null; }
+      if (this.barnLever?.timer) { clearTimeout(this.barnLever.timer); this.barnLever.timer = null; }
+      this.fx?.destroy();
       this.groundLayer?.destroy();
       this.groundLayer = null;
       this.interiors?.unloadAll();
@@ -339,7 +358,7 @@ export class WorldScene extends Phaser.Scene {
       this.bakedSeason = season;
       this.drawGround();
     }
-    const foliageTint = season === 2 ? 0xf2b56e : season === 3 ? 0xdbeeff : season === 1 ? 0xf8ffeb : 0xffffff;
+    const foliageTint = season === 2 ? 0xf2b56e : season === 3 ? 0xc8e4ff : season === 1 ? 0xf8ffeb : 0xffffff;
     for (let i = 0; i < this.decorSprites.length; i++) {
       const im = this.decorSprites[i];
       const origKey = (im.getData('origKey') as string | undefined) ?? texKeyOf(im);
@@ -811,7 +830,7 @@ export class WorldScene extends Phaser.Scene {
     const c = document.createElement('canvas');
     c.width = 24;
     c.height = 24;
-    const g = c.getContext('2d', { willReadFrequently: true });
+    const g = c.getContext('2d');
     if (g) {
       g.clearRect(0, 0, 24, 24);
       // 4-point golden-white transparent star sparkle (zero opaque disc background)
@@ -842,7 +861,7 @@ export class WorldScene extends Phaser.Scene {
     const c = document.createElement('canvas');
     c.width = 32;
     c.height = 32;
-    const g = c.getContext('2d', { willReadFrequently: true });
+    const g = c.getContext('2d');
     if (g) {
       g.clearRect(0, 0, 32, 32);
       // Soft dark soil shadow & tiny dirt mound at base
@@ -929,7 +948,7 @@ export class WorldScene extends Phaser.Scene {
       // On-demand procedural rock fallback so mine boulders never render as 4x4 __WHITE dots
       const c = document.createElement('canvas');
       c.width = 64; c.height = 64;
-      const g = c.getContext('2d', { willReadFrequently: true });
+      const g = c.getContext('2d');
       if (g) {
         g.fillStyle = 'rgba(40,24,48,0.28)';
         g.beginPath(); g.ellipse(32, 54, 22, 7, 0, 0, Math.PI * 2); g.fill();
@@ -1140,7 +1159,7 @@ export class WorldScene extends Phaser.Scene {
     this.room = room;
     this.interiors?.syncActiveRoom(room);
     if (room !== 'out') this.ridingBike = false;
-    const [wx, wy] = nearestWalkable(this.map, tx, ty);
+    const [wx, wy] = nearestWalkable(this.map, tx, ty, 8, this.extraSolid);
     this.playerPos.x = wx * TS + 8;
     this.playerPos.y = wy * TS + 12;
     // R13-WARP-FACE & R13-P3-02: reset facing downward and clear overhead bell/brush badges on room change

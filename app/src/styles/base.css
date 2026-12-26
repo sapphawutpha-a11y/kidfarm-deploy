@@ -66,7 +66,7 @@ input, select, textarea { font-size: 16px; touch-action: manipulation; } /* iOS 
   align-items: center;
   justify-content: center;
   background: #ffe9f1 center/cover no-repeat;
-  padding: 12px;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }
 #title::before {
   content: '';
@@ -130,7 +130,13 @@ input, select, textarea { font-size: 16px; touch-action: manipulation; } /* iOS 
   padding: 3px;
 }
 #save42.on { animation: save42 1.5s ease-out; }
-body.modal-open #save42 { opacity: 0 !important; visibility: hidden; }
+body.modal-open #save42,
+body.fishing-mode #save42 { opacity: 0 !important; visibility: hidden; }
+
+@media (pointer: coarse) {
+  .btn.small { min-height: 36px; padding: 6px 12px; }
+  .bellbtn { width: 40px; height: 38px; }
+}
 
 @keyframes pop { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }

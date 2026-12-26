@@ -16,7 +16,7 @@ function drawHeartCanvas(scene: Phaser.Scene, key: string, mode: 'full' | 'half'
   const c = document.createElement('canvas');
   c.width = 48;
   c.height = 44;
-  const g = c.getContext('2d', { willReadFrequently: true });
+  const g = c.getContext('2d');
   if (!g) return key;
   const path = () => {
     g.beginPath();
@@ -62,7 +62,7 @@ function drawBrushBadgeCanvas(scene: Phaser.Scene, key: string, clean: boolean):
   const c = document.createElement('canvas');
   c.width = 48;
   c.height = 48;
-  const g = c.getContext('2d', { willReadFrequently: true });
+  const g = c.getContext('2d');
   if (!g) return key;
   // Circular badge matching heart badge readability
   g.beginPath();

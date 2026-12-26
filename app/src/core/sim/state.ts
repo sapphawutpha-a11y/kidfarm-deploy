@@ -102,9 +102,11 @@ export function migrateState(raw: GameState): GameState {
   s.tools.can = clamp(Math.floor(finiteOr(s.tools.can, 0)), 0, 4);
   s.tools.rod = clamp(Math.floor(finiteOr(s.tools.rod, 0)), 0, 4);
   s.tools.hammer = clamp(Math.floor(finiteOr(s.tools.hammer, 0)), 0, 4);
-  s.luck = Object.assign({ today: 0, tomorrow: 0, known: false, siamsiDay: 0, tellerDay: 0 }, objOr(s.luck, {}));
+  s.luck = Object.assign({ today: 0, tomorrow: 0, known: false, forecastKnown: false, weatherForecastKnown: false, siamsiDay: 0, tellerDay: 0 }, objOr(s.luck, {}));
   s.luck.today = clamp(Math.round(finiteOr(s.luck.today, 0)), -2, 2);
   s.luck.tomorrow = clamp(Math.round(finiteOr(s.luck.tomorrow, 0)), -2, 2);
+  s.luck.forecastKnown = Boolean(s.luck.forecastKnown);
+  s.luck.weatherForecastKnown = Boolean(s.luck.weatherForecastKnown);
   s.luck.siamsiDay = Math.floor(finiteOr(s.luck.siamsiDay, 0));
   s.luck.tellerDay = Math.floor(finiteOr(s.luck.tellerDay, 0));
   s.story = Object.assign({ chapter: 0, introDone: false, ending: false, yearEval: {} }, objOr(s.story, {}));
@@ -230,7 +232,20 @@ export function migrateState(raw: GameState): GameState {
 
   // Phase 3
   s.collection = objOr(s.collection, { discovered: {}, rewardsClaimed: [] });
-  s.collection.discovered = objOr(s.collection.discovered, {});
+  const rawDisc = objOr(s.collection.discovered, {});
+  const cleanDisc: GameState['collection']['discovered'] = {};
+  for (const [dk, dv] of Object.entries(rawDisc)) {
+    if (dv === true) {
+      cleanDisc[dk] = { count: 1, firstDay: s.time.day };
+    } else if (dv && typeof dv === 'object' && !Array.isArray(dv)) {
+      const rec = dv as { count?: unknown; firstDay?: unknown };
+      cleanDisc[dk] = {
+        count: Math.max(1, Math.floor(finiteOr(rec.count, 1))),
+        firstDay: Math.max(1, Math.floor(finiteOr(rec.firstDay, s.time.day))),
+      };
+    }
+  }
+  s.collection.discovered = cleanDisc;
   s.collection.rewardsClaimed = Array.isArray(s.collection.rewardsClaimed) ? s.collection.rewardsClaimed : [];
   s.forage = Array.isArray(s.forage) ? s.forage.filter(f => Boolean(f && typeof f === 'object')) : [];
   s.arena = Object.assign({ wins: 0, streak: 0, bestTier: 0, foughtToday: 0, trophies: [] }, objOr(s.arena, {}));
@@ -314,10 +329,21 @@ export function migrateState(raw: GameState): GameState {
     else s.p34.chest[k] = Math.floor(v);
   }
   s.p34.starred = objOr(s.p34.starred, {});
-  s.p34.bagOrder = Array.isArray(s.p34.bagOrder) ? s.p34.bagOrder : [];
+  s.p34.bagOrder = Array.isArray(s.p34.bagOrder) ? s.p34.bagOrder.filter((x): x is string => typeof x === 'string' && x.length > 0) : [];
   s.p34.equip = Object.assign({ neck: null, lucky: null, amulet: false }, objOr(s.p34.equip, {}));
   s.p34.kaechongDay = finiteOr(s.p34.kaechongDay, -99);
-  s.p34.craftQ = Array.isArray(s.p34.craftQ) ? s.p34.craftQ.filter(x => Boolean(x && typeof x === 'object')) : [];
+  s.p34.craftQ = Array.isArray(s.p34.craftQ)
+    ? s.p34.craftQ
+        .map(x => {
+          if (!x || typeof x !== 'object') return null;
+          const raw = x as { id?: unknown; daysLeft?: unknown; days?: unknown };
+          if (typeof raw.id !== 'string' || !raw.id) return null;
+          const rawDays = typeof raw.daysLeft === 'number' ? raw.daysLeft : raw.days;
+          if (typeof rawDays !== 'number' || !Number.isFinite(rawDays) || rawDays <= 0) return null;
+          return { id: raw.id, daysLeft: Math.max(1, Math.floor(rawDays)) };
+        })
+        .filter((x): x is { id: string; daysLeft: number } => x !== null)
+    : [];
   s.p34.onceDone = objOr(s.p34.onceDone, {});
   s.p34.crafted = finiteOr(s.p34.crafted, 0);
   s.p34.seenRecipes = objOr(s.p34.seenRecipes, {});
@@ -384,7 +410,7 @@ export function migrateState(raw: GameState): GameState {
   s.p42.lastSaveMin = typeof s.p42.lastSaveMin === 'number' && Number.isFinite(s.p42.lastSaveMin) ? s.p42.lastSaveMin : null;
   s.p42.jobs = objOr(s.p42.jobs, {});
   s.p42.jobClock = finiteOr(s.p42.jobClock, 0);
-  // R1-P1-08 fix: validate nested quarrel & carpenter job schemas so corrupt objects never crash runtime
+  // R1-P1-08 & R4-P2-16 fix: validate nested quarrel (including fed map) so corrupt objects never crash runtime
   const rawQuarrel = s.p42.quarrel as unknown;
   if (
     rawQuarrel &&
@@ -392,7 +418,12 @@ export function migrateState(raw: GameState): GameState {
     typeof (rawQuarrel as { a?: unknown }).a === 'number' &&
     typeof (rawQuarrel as { b?: unknown }).b === 'number'
   ) {
-    s.p42.quarrel = rawQuarrel as typeof s.p42.quarrel;
+    const rq = rawQuarrel as { a: number; b: number; day?: unknown; fed?: unknown };
+    const cleanFed: Record<string, boolean> = {};
+    for (const [fk, fv] of Object.entries(objOr(rq.fed, {}))) {
+      if (fv) cleanFed[fk] = true;
+    }
+    s.p42.quarrel = { a: rq.a, b: rq.b, day: Math.floor(finiteOr(rq.day, s.time.day)), fed: cleanFed };
   } else {
     s.p42.quarrel = null;
   }
@@ -432,14 +463,20 @@ export function migrateState(raw: GameState): GameState {
   });
   s.p43.done = objOr(s.p43.done, {});
   s.p43.stumps = objOr(s.p43.stumps, {});
+  // R4-P0-01 fix: CarpenterJob stores `minLeft` (NOT `daysLeft`) — preserve active jobs cleanly on reload/import!
   const rawJob = s.p43.job as unknown;
-  if (
-    rawJob &&
-    typeof rawJob === 'object' &&
-    typeof (rawJob as { id?: unknown }).id === 'string' &&
-    Number.isFinite((rawJob as { daysLeft?: unknown }).daysLeft)
-  ) {
-    s.p43.job = rawJob as typeof s.p43.job;
+  if (rawJob && typeof rawJob === 'object' && typeof (rawJob as { id?: unknown }).id === 'string') {
+    const rj = rawJob as { id: string; minLeft?: unknown; daysLeft?: unknown; startDay?: unknown };
+    const minLeft =
+      typeof rj.minLeft === 'number' && Number.isFinite(rj.minLeft) && rj.minLeft > 0
+        ? rj.minLeft
+        : typeof rj.daysLeft === 'number' && Number.isFinite(rj.daysLeft) && rj.daysLeft > 0
+          ? rj.daysLeft * (BALANCE.P43.WORK_END - BALANCE.P43.WORK_START) * 60
+          : 0;
+    s.p43.job =
+      minLeft > 0
+        ? { id: rj.id as NonNullable<typeof s.p43.job>['id'], minLeft, startDay: Math.max(1, Math.floor(finiteOr(rj.startDay, s.time.day))) }
+        : null;
   } else {
     s.p43.job = null;
   }
@@ -660,7 +697,7 @@ export function newGame(opts: NewGameOptions = {}): GameState {
     granary: 3,
     wild: [],
     nextWildId: 1,
-    luck: { today: 0, tomorrow: 0, known: false, siamsiDay: 0, tellerDay: 0 },
+    luck: { today: 0, tomorrow: 0, known: false, forecastKnown: false, weatherForecastKnown: false, siamsiDay: 0, tellerDay: 0 },
     spouse: null,
     wedding: null,
     recipes: Object.keys(RECIPES).filter(k => RECIPES[k].learn === 0),

@@ -108,6 +108,7 @@ export interface PanelActions {
   hasBicycle?: () => boolean;
   spawnHeartAtPet?: (pk: PetKind) => void;
   startSprinklerMove?: () => void;
+  canPlaceSprinkler?: (tx: number, ty: number) => boolean;
 }
 
 export class PanelRenderer {
@@ -131,6 +132,7 @@ export class PanelRenderer {
       cycleSeed: () => this.act.onCycleSeed(),
       hasBicycle: () => this.act.hasBicycle?.() ?? false,
       startSprinklerMove: () => this.act.startSprinklerMove?.(),
+      canPlaceSprinkler: (tx, ty) => this.act.canPlaceSprinkler?.(tx, ty) ?? true,
     });
     this.npcModals = new NpcModals({
       ui,
@@ -320,7 +322,11 @@ export class PanelRenderer {
                       return Math.round(RECIPES[pd.id].stamina * mult * fountainMult);
                     })()
                   : k.startsWith('forage_')
-                    ? ((FORAGE as Record<string, { stamina?: number }>)[k.slice(7)]?.stamina ?? 0)
+                    ? (() => {
+                        const base = (FORAGE as Record<string, { stamina?: number }>)[k.slice(7)]?.stamina ?? 0;
+                        const fountainMult = s.p50?.prestige?.prestige_fountain ? 1 + BALANCE.PRESTIGE_BONUS.FOUNTAIN_STAMINA_MULT : 1;
+                        return Math.round(base * fountainMult);
+                      })()
                     : 0;
                 const subParts = [
                   val > 0 ? `${val.toLocaleString()} ${th ? 'บาท' : 'THB'}` : '',
@@ -695,7 +701,11 @@ export class PanelRenderer {
             say([t('propose_ok')]);
           } else {
             this.act.sfx?.('error');
-            this.ui.toast(t(r.reason === 'notYet' ? 'propose_not_yet' : r.reason === 'married' ? 'married_already' : 'propose_no_ring'), 'bad');
+            const msg =
+              r.reason === 'starred'
+                ? t('starred_blocked')
+                : t(r.reason === 'notYet' ? 'propose_not_yet' : r.reason === 'married' ? 'married_already' : 'propose_no_ring');
+            this.ui.toast(msg, 'bad');
           }
           this.act.afterAction();
         } else if (a === 'svc') {

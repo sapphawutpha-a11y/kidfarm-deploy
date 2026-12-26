@@ -1141,11 +1141,11 @@ export class ActivityPanels {
           : (th ? 'โตเต็มวัย' : 'Adult');
     const anIc = itemIconSrc(`animal_${a.kind}`);
     const body = `
-      <div class="row">${anIc ? `<img class="ic" src="${anIc}" alt="">` : ''}<div class="grow"><b>${esc(a.name)}</b><div class="sub">${esc(stageLbl)} · ${a.ageDays}d</div></div><span>${this.ui.heartsHTML(a.aff)}</span></div>
+      <div class="row">${anIc ? `<img class="ic" src="${anIc}" alt="">` : ''}<div class="grow"><b>${esc(a.name)}</b><div class="sub">${esc(stageLbl)} · ${a.ageDays} ${th ? 'วัน' : 'd'}</div></div><span>${this.ui.heartsHTML(a.aff)}</span></div>
       <div class="row"><span class="grow">${th ? 'สุขภาพ' : 'Health'}</span><b>${a.health}% ${a.sick ? `<span class="tag sick">${th ? 'ป่วย' : 'Sick'}</span>` : ''}</b></div>
       <div class="stat"><span>${th ? 'หัวใจ' : 'Hearts'}</span><b>${animalHearts(a)}/10</b></div>
       <div class="stat"><span>${th ? 'ผลผลิต' : 'Product'}</span><b>${a.ready ? (th ? `พร้อมเก็บ (${a.readyGrade ?? 'C'})!` : `Ready (${a.readyGrade ?? 'C'})!`) : (th ? 'กำลังผลิต' : 'Growing')}</b></div>
-      ${a.pregnant > 0 ? `<div class="stat"><span>${th ? 'ตั้งท้อง' : 'Pregnant'}</span><b>${a.pregnant}d</b></div>` : ''}
+      ${a.pregnant > 0 ? `<div class="stat"><span>${th ? 'ตั้งท้อง' : 'Pregnant'}</span><b>${a.pregnant} ${th ? 'วัน' : 'd'}</b></div>` : ''}
       <div class="field"><label>${th ? 'เปลี่ยนชื่อ' : 'Rename'}</label><input id="anName" maxlength="16" value="${esc(a.name)}"></div>
       <div class="btnrow">
         <button type="button" class="btn small pink" id="anPet" ${a.pettedToday ? 'disabled' : ''}>${th ? 'ลูบ' : 'Pet'}</button>
@@ -1156,7 +1156,7 @@ export class ActivityPanels {
         <button type="button" class="btn small" id="anContest">${th ? 'ประกวด' : 'Contest'}</button>
         <button type="button" class="btn small gold" id="anRename">${th ? 'บันทึกชื่อ' : 'Save Name'}</button>
         <button type="button" class="btn small danger" id="anSell">${th ? 'ขาย' : 'Sell'} (${animalSellPrice(a).toLocaleString()} ${th ? 'บาท' : 'THB'})</button>
-        <button type="button" class="btn small" id="anBack">${th ? 'กลับ' : 'Back'}</button>
+        <button type="button" class="btn small" id="anBack" style="white-space:nowrap;">${th ? 'กลับ' : 'Back'}</button>
       </div>
     `;
     const p = this.ui.modal({ title: a.name, body });
@@ -1228,7 +1228,7 @@ export class ActivityPanels {
         this.openAnimalCard(animalId);
       }
     });
-    p?.querySelector('#anSell')?.addEventListener('click', () => {
+    const doSell = () => {
       const r = sellAnimal(s, a.id);
       if (r.ok) {
         this.ui.toast(`${th ? 'ขายแล้ว' : 'Sold'} ${String(r.name ?? '')} +${Number(r.price ?? 0).toLocaleString()} ${th ? 'บาท' : 'THB'}`, 'good');
@@ -1236,6 +1236,20 @@ export class ActivityPanels {
         this.act.refreshWorld();
         this.openRanch();
       }
+    };
+    p?.querySelector('#anSell')?.addEventListener('click', () => {
+      if (a.pregnant > 0) {
+        const cp = this.ui.modal({
+          title: th ? 'ยืนยันการขายสัตว์ตั้งท้อง' : 'Sell Pregnant Animal?',
+          body: `<div class="confirm34">${th ? `${esc(a.name)} กำลังตั้งท้องอยู่ (อีก ${a.pregnant} วันคลอด) ยืนยันที่จะขายหรือไม่?` : `${esc(a.name)} is pregnant (${a.pregnant}d left). Are you sure you want to sell?`}</div>`,
+          foot: `<button type="button" class="btn small" id="anSellCancel">${th ? 'ยกเลิก' : 'Cancel'}</button><button type="button" class="btn small danger" id="anSellConfirm">${th ? 'ยืนยันขาย' : 'Confirm Sell'}</button>`,
+          hideMoney: true,
+        });
+        cp?.querySelector('#anSellCancel')?.addEventListener('click', () => this.openAnimalCard(animalId));
+        cp?.querySelector('#anSellConfirm')?.addEventListener('click', doSell);
+        return;
+      }
+      doSell();
     });
     p?.querySelector('#anBack')?.addEventListener('click', () => this.openRanch());
   }
@@ -1600,6 +1614,13 @@ export class ActivityPanels {
         ${aiSpds.map((_, i) => `<div class="stat"><span>${th ? `คู่แข่ง ${i + 1}` : `Rival ${i + 1}`}</span> <progress id="rpAi${i}" max="100" value="0" style="width:62%"></progress></div>`).join('')}
       </div>
       <div class="btnrow"><button type="button" class="btn gold" id="rpBoost">${th ? 'เชียร์! (+สปีด)' : 'CHEER! (+Speed)'}</button></div>
+      <div id="rpExitWarn" class="confirm34 hidden" style="margin-top:8px;">
+        <div>${th ? 'ออกจากการแข่งกลางคันใช่ไหม? (ค่าสมัครจะไม่ได้รับคืน)' : 'Forfeit this race? Your entry fee will not be refunded.'}</div>
+        <div class="btnrow" style="margin-top:6px;">
+          <button type="button" class="btn small" id="rpStay">${th ? 'แข่งต่อ' : 'Keep Racing'}</button>
+          <button type="button" class="btn small danger" id="rpConfirmExit">${th ? 'ยืนยันออก' : 'Forfeit'}</button>
+        </div>
+      </div>
     `;
     const p = this.ui.modal({
       title: th ? 'กำลังแข่งขัน!' : 'Race in Progress!',
@@ -1612,6 +1633,18 @@ export class ActivityPanels {
         }
       },
     });
+    // R4-P3-17: intercept header close button while race is live so player confirms before forfeiting entry fee
+    const closeBtn = p?.querySelector<HTMLButtonElement>('[data-close]');
+    if (closeBtn) {
+      const guardedClose = closeBtn.cloneNode(true) as HTMLButtonElement;
+      closeBtn.replaceWith(guardedClose);
+      guardedClose.addEventListener('click', () => {
+        if (finished) { this.ui.closeModal(); return; }
+        p?.querySelector('#rpExitWarn')?.classList.remove('hidden');
+      });
+    }
+    p?.querySelector('#rpStay')?.addEventListener('click', () => p.querySelector('#rpExitWarn')?.classList.add('hidden'));
+    p?.querySelector('#rpConfirmExit')?.addEventListener('click', () => this.ui.closeModal());
     p?.querySelector('#rpBoost')?.addEventListener('click', () => { boost = Math.min(8, boost + 2.2); this.act.sfx('ui'); });
 
     this.stopTimers();
@@ -1680,7 +1713,7 @@ export class ActivityPanels {
         elig.length
           ? ARENA_OPPONENTS.map((op, i) => {
               const oppName = this.arenaOppName(op.id, th);
-              return `<div class="row"><div class="grow"><b>T${op.tier} · ${esc(oppName)}</b><div class="sub">HP ${op.hp} · ATK ${op.atk} · ${th ? 'ค่าเข้า' : 'Fee'} ${op.entry.toLocaleString()} ${th ? 'บาท' : 'THB'} · ${th ? 'รางวัล' : 'Prize'} ${op.prize.toLocaleString()} ${th ? 'บาท' : 'THB'}</div></div><button type="button" class="btn small danger" data-ar="${i}">${th ? 'ท้าชิง' : 'Fight'}</button></div>`;
+              return `<div class="row"><div class="grow"><b>T${op.tier} · ${esc(oppName)}</b><div class="sub">HP ${op.hp} · ATK ${op.atk} · <span style="white-space:nowrap;">${th ? 'ค่าเข้า' : 'Fee'} ${op.entry.toLocaleString()} ${th ? 'บาท' : 'THB'}</span> · <span style="white-space:nowrap;">${th ? 'รางวัล' : 'Prize'} ${op.prize.toLocaleString()} ${th ? 'บาท' : 'THB'}</span></div></div><button type="button" class="btn small danger" data-ar="${i}" style="white-space:nowrap;">${th ? 'ท้าชิง' : 'Fight'}</button></div>`;
             }).join('')
           : `<p class="note">${th ? 'ไม่มีไก่พร้อมลงสนาม' : 'No eligible fighters'}</p>`
       }
@@ -1752,6 +1785,13 @@ export class ActivityPanels {
               <button type="button" class="btn small danger" data-mv="wing">${th ? 'ฟาดปีก' : 'Wing'}</button>
               <button type="button" class="btn small sky" data-mv="guard">${th ? 'ตั้งรับ' : 'Guard'}</button>
               <button type="button" class="btn small gold" data-mv="special" ${b.player.sp < 100 ? 'disabled' : ''}>${th ? 'ท่าไม้ตาย' : 'Special'}</button>
+            </div>
+            <div id="arExitWarn" class="confirm34 hidden" style="margin-top:8px;">
+              <div>${th ? 'ออกกลางศึกใช่ไหม? (ค่าเข้าสังเวียนจะไม่ได้รับคืน)' : 'Leave match early? Entry fee will not be refunded.'}</div>
+              <div class="btnrow" style="margin-top:6px;">
+                <button type="button" class="btn small" id="arStay">${th ? 'สู้ต่อ' : 'Keep Fighting'}</button>
+                <button type="button" class="btn small danger" id="arConfirmExit">${th ? 'ยืนยันออก' : 'Forfeit'}</button>
+              </div>
             </div>`
       }
     `;
@@ -1766,6 +1806,17 @@ export class ActivityPanels {
         }
       },
     });
+    // R4-P3-17: intercept header close button while match is active so player confirms before forfeiting entry fee
+    const closeBtn = p?.querySelector<HTMLButtonElement>('[data-close]');
+    if (closeBtn && !b.done) {
+      const guardedClose = closeBtn.cloneNode(true) as HTMLButtonElement;
+      closeBtn.replaceWith(guardedClose);
+      guardedClose.addEventListener('click', () => {
+        p?.querySelector('#arExitWarn')?.classList.remove('hidden');
+      });
+    }
+    p?.querySelector('#arStay')?.addEventListener('click', () => p.querySelector('#arExitWarn')?.classList.add('hidden'));
+    p?.querySelector('#arConfirmExit')?.addEventListener('click', () => this.ui.closeModal());
     p?.querySelectorAll<HTMLButtonElement>('[data-mv]').forEach(btn => {
       btn.addEventListener('click', () => {
         const mv = btn.dataset.mv as 'peck' | 'wing' | 'guard' | 'special';
@@ -1814,7 +1865,7 @@ export class ActivityPanels {
           );
           return;
         }
-        this.ui.closeModal();
+        this.ui.closeModal(true);
         this.act.afterAction();
         onFloor(fl);
       });
@@ -1912,8 +1963,9 @@ export class ActivityPanels {
         const island = btn.dataset.sail as IslandId;
         if (!isIslandUnlocked(s, island)) return;
         if (!boatOwned) {
-          if (!canBoardWithFisher(s).ok) {
-            this.ui.toast(t('deep_sea.fisher_closed_hours'), 'bad');
+          const boardChk = canBoardWithFisher(s);
+          if (!boardChk.ok) {
+            this.ui.toast(t(boardChk.reason === 'closed_holiday' ? 'deep_sea.fisher_closed_wed' : 'deep_sea.fisher_closed_hours'), 'bad');
             return;
           }
           const pay = consumeTicketOrPay(s);

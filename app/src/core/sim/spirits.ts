@@ -407,9 +407,10 @@ export function calmSpirit(s: GameState, spId: number, key: string): ActionResul
   if (!sp || !spiritFoodOptions(s, sp).some(o => o.key === key)) return { ok: false, reason: 'notFood' };
   if (!invTake(s, key, 1)) return { ok: false, reason: 'none' };
   q.fed[spId] = true;
-  // R14-A05-02: soothing a quarreling spirit restores energy & happiness
-  sp.en = clamp((sp.en ?? 0) + 30, 0, BALANCE.SPIRIT_ENERGY.MAX);
-  sp.happy = clamp((sp.happy ?? 0) + 15, 0, 100);
+  // R14-A05-02 + Carryover: soothing a quarreling spirit restores energy & happiness (+dish bonus!)
+  const isDish = key.startsWith('dish_');
+  sp.en = clamp((sp.en ?? 0) + (isDish ? 45 : 30), 0, BALANCE.SPIRIT_ENERGY.MAX);
+  sp.happy = clamp((sp.happy ?? 0) + (isDish ? 25 : 15), 0, 100);
   if (q.fed[q.a] && q.fed[q.b]) {
     s.p42.quarrel = null;
     return { ok: true, done: true };
@@ -444,11 +445,13 @@ export function feedPet(s: GameState, k: PetKind): ActionResult {
   const pt = s.p42.pets[k];
   if (pt.fed) return { ok: false, reason: 'already' };
   const hasUnified = (s.inv.food_pet ?? 0) > 0;
-  if (hasUnified && isStarred(s, 'food_pet')) return { ok: false, reason: 'starred' };
-  const took = hasUnified ? consumeItem(s, 'food_pet', 1) : { ok: false as const, reason: 'none' };
+  const unifiedStarred = hasUnified && isStarred(s, 'food_pet');
+  const took = hasUnified && !unifiedStarred ? consumeItem(s, 'food_pet', 1) : { ok: false as const, reason: unifiedStarred ? 'starred' : 'none' };
   if (!took.ok) {
     const legacy = consumeItem(s, `food_${k}`, 1);
-    if (!legacy.ok) return { ok: false, reason: legacy.reason === 'starred' ? 'starred' : 'noFood' };
+    if (!legacy.ok) {
+      return { ok: false, reason: legacy.reason === 'starred' || unifiedStarred ? 'starred' : 'noFood' };
+    }
   }
   pt.fed = true;
   pt.aff = clamp(pt.aff + BALANCE.P42.PET.FEED_AFF, 0, 1000);
@@ -528,10 +531,13 @@ export function petsEndDay(s: GameState, report: DayReportEntry[], prevDay?: num
   for (const k of ['cat', 'dog'] as const) {
     if (!petOwned(s, k)) continue;
     const pt = s.p42.pets[k];
-    if (!pt.petted && !pt.fed && pt.heldDay !== checkDay) {
+    const cared = !!(pt.petted || pt.fed || pt.heldDay === checkDay);
+    if (!cared) {
       pt.happy = clamp(pt.happy - (hasBall ? P.BALL_DECAY : P.DECAY), 0, 100);
+    } else if (hasBall) {
+      // R4-P3-23 fix: ball toy grants +5 nightly happiness only when pet was fed, petted, or held today
+      pt.happy = clamp(pt.happy + 5, 0, 100);
     }
-    if (hasBall) pt.happy = clamp(pt.happy + 5, 0, 100);
     const gifts = petGift(s, k);
     if (gifts) {
       for (const it of gifts) {

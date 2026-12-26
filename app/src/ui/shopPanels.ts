@@ -182,11 +182,11 @@ export class ShopPanels {
     const th = isThai();
     const unit = th ? 'บาท' : 'THB';
     const bonusMap: Record<string, { th: string; en: string }> = {
-      prestige_monument: { th: 'รายได้ส่งขาย +5%', en: '+5% shipping income' },
-      prestige_festival: { th: 'ค่าความสัมพันธ์ NPC +10%', en: '+10% NPC affinity gain' },
-      prestige_garden: { th: 'คะแนนฟาร์มและโอกาสผลผลิตคุณภาพสูงขึ้น', en: 'Farm score & quality boost' },
-      prestige_fountain: { th: 'ฟื้นพลังงานจากอาหารและมื้ออาหาร +10%', en: '+10% meal & dish stamina restore' },
-      prestige_estate: { th: 'เกียรติยศสูงสุดแห่งหมู่บ้านสายลม (+คะแนนฟาร์ม)', en: 'Ultimate estate prestige bonus' },
+      prestige_monument: { th: 'รายได้ผลผลิตสัตว์ (ไข่/นม/ขนแกะ/ชีส) +10%', en: '+10% animal product value (eggs/milk/wool/cheese)' },
+      prestige_festival: { th: 'ค่าความสัมพันธ์ NPC และรางวัลเทศกาล +10%', en: '+10% NPC affinity & festival rewards' },
+      prestige_garden: { th: 'ราคาขายพืชผัก +5%', en: '+5% crop sell value' },
+      prestige_fountain: { th: 'ฟื้นพลังงานจากอาหารและของป่า +10%', en: '+10% meal & forage stamina restore' },
+      prestige_estate: { th: 'รายได้กล่องส่งของทั้งหมด +10%', en: '+10% total shipping bin income' },
     };
     const body = PRESTIGE_PROJECTS.map(pr => {
       const owned = !!s.p50.prestige[pr.id];
@@ -365,7 +365,8 @@ export class ShopPanels {
         </div>`;
       })
       .join('');
-    const p = this.d.ui.modal({ title: th ? 'ครัวทำอาหาร' : 'Kitchen', body: list || `<div class="empty">${th ? 'ยังไม่มีสูตร' : 'No recipes yet'}</div>`, wide: true });
+    const fishNote = `<p class="note">${th ? 'หมายเหตุ: ปลาทะเลลึกและปลาหายากระดับ 3 จะถูกปกป้องไม่ให้นำมาทำอาหารอัตโนมัติ' : 'Note: Deep-sea and Tier-3 rare fish are protected from automatic cooking.'}</p>`;
+    const p = this.d.ui.modal({ title: th ? 'ครัวทำอาหาร' : 'Kitchen', body: fishNote + (list || `<div class="empty">${th ? 'ยังไม่มีสูตร' : 'No recipes yet'}</div>`), wide: true });
     p?.querySelectorAll<HTMLButtonElement>('[data-cook]').forEach(b =>
       b.addEventListener('click', () => {
         const r = cook(s, b.dataset.cook!);
@@ -384,6 +385,7 @@ export class ShopPanels {
     const s = this.d.getState();
     if (!s) return;
     const th = isThai();
+    const dayUnit = th ? ' วัน' : 'd';
     const tokLabel = (tok: string): string => {
       const k = t(`p34.tok.${tok}`);
       return k !== `p34.tok.${tok}` ? k : itemName(tok);
@@ -398,7 +400,7 @@ export class ShopPanels {
           const ingTxt = Object.entries(d.ing).map(([tok, n]) => `${tokLabel(tok)}×${n}`).join(', ');
           return `<div class="row">
             ${ic ? `<img class="ic" src="${ic}" alt="">` : ''}
-            <div class="grow"><b>${esc(itemName(id))}</b><div class="sub">${esc(ingTxt)}${d.money ? ` · ${d.money.toLocaleString()} ${th ? 'บาท' : 'THB'}` : ''}${d.days ? ` · ${d.days}d` : ''}</div></div>
+            <div class="grow"><b>${esc(itemName(id))}</b><div class="sub">${esc(ingTxt)}${d.money ? ` · ${d.money.toLocaleString()} ${th ? 'บาท' : 'THB'}` : ''}${d.days ? ` · ${d.days}${dayUnit}` : ''}</div></div>
             <button type="button" class="btn small ${st.ok ? 'gold' : ''}" data-craft="${id}" ${st.ok ? '' : 'disabled'}>${st.done ? (th ? 'เสร็จแล้ว' : 'Done') : (th ? 'คราฟต์' : 'Craft')}</button>
           </div>`;
         })
@@ -408,7 +410,7 @@ export class ShopPanels {
     const p = this.d.ui.modal({
       title: th ? 'โต๊ะคราฟต์' : 'Workbench',
       body: (s.p34.craftQ.length
-        ? `<div class="equip34">${s.p34.craftQ.map(q => `<span class="chip">${esc(itemName(q.id))} · ${q.daysLeft}d</span>`).join('')}</div>`
+        ? `<div class="equip34">${s.p34.craftQ.map(q => `<span class="chip">${esc(itemName(q.id))} · ${q.daysLeft}${dayUnit}</span>`).join('')}</div>`
         : '') + sections,
       wide: true,
     });

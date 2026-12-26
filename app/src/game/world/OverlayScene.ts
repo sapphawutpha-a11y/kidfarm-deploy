@@ -40,7 +40,11 @@ export class OverlayScene extends Phaser.Scene {
     this.night = this.add.rectangle(0, 0, 10, 10, 0x1a1040, 1).setOrigin(0).setAlpha(0);
     this.warm = this.add.rectangle(0, 0, 10, 10, 0xff9b42, 1).setOrigin(0).setAlpha(0);
     this.vignette = addImg(this, 0, 0, 'kirby_vignette').setOrigin(0).setAlpha(0.18);
-    this.scale.on('resize', () => this.layout());
+    const onResize = () => this.layout();
+    this.scale.on('resize', onResize);
+    this.events.once('shutdown', () => {
+      this.scale.off('resize', onResize);
+    });
     this.layout();
   }
 

@@ -48,7 +48,7 @@ interface CounterSliceDef {
 
 /** Standard counter definitions derived from a single geometry contract (zero per-shop crops or ellipseClip hacks). */
 export const ALL_SHOP_COUNTERS: CounterSliceDef[] = [
-  { room: 'shop',       tex: 'interior_shop',       x0: 36 + 2 / 3, y0: 42, w: 10 + 2 / 3, h: 8, depth: (42 + 8 * SHOP_LAYOUT_STD.depthRelY) * TS },
+  { room: 'shop',       tex: 'interior_shop',       x0: 36,         y0: 42, w: 12,         h: 9, depth: (42 + 9 * SHOP_LAYOUT_STD.depthRelY) * TS },
   { room: 'clinic',     tex: 'interior_clinic',     x0: 1,          y0: 57, w: 12,         h: 9, depth: (57 + 9 * SHOP_LAYOUT_STD.depthRelY) * TS },
   { room: 'smithy',     tex: 'interior_smithy',     x0: 16,         y0: 57, w: 12,         h: 9, depth: (57 + 9 * SHOP_LAYOUT_STD.depthRelY) * TS },
   { room: 'restaurant', tex: 'interior_restaurant', x0: 31,         y0: 57, w: 12,         h: 9, depth: (57 + 9 * SHOP_LAYOUT_STD.depthRelY) * TS },

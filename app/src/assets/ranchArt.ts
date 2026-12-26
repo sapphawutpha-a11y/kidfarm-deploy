@@ -10,7 +10,7 @@ function cv(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D]
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  return [c, c.getContext('2d', { willReadFrequently: true })!];
+  return [c, c.getContext('2d')!];
 }
 
 function ell(g: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, fill: string, lw?: number) {

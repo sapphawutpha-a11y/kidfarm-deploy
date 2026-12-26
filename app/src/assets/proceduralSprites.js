@@ -38,7 +38,7 @@ export function initProceduralSprites(artPack) {
     const c = document.createElement('canvas');
     c.width = Math.round(lw * S);
     c.height = Math.round(lh * S);
-    const g = c.getContext('2d', { willReadFrequently: true });
+    const g = c.getContext('2d');
     g.scale(S, S);
     g.lineJoin = 'round';
     g.lineCap = 'round';
@@ -96,12 +96,12 @@ export function initProceduralSprites(artPack) {
         const t = (thick || 0.65) * S;
         const src = document.createElement('canvas');
         src.width = c.width; src.height = c.height;
-        const sg = src.getContext('2d', { willReadFrequently: true });
+        const sg = src.getContext('2d');
         sg.drawImage(c, 0, 0);
 
         const sil = document.createElement('canvas');
         sil.width = c.width; sil.height = c.height;
-        const mg = sil.getContext('2d', { willReadFrequently: true });
+        const mg = sil.getContext('2d');
         mg.drawImage(src, 0, 0);
         mg.globalCompositeOperation = 'source-in';
         mg.fillStyle = col || PAL.line;
@@ -920,7 +920,7 @@ export function initProceduralSprites(artPack) {
       opts = opts || {};
       const c = document.createElement('canvas');
       c.width = w; c.height = h;
-      const g = c.getContext('2d', { willReadFrequently: true });
+      const g = c.getContext('2d');
       g.imageSmoothingEnabled = true;
       g.imageSmoothingQuality = 'high';
       if (opts.shadow) {
@@ -980,7 +980,7 @@ export function initProceduralSprites(artPack) {
       const w = 72, h = 96;
       const c = document.createElement('canvas');
       c.width = w; c.height = h;
-      const g = c.getContext('2d', { willReadFrequently: true });
+      const g = c.getContext('2d');
       g.imageSmoothingEnabled = true;
       g.imageSmoothingQuality = 'high';
 
@@ -1598,7 +1598,7 @@ export function initProceduralSprites(artPack) {
     const w = Math.max(16, Math.round(canvas.width * r)), h = Math.max(16, Math.round(canvas.height * r));
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
-    const g = c.getContext('2d', { willReadFrequently: true });
+    const g = c.getContext('2d');
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
     g.drawImage(canvas, 0, 0, w, h);
@@ -1613,7 +1613,7 @@ export function initProceduralSprites(artPack) {
     const LINE = '#47281e';
     function mk(fn) {
       const c = document.createElement('canvas'); c.width = 128; c.height = 128;
-      const g = c.getContext('2d', { willReadFrequently: true });
+      const g = c.getContext('2d');
       g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
       g.lineJoin = 'round'; g.lineCap = 'round';
       // Soft storybook warm ambient shadow glow behind every tool

@@ -103,6 +103,8 @@ export class GameController {
   private interactions!: InteractionHandler;
   private lastHudMin = -1;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private passoutRafId: number | null = null;
+  private boundCleanup: Array<() => void> = [];
   private pendingSave = false;
   private booting = false;
   private bootCbs: Array<() => void> = [];
@@ -185,6 +187,11 @@ export class GameController {
         if (pos) this.scene?.fx.spawnHeart(pos.x, pos.y - 12);
       },
       startSprinklerMove: () => this.startSprinklerMove(),
+      canPlaceSprinkler: (tx, ty) => {
+        if (!this.s || !this.scene) return false;
+        const [curSx, curSy] = getSprinklerTile(this.s);
+        return canPlaceSprinklerAt(this.scene.map, this.s, tx, ty, [Math.floor(curSx), Math.floor(curSy)]);
+      },
     };
     this.panels = new PanelRenderer(this.ui, panelAct);
     this.activity = new ActivityPanels(this.ui, {
@@ -277,6 +284,8 @@ export class GameController {
       getToolCount: () => this.tools.length,
       getToolIdx: () => this.toolIdx,
       isSeedToolAt: i => this.tools[i] === 'seed',
+      isSprinklerMoveMode: () => this.sprinklerMoveMode,
+      onCancelSprinklerMove: () => this.cancelSprinklerMove(),
     });
     this.power.attach({
       getGame: () => this.game,
@@ -286,16 +295,24 @@ export class GameController {
       isFishingActive: () => this.inFishingScene,
     });
 
-    window.addEventListener('beforeunload', () => {
+    const onBeforeUnload = () => {
       if (this.pendingSave && this.s) void this.saveNow(true);
-    });
-    window.addEventListener('pagehide', () => {
+    };
+    const onPageHide = () => {
       if (this.s) void this.saveNow(true);
-    });
-    // R2-P2-22 fix: reset quality warmup on tab return so GC/resume frame spikes never falsely downgrade tier
-    document.addEventListener('visibilitychange', () => {
+    };
+    const onVisChange = () => {
       if (!document.hidden) this.quality?.resetWarmup();
-    });
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('pagehide', onPageHide);
+    // R2-P2-22 fix: reset quality warmup on tab return so GC/resume frame spikes never falsely downgrade tier
+    document.addEventListener('visibilitychange', onVisChange);
+    this.boundCleanup.push(
+      () => window.removeEventListener('beforeunload', onBeforeUnload),
+      () => window.removeEventListener('pagehide', onPageHide),
+      () => document.removeEventListener('visibilitychange', onVisChange)
+    );
     Cloud.onStorageError = () => {
       this.ui.toast(
         isThai() ? 'พื้นที่เก็บข้อมูลเบราว์เซอร์เต็ม (ซิงก์คลาวด์อาจไม่สมบูรณ์)' : 'Browser storage full (cloud sync metadata may be incomplete)',
@@ -342,12 +359,50 @@ export class GameController {
       this.saveIsDev = !!(save?.p41?.dev);
       return save;
     } catch {
-      // R5-A09-02 / R1-P1-08 fix: preserve corrupt save in backup slot & flag so cloud never silently overwrites!
+      // R5-A09-02 / R1-P1-08 / R3-P2-08 fix: preserve corrupt save in backup slot ONCE and clear broken slot1 so title/continue never loops!
       this.lastLocalCorrupt = true;
       await this.saver.backupCorrupt('slot1');
+      await this.saver.remove('slot1');
       this.ui.toast(t('save_corrupt_backup'), 'bad');
       return null;
     }
+  }
+
+  private openCorruptRecoveryModal(): void {
+    const th = isThai();
+    const hasCloud = !!Cloud.user;
+    const body = `<p class="note">${th
+      ? 'พบว่าไฟล์เซฟในเครื่องเสียหาย ระบบได้สำรองไฟล์เดิมไว้ให้แล้ว กรุณาเลือกวิธีดำเนินการต่อ:'
+      : 'Your local save file was corrupted. A backup copy was preserved. Choose how to recover:'}</p>`;
+    const foot = `<div class="btnrow">
+      ${hasCloud ? `<button type="button" class="btn mint" id="recCloud">${th ? 'ดึงเซฟจากคลาวด์' : 'Restore Cloud Save'}</button>` : ''}
+      <button type="button" class="btn sky" id="recImport">${th ? 'นำเข้าไฟล์เซฟ' : 'Import Save File'}</button>
+      <button type="button" class="btn pink" id="recNew">${th ? 'เริ่มเกมใหม่' : 'Start New Game'}</button>
+    </div>`;
+    const p = this.ui.modal({
+      title: th ? 'กู้คืนไฟล์เซฟ' : 'Save Recovery',
+      body,
+      foot,
+      hideMoney: true,
+    });
+    p?.querySelector('#recCloud')?.addEventListener('click', () => {
+      this.ui.closeModal(true);
+      this.lastLocalCorrupt = false;
+      void this.continueFromTitle();
+    });
+    p?.querySelector('#recImport')?.addEventListener('click', () => {
+      this.ui.closeModal(true);
+      this.lastLocalCorrupt = false;
+      this.pickImport(st => {
+        $('#title')?.classList.add('hidden');
+        this.resume(st);
+      });
+    });
+    p?.querySelector('#recNew')?.addEventListener('click', () => {
+      this.ui.closeModal(true);
+      this.lastLocalCorrupt = false;
+      this.title.charSelect();
+    });
   }
 
   async continueFromTitle(): Promise<void> {
@@ -355,8 +410,9 @@ export class GameController {
     const local = await this.loadLocalSave();
     const titleEl = $('#title');
     if (this.lastLocalCorrupt) {
-      // R1-P1-08 fix: stop & let user see the corrupt-backup warning before pulling cloud or starting fresh
+      // R3-P2-08 fix: open explicit recovery modal instead of looping on corrupt backup!
       this.title.refreshIfVisible();
+      this.openCorruptRecoveryModal();
       return;
     }
     if (Cloud.user) {
@@ -443,9 +499,14 @@ export class GameController {
     this.begin(false);
   }
 
-  /** R5-A10-01 fix: full session teardown preventing leaked timers, modals, arrange mode, BGM, or inputs. */
+  /** R5-A10-01 / R3-P3-07 fix: full session teardown preventing leaked timers, rAFs, modals, arrange mode, BGM, or inputs. */
   private teardownSession(): void {
+    if (this.passoutRafId !== null) {
+      cancelAnimationFrame(this.passoutRafId);
+      this.passoutRafId = null;
+    }
     if (this.inFishingScene) this.exitFishingSpot();
+    this.audio.stopSeaAmbiance();
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
@@ -453,7 +514,7 @@ export class GameController {
     this.sleeping = false;
     this.cancelSprinklerMove();
     this.arrange?.exit();
-    this.ui.closeModal();
+    this.ui.closeModal(true);
     this.ui.closeDialog();
     this.ui.setHub(false);
     this.ui.setNotifOpen(false);
@@ -553,7 +614,14 @@ export class GameController {
           onMineChest: () => {
             if (!this.s || !this.scene) return;
             const loot = chestLoot(this.s, this.scene.mineFloor);
-            const txt = loot.money ? `+${loot.money.toLocaleString()} ${isThai() ? 'บาท' : 'THB'}` : itemName(String(loot.key ?? ''));
+            const th = isThai();
+            const baseTxt = loot.money ? `+${loot.money.toLocaleString()} ${th ? 'บาท' : 'THB'}` : itemName(String(loot.key ?? ''));
+            const txt =
+              loot.where === 'chest'
+                ? t('bag_chest_moved', { item: baseTxt })
+                : loot.where === 'overflow'
+                  ? `${baseTxt} (${th ? 'เก็บสำรองไว้แล้ว' : 'saved in overflow'})`
+                  : baseTxt;
             this.audio.sfx('win');
             this.ui.toast(`🎁 ${txt}`, 'good', loot.money ? itemIconSrc('coin') : itemIconSrc(String(loot.key ?? '')) || undefined);
             this.after(true);
@@ -672,6 +740,8 @@ export class GameController {
             this.ui.toast(th ? `วันนี้วันหยุดร้าน (เปิด ${hrs[0]}–${hrs[1]})` : `Closed for weekly holiday (${hrs[0]}–${hrs[1]})`);
           } else if (h < openH || h >= closeH) {
             this.ui.toast(th ? `ร้านปิดชั่วคราว (เปิด ${hrs[0]}–${hrs[1]})` : `Shop closed (${hrs[0]}–${hrs[1]})`);
+          } else if (nid === 'carpenter' && this.s.p43.job) {
+            this.ui.toast(th ? 'ช่างไม้ออกไปก่อสร้างที่ฟาร์มของคุณ (ไปคุยที่หน้างานได้)' : 'Carpenter is working on-site at your farm');
           }
         }
       }
@@ -759,6 +829,8 @@ export class GameController {
     const hit = this.scene.blastMineRocks(cx, cy, 2);
     this.audio.sfx('pick');
     let count = 0;
+    let toChest = 0;
+    let toOverflow = 0;
     let firstDropKey = '';
     for (const rk of hit) {
       const drop = rk.rich
@@ -766,9 +838,17 @@ export class GameController {
         : rockDrop(s, rk.type, true);
       if (!firstDropKey) firstDropKey = drop.key;
       count += drop.n;
+      if (drop.where === 'chest') toChest += drop.n;
+      else if (drop.where === 'overflow') toOverflow += drop.n;
     }
+    const th = isThai();
+    const extraNote = toOverflow > 0
+      ? (th ? ` · เก็บสำรอง ${toOverflow}` : ` · ${toOverflow} to overflow`)
+      : toChest > 0
+        ? (th ? ` · ย้ายเข้าหีบ ${toChest}` : ` · ${toChest} to chest`)
+        : '';
     this.ui.toast(
-      isThai() ? `ระเบิดหิน ${hit.length} ก้อน (ได้แร่ ×${count})` : `Blasted ${hit.length} rocks (+${count} ores)`,
+      (th ? `ระเบิดหิน ${hit.length} ก้อน (ได้แร่ ×${count})` : `Blasted ${hit.length} rocks (+${count} ores)`) + extraNote,
       'good',
       firstDropKey ? itemIconSrc(firstDropKey) : itemIconSrc('bomb')
     );
@@ -829,14 +909,23 @@ export class GameController {
         this.pendingSave = false;
         await this.saver.save(st);
         if (Cloud.user) {
-          const expectedEpoch = Cloud.epoch;
-          const expectedUser = Cloud.user;
-          await Cloud.pull().then(r => {
-            if (Cloud.epoch !== expectedEpoch || Cloud.user !== expectedUser) return;
-            if (r.ok && typeof r.rev === 'number' && Number.isFinite(r.rev)) Cloud.setRev(r.rev);
-          }).catch(() => null);
-          if (Cloud.epoch === expectedEpoch && Cloud.user === expectedUser) {
-            Cloud.queue(serialize(st));
+          if (Cloud.pausedByTab) {
+            this.ui.toast(
+              isThai()
+                ? 'นำเข้าเซฟลงเครื่องแล้ว (ซิงก์คลาวด์หยุดชั่วคราวเพราะเปิดหลายแท็บ)'
+                : 'Save imported locally (cloud sync paused due to another active tab)',
+              'bad'
+            );
+          } else {
+            const expectedEpoch = Cloud.epoch;
+            const expectedUser = Cloud.user;
+            await Cloud.pull().then(r => {
+              if (Cloud.epoch !== expectedEpoch || Cloud.user !== expectedUser) return;
+              if (r.ok && typeof r.rev === 'number' && Number.isFinite(r.rev)) Cloud.setRev(r.rev);
+            }).catch(() => null);
+            if (Cloud.epoch === expectedEpoch && Cloud.user === expectedUser) {
+              Cloud.queue(serialize(st));
+            }
           }
         }
         onOk(st);
@@ -913,11 +1002,17 @@ export class GameController {
     }
     if (r.passout) {
       if (this.inFishingScene) {
-        // R2-P1-01 fix: stop FishingScene & wait 2 rAF ticks so World wakes & renders before Morning Report opens!
+        // R2-P1-01 / R3-P3-07 fix: stop FishingScene & wait 2 tracked rAF ticks so World wakes & renders before Morning Report opens!
         this.sleeping = true;
         this.exitFishingSpot();
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
+        if (this.passoutRafId !== null) cancelAnimationFrame(this.passoutRafId);
+        this.passoutRafId = requestAnimationFrame(() => {
+          this.passoutRafId = requestAnimationFrame(() => {
+            this.passoutRafId = null;
+            if (!this.playing || !this.s) {
+              this.sleeping = false;
+              return;
+            }
             this.sleeping = false;
             this.sleep(true);
           });
@@ -935,6 +1030,15 @@ export class GameController {
   /** Sleep World + Overlay and launch decoupled 2.5D Deep-Sea FishingScene (0 World CPU/GPU cost!). */
   enterFishingSpot(island: IslandId, hasBoat: boolean): void {
     if (!this.s || !this.game || this.inFishingScene) return;
+    // R1-P2-03 fix: block deep-sea fishing when player is exhausted (stamina <= 0)
+    if (this.s.player.stamina <= 0) {
+      this.audio.sfx('error');
+      this.ui.toast(
+        isThai() ? 'พลังกายหมดแล้ว พักผ่อนหรือกินอาหารก่อนออกเรือ' : 'Out of stamina — eat or rest before sailing out',
+        'bad'
+      );
+      return;
+    }
     // R2-P1-04 fix: block deep-sea fishing while rod is upgrading at Smithy
     if (toolBusy(this.s, 'rod')) {
       this.audio.sfx('error');
@@ -944,8 +1048,13 @@ export class GameController {
       );
       return;
     }
-    // R2-P2-02 & R2-P2-03 fix: close any active modals/dialogs and clear held movement keys on entry
-    this.ui.closeModal();
+    // R4-P2-09 / R2-P2-02 / R2-P2-03 fix: cancel sprinkler move mode, dismount bicycle, close modals/dialogs, clear keys
+    this.cancelSprinklerMove();
+    if (this.scene?.ridingBike) {
+      this.scene.toggleBike();
+      this.ui.refreshBikeButton();
+    }
+    this.ui.closeModal(true);
     this.ui.closeDialog();
     this.input.clear();
     this.inFishingScene = true;
@@ -987,7 +1096,10 @@ export class GameController {
     this.audio.stopSeaAmbiance();
     this.game?.scene.wake('World');
     this.game?.scene.wake('Overlay');
+    // R3-P1-02 fix: sync scale & camera zoom in case viewport/orientation changed while World was asleep
+    this.game?.scale.resize(window.innerWidth, window.innerHeight);
     if (this.scene && this.s) {
+      this.scene.fitZoom(undefined, true);
       this.scene.interiors.syncActiveRoom(this.scene.room);
       this.scene.refreshWorld(this.s);
     }
@@ -1001,6 +1113,8 @@ export class GameController {
 
   destroy(): void {
     this.teardownSession();
+    for (const off of this.boundCleanup.splice(0)) off();
+    this.input.destroy();
     this.power.destroy();
     this.audio.destroy();
     if (this.game) {
@@ -1035,6 +1149,8 @@ export class GameController {
   }
 
   toggleBike(): void {
+    // R4-P3-21 fix: block mounting bicycle while in sprinkler placement mode
+    if (this.sprinklerMoveMode) return;
     this.scene?.toggleBike();
     this.ui.refreshBikeButton();
   }

@@ -43,7 +43,7 @@ export class TitleScreen {
             <button type="button" class="btn small ${L === 'en' ? 'pink' : ''}" data-l="en">English</button>
           </div>
         </div>
-        <div class="title-foot"><span id="tVer" role="button" tabindex="0">${APP_VERSION}</span>${this.host.isDevSave() ? ' · DEV' : ''} · ${formatHelp(t('help'))}</div>
+        <div class="title-foot"><span id="tVer" role="button" tabindex="0">${APP_VERSION}</span>${this.host.isDevSave() ? ' · DEV' : ''} · ${this.host.isTouch() ? esc(t('help_touch')) : formatHelp(t('help'))}</div>
       </div>
     `;
 
@@ -100,8 +100,10 @@ export class TitleScreen {
       if (this.offering || localStorage.getItem(key)) return;
     } catch { return; }
     this.offering = true;
+    const expectedEpoch = Cloud.epoch;
     try {
       const remote = await Cloud.pull();
+      if (Cloud.epoch !== expectedEpoch || Cloud.user !== user) return;
       if (!remote.ok || remote.data) return; // cloud already has a save: Continue handles the conflict choice
       Cloud.setRev(remote.rev ?? 0);
       const p = this.ui.modal({
@@ -113,8 +115,10 @@ export class TitleScreen {
       const done = (): void => { try { localStorage.setItem(key, '1'); } catch { /* ignore */ } this.ui.closeModal(); };
       p?.querySelector('[data-no]')?.addEventListener('click', done);
       p?.querySelector('[data-yes]')?.addEventListener('click', () => {
-        Cloud.queue(serialize(save));
-        this.ui.toast(t('p34.sync_up'), 'good');
+        if (Cloud.epoch === expectedEpoch && Cloud.user === user) {
+          Cloud.queue(serialize(save));
+          this.ui.toast(t('p34.sync_up'), 'good');
+        }
         done();
       });
     } finally {
@@ -126,23 +130,27 @@ export class TitleScreen {
     if (this.ui.isTitleVisible()) void this.show();
   }
 
-  charSelect(): void {
+  charSelect(initialGender: 'f' | 'm' = 'f'): void {
     const el = $('#title');
     if (!el) return;
-    let gender: 'f' | 'm' = 'f';
+    let gender: 'f' | 'm' = initialGender;
     const lang = getLang();
     const defF = t('default_name_f') !== 'default_name_f' ? t('default_name_f') : (lang === 'th' ? 'พลอย' : 'Ploy');
     const defM = t('default_name_m') !== 'default_name_m' ? t('default_name_m') : (lang === 'th' ? 'ไนค์' : 'Nice');
     el.innerHTML = `
       <div class="title-card">
         <h1>${esc(t('new_game'))}</h1>
+        <div style="display:flex;gap:8px;justify-content:center;margin-bottom:8px;">
+          <button type="button" class="btn small ${lang === 'th' ? 'pink' : ''}" data-cl="th">ไทย</button>
+          <button type="button" class="btn small ${lang === 'en' ? 'pink' : ''}" data-cl="en">English</button>
+        </div>
         <div class="chars">
-          <button type="button" class="char sel" data-g="f"><img src="assets/portraits/player_f.jpg" alt="f"><span>${esc(lang === 'th' ? `แม่${defF}` : defF)}</span></button>
-          <button type="button" class="char" data-g="m"><img src="assets/portraits/player_m.jpg" alt="m"><span>${esc(lang === 'th' ? `พ่อ${defM}` : defM)}</span></button>
+          <button type="button" class="char${gender === 'f' ? ' sel' : ''}" data-g="f"><img src="assets/portraits/player_f.jpg" alt="f"><span>${esc(lang === 'th' ? `แม่${defF}` : defF)}</span></button>
+          <button type="button" class="char${gender === 'm' ? ' sel' : ''}" data-g="m"><img src="assets/portraits/player_m.jpg" alt="m"><span>${esc(lang === 'th' ? `พ่อ${defM}` : defM)}</span></button>
         </div>
         <div class="field">
           <label for="cName">${esc(t('your_name'))}</label>
-          <input id="cName" type="text" maxlength="16" value="${esc(defF)}">
+          <input id="cName" type="text" maxlength="16" value="${esc(gender === 'm' ? defM : defF)}">
         </div>
         <div class="col">
           <button type="button" class="btn pink" id="cStart">${esc(t('start'))}</button>
@@ -151,6 +159,15 @@ export class TitleScreen {
       </div>
     `;
     const inp = el.querySelector<HTMLInputElement>('#cName')!;
+    el.querySelectorAll<HTMLButtonElement>('[data-cl]').forEach(b => {
+      b.addEventListener('click', () => {
+        const nextLang = b.dataset.cl === 'en' ? 'en' : 'th';
+        if (nextLang === lang) return;
+        setLang(nextLang);
+        try { localStorage.setItem('mae-ploy-chicken-v2:lang', nextLang); } catch { /* ignore */ }
+        this.charSelect(gender);
+      });
+    });
     el.querySelectorAll<HTMLButtonElement>('[data-g]').forEach(b => {
       b.addEventListener('click', () => {
         gender = b.dataset.g === 'm' ? 'm' : 'f';

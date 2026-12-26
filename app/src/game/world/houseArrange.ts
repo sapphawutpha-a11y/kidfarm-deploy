@@ -52,6 +52,7 @@ export class HouseArrangeController {
   public selected: string = 'workbench';
   private holdTimer: number | null = null;
   private lastDragToastAt = 0;
+  private globalHoldOff: Array<() => void> = [];
 
   constructor(
     private ui: UIManager,
@@ -74,14 +75,36 @@ export class HouseArrangeController {
     if (preselectId && owned.includes(preselectId)) this.selected = preselectId;
     else if (!owned.includes(this.selected)) this.selected = owned[0] ?? 'workbench';
     this.active = true;
+    this.bindGlobalHoldStop();
     this.ui.closeModal();
     this.ui.setArrangeMode(true);
     this.onCameraShift(24, true);
     this.renderBar();
   }
 
+  private bindGlobalHoldStop(): void {
+    this.unbindGlobalHoldStop();
+    const onStop = () => this.stopHold();
+    const onVis = () => { if (document.hidden) this.stopHold(); };
+    window.addEventListener('blur', onStop);
+    window.addEventListener('pointerup', onStop);
+    window.addEventListener('pointercancel', onStop);
+    document.addEventListener('visibilitychange', onVis);
+    this.globalHoldOff.push(
+      () => window.removeEventListener('blur', onStop),
+      () => window.removeEventListener('pointerup', onStop),
+      () => window.removeEventListener('pointercancel', onStop),
+      () => document.removeEventListener('visibilitychange', onVis)
+    );
+  }
+
+  private unbindGlobalHoldStop(): void {
+    for (const off of this.globalHoldOff.splice(0)) off();
+  }
+
   exit(): void {
     this.stopHold();
+    this.unbindGlobalHoldStop();
     if (!this.active) return;
     this.active = false;
     this.ui.setArrangeMode(false);
@@ -297,6 +320,7 @@ export class HouseArrangeController {
       b.addEventListener('pointerup', () => this.stopHold());
       b.addEventListener('pointercancel', () => this.stopHold());
       b.addEventListener('pointerleave', () => this.stopHold());
+      b.addEventListener('lostpointercapture', () => this.stopHold());
     });
     btns.querySelector('#faRot')?.addEventListener('click', () => this.rotateSelected());
     btns.querySelector('#faReset')?.addEventListener('click', () => this.resetSelected());

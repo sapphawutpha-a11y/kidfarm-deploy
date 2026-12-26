@@ -250,7 +250,7 @@ export function buildBakedGround(
     const c = document.createElement('canvas');
     c.width = cw * step;
     c.height = ch * step;
-    const g = c.getContext('2d', { willReadFrequently: true });
+    const g = c.getContext('2d');
     if (!g) continue;
     g.imageSmoothingEnabled = true;
 

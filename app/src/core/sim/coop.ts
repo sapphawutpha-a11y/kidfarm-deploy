@@ -281,8 +281,8 @@ export function chickenFestival(s: GameState): ActionResult {
   if (!isChickenFestDay(s)) return { ok: false, reason: 'notToday' };
   const y = calendar(s.time.day).year;
   if (s.story.yearEval[`cfest${y}`]) return { ok: false, reason: 'already' };
-  s.story.yearEval[`cfest${y}`] = true;
   if (hearts(c) >= BALANCE.CHICKEN_FEST_HEARTS && c.health >= 80) {
+    s.story.yearEval[`cfest${y}`] = true;
     const festMult = s.p50?.prestige?.prestige_festival ? 1 + BALANCE.PRESTIGE_BONUS.FESTIVAL_AFF_MULT : 1;
     const prize = Math.round(BALANCE.CHICKEN_FEST_PRIZE * festMult);
     s.player.money += prize;

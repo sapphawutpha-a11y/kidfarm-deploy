@@ -16,7 +16,7 @@ export const GAME_CONFIG = {
     PERFECT_MIN: 0.72,
     PERFECT_MAX: 0.88,
     GREAT_MIN: 0.52,
-    GREAT_MAX: 0.96,
+    GREAT_MAX: 1.0,
     AIM_SPEED: 1.05,
     FLY_DURATION: 0.42,
     BITE_MIN: 0.65,
@@ -437,15 +437,28 @@ export interface DeepSeaSnapshot {
   castFlyProgress: number; // 0..1 during CAST -> FLYING
   castGrade: CastGrade | null;
   castBuff: boolean;
+  baitKind: 'none' | 'bait' | 'bait_gold';
   streak: number;
   screenShake: number;
   splashTakeoffSeq: number;
   splashLandingSeq: number;
+  jumpCounterSeq: number;
   lastEvent: string | null;
   lastEventSeq: number;
 }
 
 const SIM_STEP = 1 / 60;
+const BERRY_STAGE_MULT = [1.0, 1.18, 1.35] as const;
+const VALID_ISLANDS = new Set<string>(ISLAND_IDS);
+
+function sanitizeIsland(island: string | undefined): IslandId {
+  return island && VALID_ISLANDS.has(island) ? (island as IslandId) : 'coral_bay';
+}
+
+function berryStageMult(stage: number | undefined): number {
+  const idx = Math.max(0, Math.min(2, Math.floor(stage ?? 0)));
+  return BERRY_STAGE_MULT[idx] ?? 1.0;
+}
 
 export class DeepSeaFishingSim {
   public state: FishingMainState = 'CAST';
@@ -482,10 +495,12 @@ export class DeepSeaFishingSim {
   public castPower = 0.08;
   public castGrade: CastGrade | null = null;
   public castBuff = false;
+  public baitKind: 'none' | 'bait' | 'bait_gold' = 'none';
   public streak = 0;
   public screenShake = 0;
   public splashTakeoffSeq = 0;
   public splashLandingSeq = 0;
+  public jumpCounterSeq = 0;
   public lastEvent: string | null = null;
   public lastEventSeq = 0;
 
@@ -503,16 +518,23 @@ export class DeepSeaFishingSim {
     rodLevel?: number;
     ownedSpirits?: readonly SpiritType[];
     companionSpirits?: readonly FishingCompanion[];
+    baitKind?: 'none' | 'bait' | 'bait_gold';
     seed?: number;
   }) {
-    this.island = opts.island;
+    this.island = sanitizeIsland(opts.island);
     this.rodLevel = Math.max(0, Math.min(4, opts.rodLevel ?? 0));
     this.ownedSpirits = opts.ownedSpirits ? [...opts.ownedSpirits] : [];
+    this.baitKind = opts.baitKind ?? 'none';
     // ONLY fishing-capable Riceberry ('berry') spirits actively brought along unlock skill slots (0..3)!
     const fishingBerry = (opts.companionSpirits ?? []).filter(sp => sp.type === 'berry').slice(0, 3);
     this.activeSkillCount = fishingBerry.length;
     this.companionStages = fishingBerry.map(sp => Math.max(0, Math.min(2, sp.stage ?? 0)));
     this.rngState = (opts.seed ?? 1337) >>> 0;
+  }
+
+  /** Set active bait kind for the current cast/fight ('none' | 'bait' | 'bait_gold'). */
+  setBaitKind(kind: 'none' | 'bait' | 'bait_gold'): void {
+    this.baitKind = kind;
   }
 
   /** Update active fishing-capable berry companions (used by QA/tests or live spirit sync). */
@@ -534,7 +556,7 @@ export class DeepSeaFishingSim {
   }
 
   setIsland(island: IslandId): void {
-    this.island = island;
+    this.island = sanitizeIsland(island);
     this.resetToCast();
   }
 
@@ -597,6 +619,8 @@ export class DeepSeaFishingSim {
       const tier = FISH[id].tier;
       let w = FISH_TIER_W[tier];
       if (this.castBuff && tier >= 2) w *= tier === 3 ? 2.4 : 1.5;
+      if (this.baitKind === 'bait' && tier >= 2) w *= tier === 3 ? 1.65 : 1.45;
+      else if (this.baitKind === 'bait_gold' && tier >= 2) w *= tier === 3 ? 2.4 : 1.5;
       if (this.rodLevel > 0 && tier >= 2) w += this.rodLevel * 4;
       return Math.max(4, w);
     });
@@ -712,6 +736,7 @@ export class DeepSeaFishingSim {
       this.fishBehavior = 'STUNNED';
       this.behaviorTimer = GAME_CONFIG.BEHAVIOR.JUMP_COUNTER_STUN_SEC;
       this.splashLandingSeq++;
+      this.jumpCounterSeq++;
       this.emit('jump_counter_ok');
       this.checkWinLose();
       return true;
@@ -756,18 +781,19 @@ export class DeepSeaFishingSim {
     const idx = slot - 1;
     if (this.skillCharges[idx] < 100) return false;
     this.skillCharges[idx] = 0;
+    const stageMult = berryStageMult(this.companionStages[idx]);
 
     if (slot === 1) {
-      // Skill 1: Power Strike — 12% Max HP instant damage + pull 10m closer
-      this.fishHp = Math.max(0, this.fishHp - this.fishMaxHp * GAME_CONFIG.SKILLS.S1_DMG_PCT);
-      this.distance = Math.max(GAME_CONFIG.FIGHT.MIN_DISTANCE, this.distance - GAME_CONFIG.SKILLS.S1_PULL_M);
+      // Skill 1: Power Strike — 12% Max HP instant damage + pull 10m closer (scaled by Berry companion stage)
+      this.fishHp = Math.max(0, this.fishHp - this.fishMaxHp * GAME_CONFIG.SKILLS.S1_DMG_PCT * stageMult);
+      this.distance = Math.max(GAME_CONFIG.FIGHT.MIN_DISTANCE, this.distance - GAME_CONFIG.SKILLS.S1_PULL_M * stageMult);
       this.emit('skill_1');
       this.checkWinLose();
       return true;
     }
 
     if (slot === 2) {
-      // Skill 2: Interrupt / Shock — cancel THRASH_SIDE / JUMPING / TELEGRAPH and force STUNNED 3.0s
+      // Skill 2: Interrupt / Shock — cancel THRASH_SIDE / JUMPING / TELEGRAPH and force STUNNED (scaled by Berry stage)
       if (this.fishBehavior === 'JUMPING') this.splashLandingSeq++;
       this.thrashDir = 0;
       this.jumpProgress = 0;
@@ -775,18 +801,18 @@ export class DeepSeaFishingSim {
       this.jumpPitch = 0;
       this.timeScale = 1.0;
       this.fishBehavior = 'STUNNED';
-      this.behaviorTimer = GAME_CONFIG.SKILLS.S2_STUN_SEC;
+      this.behaviorTimer = GAME_CONFIG.SKILLS.S2_STUN_SEC * stageMult;
       this.emit('skill_2');
       return true;
     }
 
-    // Skill 3: Line Guard — reduce tension -45% & cap tension <= 70% for 4.0s
-    this.tension = Math.max(0, this.tension - GAME_CONFIG.SKILLS.S3_TENSION_DROP);
+    // Skill 3: Line Guard — reduce tension -45% & cap tension <= 70% for 4.0s (scaled by Berry stage)
+    this.tension = Math.min(
+      GAME_CONFIG.SKILLS.S3_TENSION_CAP,
+      Math.max(0, this.tension - GAME_CONFIG.SKILLS.S3_TENSION_DROP * stageMult)
+    );
     this.lowTensionTimer = 0;
-    this.lineGuardTimer = GAME_CONFIG.SKILLS.S3_DURATION_SEC;
-    if (this.tension > GAME_CONFIG.SKILLS.S3_TENSION_CAP) {
-      this.tension = GAME_CONFIG.SKILLS.S3_TENSION_CAP;
-    }
+    this.lineGuardTimer = GAME_CONFIG.SKILLS.S3_DURATION_SEC * stageMult;
     this.emit('skill_3');
     return true;
   }
@@ -847,7 +873,8 @@ export class DeepSeaFishingSim {
   }
 
   step(dtRaw: number): void {
-    const dt = Math.max(0, Math.min(0.05, dtRaw));
+    const dt = Number.isFinite(dtRaw) ? Math.max(0, Math.min(0.05, dtRaw)) : 0;
+    if (dt <= 0) return;
     this.acc += dt;
     while (this.acc >= SIM_STEP) {
       this.acc -= SIM_STEP;
@@ -911,13 +938,15 @@ export class DeepSeaFishingSim {
     const diff = def.diff;
     const rodMult = 1 + this.rodLevel * 0.14;
     const castMult = this.castBuff ? GAME_CONFIG.CAST.PERFECT_DMG_MULT : 1.0;
+    const baitResistMult = this.baitKind === 'bait_gold' ? 0.85 : this.baitKind === 'bait' ? 0.92 : 1.0;
 
-    // Charge ONLY unlocked berry fishing companion slots (0..3); real companions always grant +25% bond charge boost!
+    // Charge ONLY unlocked berry fishing companion slots (0..3), scaled by companion growth stage (0..2)!
     const chargeMult = this.reeling ? GAME_CONFIG.SKILLS.REEL_CHARGE_MULT : 0.65;
     for (let i = 0; i < this.activeSkillCount; i++) {
+      const stageBoost = berryStageMult(this.companionStages[i]);
       this.skillCharges[i] = Math.min(
         100,
-        this.skillCharges[i] + GAME_CONFIG.SKILLS.BASE_CHARGE_PER_SEC * chargeMult * GAME_CONFIG.SKILLS.SPIRIT_OWNER_MULT * dt
+        this.skillCharges[i] + GAME_CONFIG.SKILLS.BASE_CHARGE_PER_SEC * chargeMult * GAME_CONFIG.SKILLS.SPIRIT_OWNER_MULT * stageBoost * dt
       );
     }
 
@@ -932,7 +961,7 @@ export class DeepSeaFishingSim {
       if (this.reeling) {
         this.fishHp = Math.max(0, this.fishHp - GAME_CONFIG.FIGHT.REEL_HP_DPS * rodMult * castMult * scaledDt);
         this.distance = Math.max(GAME_CONFIG.FIGHT.MIN_DISTANCE, this.distance - GAME_CONFIG.FIGHT.REEL_DIST_PULL * rodMult * scaledDt);
-        this.tension += (GAME_CONFIG.FIGHT.CALM_TENSION_RISE + diff * 1.8) * scaledDt;
+        this.tension += (GAME_CONFIG.FIGHT.CALM_TENSION_RISE + diff * 1.8) * baitResistMult * scaledDt;
       } else {
         this.distance = Math.min(this.maxDistance, this.distance + GAME_CONFIG.FIGHT.SLACK_DRIFT_SPEED * scaledDt);
         this.tension -= GAME_CONFIG.FIGHT.TENSION_DECAY * scaledDt;
@@ -949,9 +978,9 @@ export class DeepSeaFishingSim {
       this.fishFacing = this.thrashDir >= 0 ? 1 : -1;
 
       if (this.reeling) {
-        // Fighting against thrash spikes tension sharply!
-        this.tension += (GAME_CONFIG.FIGHT.THRASH_TENSION_RISE + diff * 3.5) * scaledDt;
-        this.fishHp = Math.max(0, this.fishHp - GAME_CONFIG.FIGHT.REEL_HP_DPS * 0.45 * scaledDt);
+        // Fighting against thrash spikes tension sharply, but honors rod upgrade & PERFECT CAST multipliers!
+        this.tension += (GAME_CONFIG.FIGHT.THRASH_TENSION_RISE + diff * 3.5) * baitResistMult * scaledDt;
+        this.fishHp = Math.max(0, this.fishHp - GAME_CONFIG.FIGHT.REEL_HP_DPS * 0.45 * rodMult * castMult * scaledDt);
       } else {
         this.distance = Math.min(this.maxDistance, this.distance + (GAME_CONFIG.FIGHT.SLACK_DRIFT_SPEED + 2.2) * scaledDt);
         this.tension -= GAME_CONFIG.FIGHT.TENSION_DECAY * 0.65 * scaledDt;
@@ -967,7 +996,7 @@ export class DeepSeaFishingSim {
       this.timeScale = 1.0;
       this.fishVx *= 0.92;
       if (this.reeling) {
-        this.tension += GAME_CONFIG.FIGHT.CALM_TENSION_RISE * scaledDt;
+        this.tension += GAME_CONFIG.FIGHT.CALM_TENSION_RISE * baitResistMult * scaledDt;
       } else {
         this.tension -= GAME_CONFIG.FIGHT.TENSION_DECAY * 0.5 * scaledDt;
       }
@@ -1085,10 +1114,12 @@ export class DeepSeaFishingSim {
           : 0,
       castGrade: this.castGrade,
       castBuff: this.castBuff,
+      baitKind: this.baitKind,
       streak: this.streak,
       screenShake: this.screenShake,
       splashTakeoffSeq: this.splashTakeoffSeq,
       splashLandingSeq: this.splashLandingSeq,
+      jumpCounterSeq: this.jumpCounterSeq,
       lastEvent: this.lastEvent,
       lastEventSeq: this.lastEventSeq,
     };

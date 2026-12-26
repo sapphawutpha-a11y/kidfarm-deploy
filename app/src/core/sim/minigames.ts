@@ -2,6 +2,7 @@
  * Fixes Phase 4.36 bugs: #11 (s.coop.level score), L11 (contestDay null-guard). */
 import { BALANCE } from '../config/balance';
 import { CROPS } from '../data/crops';
+import { FISH } from '../data/world';
 import {
   ARENA_OPPONENTS,
   CHAPTERS,
@@ -60,9 +61,14 @@ export function farmScore(s: GameState): number {
   const ranchScore =
     ranchAlive.reduce((a, x) => a + 40 + Math.floor((x.aff || 0) / 100) * 10, 0) + barnLevel * 120;
   const petsOwned = Object.values(s.p3.pets).filter(Boolean).length;
+  const petAffScore = (['cat', 'dog'] as const).reduce(
+    (sum, k) => sum + (s.p3.pets[k] ? Math.floor((s.p42?.pets?.[k]?.aff ?? 0) / 100) * 10 : 0),
+    0
+  );
+  const compendiumScore = collectionStats(s).pct * 4;
   const houseLv = Number(s.p43.done.house ?? 0);
   const coopLv = s.coop.level ?? 1; // Bug #11 fix!
-  const upgScore = (coopLv > 1 ? (coopLv - 1) * 100 : 0) + houseLv * 150 + petsOwned * 80;
+  const upgScore = (coopLv > 1 ? (coopLv - 1) * 100 : 0) + houseLv * 150 + petsOwned * 80 + petAffScore + compendiumScore;
   const prestigeScore = PRESTIGE_PROJECTS.reduce(
     (sum, p) => sum + (s.p50.prestige[p.id] ? p.score : 0),
     0
@@ -207,12 +213,15 @@ export function genQuests(s: GameState): void {
   const ids = Object.keys(QUEST_POOL);
   const out: QuestEntry[] = [];
   const hasBarn = barnReady(s);
+  const hasCow = hasBarn && s.ranch.animals.some(a => a.alive && a.kind === 'cow');
+  const hasSheep = hasBarn && s.ranch.animals.some(a => a.alive && a.kind === 'sheep');
 
   for (let i = 0; i < BALANCE.QUESTS_PER_DAY && ids.length; i++) {
     const npc = ids.splice(Math.floor(rand(s) * ids.length), 1)[0] as AllNpcId;
     const rawPool = QUEST_POOL[npc];
     const filt = rawPool.filter(([cat]) => {
-      if ((cat === 'milk' || cat === 'wool' || cat === 'cheese') && !hasBarn) return false;
+      if ((cat === 'milk' || cat === 'cheese') && !hasCow) return false;
+      if (cat === 'wool' && !hasSheep) return false;
       if (!cat.startsWith('crop_')) return true;
       const cid = cat.slice(5);
       return !hasOwn(CROPS, cid) || CROPS[cid as keyof typeof CROPS].seasons.includes(cal.season);
@@ -243,7 +252,14 @@ export function questItems(s: GameState, cat: string): Array<[string, number]> {
         const e = parseEggKey(k.slice(4));
         return !!e && e.grade !== 'C' && e.breed !== 'golden';
       }
-      if (cat === 'fish') return k.startsWith('fish_');
+      if (cat === 'fish') {
+        if (!k.startsWith('fish_')) return false;
+        const fid = k.slice(5);
+        if (!hasOwn(FISH, fid)) return true;
+        const def = FISH[fid as keyof typeof FISH];
+        // R3-P2-03 fix: protect deep-sea and Tier-3 trophy fish from generic fish quests (matches cooking protection)
+        return def.tier < 3 && !def.where.includes('deep_sea');
+      }
       if (cat === 'dish') return k.startsWith('dish_');
       if (cat === 'milk') return k.startsWith('milk_');
       if (cat === 'wool') return k.startsWith('wool_');
@@ -338,12 +354,13 @@ function calcDamage(
   attacker: { atk: number; crit: number },
   defender: { def: number; guarding: boolean },
   mult: number,
-  rngVal: number
+  varRng: number,
+  critRng: number
 ) {
   const raw = attacker.atk * mult - defender.def * 0.45;
-  const variance = 0.9 + rngVal * 0.22;
+  const variance = 0.9 + varRng * 0.22;
   let dmg = Math.max(4, Math.round(raw * variance));
-  const isCrit = rngVal > 1 - attacker.crit;
+  const isCrit = critRng < attacker.crit;
   if (isCrit) dmg = Math.round(dmg * 1.45);
   if (defender.guarding) dmg = Math.max(2, Math.round(dmg * 0.4));
   return { dmg, isCrit };
@@ -372,16 +389,17 @@ export function arenaTurn(s: GameState, b: ArenaBattle, move: 'peck' | 'wing' | 
     const atk = who === 'player' ? p : e;
     const def = who === 'player' ? e : p;
     const rv = rand(s);
+    const cv = rand(s);
     if (mv === 'guard') {
       atk.sp = Math.min(100, atk.sp + 28);
       events.push({ who, mv, dmg: 0, spGain: 28 });
     } else if (mv === 'peck') {
-      const { dmg, isCrit } = calcDamage(atk, def, 1.0, rv);
+      const { dmg, isCrit } = calcDamage(atk, def, 1.0, rv, cv);
       def.hp = Math.max(0, def.hp - dmg);
       atk.sp = Math.min(100, atk.sp + 22);
       events.push({ who, mv, dmg, isCrit });
     } else if (mv === 'wing') {
-      const { dmg, isCrit } = calcDamage(atk, def, 1.4, rv);
+      const { dmg, isCrit } = calcDamage(atk, def, 1.4, rv, cv);
       def.hp = Math.max(0, def.hp - dmg);
       const recoil = Math.max(2, Math.round(atk.maxHp * 0.05));
       atk.hp = Math.max(1, atk.hp - recoil);
@@ -389,13 +407,13 @@ export function arenaTurn(s: GameState, b: ArenaBattle, move: 'peck' | 'wing' | 
       events.push({ who, mv, dmg, isCrit, recoil });
     } else {
       if (atk.sp < 100) {
-        const { dmg, isCrit } = calcDamage(atk, def, 1.0, rv);
+        const { dmg, isCrit } = calcDamage(atk, def, 1.0, rv, cv);
         def.hp = Math.max(0, def.hp - dmg);
         atk.sp = Math.min(100, atk.sp + 22);
         events.push({ who, mv: 'peck', dmg, isCrit });
       } else {
         atk.sp = 0;
-        const { dmg, isCrit } = calcDamage(atk, def, 2.05, rv);
+        const { dmg, isCrit } = calcDamage(atk, def, 2.05, rv, cv);
         def.hp = Math.max(0, def.hp - dmg);
         events.push({ who, mv: 'special', dmg, isCrit });
       }

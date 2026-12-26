@@ -13,7 +13,7 @@ import { isThai, onLangChange, t, tList, weekdayShort } from '../i18n';
 import { $, esc, type DialogState, type ModalOptions, type NotifEntry, type PortraitInfo, type UIHostCallbacks } from './dom';
 import { coalesceNotif } from './notifUtils';
 
-export const APP_VERSION = 'v5.2.8';
+export const APP_VERSION = 'v5.2.9';
 
 const SVG_LUCK =
   '<svg class="luck-ic" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="8.5" r="5.5" fill="#d9c2ff" stroke="currentColor" stroke-width="1.6"/><path d="M8 6.5a2.4 2.4 0 0 1 2.2-1.2" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/><path d="M6.2 14.5h7.6l1 2.5H5.2z" fill="#b47a44" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -69,6 +69,7 @@ export class UIManager {
   private initialized = false;
   private fadeTimerIn: ReturnType<typeof setTimeout> | null = null;
   private fadeTimerOut: ReturnType<typeof setTimeout> | null = null;
+  private sprinkCallbacks: { onPlace?: () => void; onCancel?: () => void } | null = null;
 
   init(host: UIHostCallbacks): void {
     this.host = host;
@@ -197,6 +198,11 @@ export class UIManager {
     this.unsubLang = onLangChange(() => {
       this.refreshHUD();
       this.refreshStaticLabels();
+      if (this.sprinkCallbacks) {
+        this.setSprinklerMoveMode(true, this.sprinkCallbacks.onPlace, this.sprinkCallbacks.onCancel);
+      }
+      const tb = $('#toasts');
+      if (tb) tb.innerHTML = '';
     });
     this.refreshStaticLabels();
     this.initialized = true;
@@ -684,7 +690,7 @@ export class UIManager {
     if (!has || !el || !spInfo) return;
 
     const selTy = spInfo.selType;
-    const selCount = spInfo.counts[selTy] ?? { f: 0, all: 0 };
+    const totalF = Object.values(spInfo.counts).reduce((sum, c) => sum + c.f, 0);
     const totalAll = Object.values(spInfo.counts).reduce((sum, c) => sum + c.all, 0);
     const totalEn = s.spirits.reduce((sum, sp) => sum + (sp.en ?? 100), 0);
     const avgEnPct = Math.max(0, Math.min(100, Math.round(totalEn / Math.max(1, totalAll))));
@@ -693,7 +699,7 @@ export class UIManager {
     const sqBar = $('#hSquadBar') as HTMLElement | null;
     if (sqBar) sqBar.style.width = `${avgEnPct}%`;
     const sqN = $('#hSquadN');
-    if (sqN) sqN.textContent = `${selCount.f}/${selCount.all}▾`;
+    if (sqN) sqN.textContent = `${totalF}/${totalAll}▾`;
     if (this.isSpBoxOpen()) this.renderSpBox();
 
     const tw = $('#tWhis');
@@ -1147,12 +1153,14 @@ export class UIManager {
     if (!bar) return;
     bar.classList.toggle('hidden', !on);
     if (!on) {
+      this.sprinkCallbacks = null;
       bar.innerHTML = '';
       return;
     }
+    this.sprinkCallbacks = { onPlace, onCancel };
     const th = isThai();
     bar.innerHTML = `
-      <span class="sp-msg">${th ? 'เดินไปจุดที่ต้องการวางสปริงเกอร์' : 'Walk to a clear farm spot'}</span>
+      <span class="sp-msg">${th ? 'เดินไปจุดที่ต้องการวางสปริงเกลอร์' : 'Walk to a clear farm spot'}</span>
       <button type="button" class="btn small pink" id="spPlaceBtn">${th ? 'วางที่นี่' : 'Place Here'}</button>
       <button type="button" class="btn small" id="spCancelBtn">${th ? 'ยกเลิก' : 'Cancel'}</button>
     `;

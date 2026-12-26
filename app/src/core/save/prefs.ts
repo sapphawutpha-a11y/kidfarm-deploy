@@ -25,11 +25,25 @@ function load(): PrefsData {
   let parsed: Partial<PrefsData> = {};
   try {
     const raw = globalThis.localStorage?.getItem(PREFS_KEY);
-    if (raw) parsed = JSON.parse(raw) as Partial<PrefsData>;
+    if (raw) {
+      const obj = JSON.parse(raw, (k, v) =>
+        k === '__proto__' || k === 'constructor' || k === 'prototype' ? undefined : v
+      ) as unknown;
+      if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+        const rec = obj as Record<string, unknown>;
+        if (typeof rec.music === 'boolean') parsed.music = rec.music;
+        if (typeof rec.sfx === 'boolean') parsed.sfx = rec.sfx;
+        if (typeof rec.toasts === 'boolean') parsed.toasts = rec.toasts;
+        if (typeof rec.pauseOnBlur === 'boolean') parsed.pauseOnBlur = rec.pauseOnBlur;
+        if (rec.quality === 'auto' || rec.quality === 'high' || rec.quality === 'medium' || rec.quality === 'low' || rec.quality === 'saver') {
+          parsed.quality = rec.quality;
+        }
+      }
+    }
   } catch {
     parsed = {};
   }
-  cache = { ...DEFAULTS, ...(parsed ?? {}) };
+  cache = { ...DEFAULTS, ...parsed };
   return cache;
 }
 

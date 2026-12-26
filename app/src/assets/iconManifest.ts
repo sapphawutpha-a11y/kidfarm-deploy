@@ -60,6 +60,7 @@ export const STATIC_ICONS: ReadonlySet<string> = new Set([
   "i_dish_khao_pan",
   "i_dish_khao_phot",
   "i_dish_khao_tom_pla",
+  "i_dish_mango_sticky_rice",
   "i_dish_phat_pak",
   "i_dish_pla_phao",
   "i_dish_tom_yam",

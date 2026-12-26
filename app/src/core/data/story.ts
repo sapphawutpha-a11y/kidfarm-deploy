@@ -96,5 +96,5 @@ export const QUEST_POOL: Record<string, ReadonlyArray<readonly [string, number, 
   cook:      [['crop_morning_glory', 3, 6, 55], ['eggB', 3, 5, 70], ['crop_pumpkin', 1, 2, 380]],
   teller:    [['crop_corn', 2, 3, 90], ['dish', 1, 1, 200]],
   rancher:   [['eggB', 2, 4, 75], ['crop_corn', 2, 4, 90], ['milk', 1, 2, 180], ['wool', 1, 2, 220], ['cheese', 1, 1, 320]],
-  carpenter: [['log', 5, 10, 80], ['ore_copper', 2, 4, 30], ['dish', 1, 1, 200]],
+  carpenter: [['log', 5, 10, 20], ['ore_copper', 2, 4, 30], ['dish', 1, 1, 200]],
 };

@@ -338,7 +338,7 @@ export class InfoPanels {
               <img class="npc-ava" src="${esc(this.d.npcAva(q.npc))}" alt="">
               <div class="grow">
                 <b>${esc(t(`npc.${q.npc}`))}</b> · ${esc(catLabel(q.cat))} ×${q.qty}
-                <div class="sub">${q.done ? (th ? 'ส่งเรียบร้อย' : 'Completed') : `${th ? 'มีอยู่' : 'Have'} ${Math.min(have, q.qty)}/${q.qty}`} · ${q.money.toLocaleString()} ${th ? 'บาท' : 'THB'}</div>
+                <div class="sub">${q.done ? (th ? 'ส่งเรียบร้อย' : 'Completed') : `${th ? 'มีอยู่' : 'Have'} ${Math.min(have, q.qty)}/${q.qty}`} · ${q.money.toLocaleString()} ${th ? 'บาท' : 'THB'} · +${q.aff} ♥</div>
               </div>
               <button type="button" class="btn small ${q.done ? '' : 'mint'}" data-q="${esc(String(q.id))}" ${q.done ? 'disabled' : ''}>${q.done ? '✓' : (th ? 'ส่ง' : 'Deliver')}</button>
             </div>`;
@@ -982,7 +982,11 @@ export class InfoPanels {
         this.d.ui.toast(th ? 'กรุณากรอกชื่อผู้ใช้และรหัสผ่าน' : 'Please enter username and password', 'bad');
         return;
       }
-      if (mode === 'register' && pw.length < 8) {
+      if (!/^[a-z0-9_]{3,20}$/.test(u)) {
+        this.d.ui.toast(t('p34.acct_err.bad_user'), 'bad');
+        return;
+      }
+      if (pw.length < 8) {
         this.d.ui.toast(t('p34.acct_err.bad_pass'), 'bad');
         return;
       }

@@ -43,6 +43,7 @@ export interface HouseModalDeps {
   cycleSeed: () => void;
   hasBicycle: () => boolean;
   startSprinklerMove?: () => void;
+  canPlaceSprinkler?: (tx: number, ty: number) => boolean;
 }
 
 export class HouseModals {
@@ -363,6 +364,13 @@ export class HouseModals {
     p?.querySelectorAll<HTMLButtonElement>('[data-sppos]').forEach(btn => {
       btn.addEventListener('click', () => {
         const [x, y] = (btn.dataset.sppos ?? '12.5,16.5').split(',').map(Number);
+        const tx = Math.floor(x);
+        const ty = Math.floor(y);
+        if (this.d.canPlaceSprinkler && !this.d.canPlaceSprinkler(tx, ty)) {
+          this.d.sfx('error');
+          this.d.ui.toast(th ? 'วางตรงนี้ไม่ได้ (ติดสิ่งกีดขวาง/พืช/ประตู)' : 'Cannot place sprinkler here', 'bad');
+          return;
+        }
         s.p42.sprinklerPos = [x, y];
         this.d.sfx('ui');
         this.d.ui.toast(t('sprinkler_moved'), 'good');
