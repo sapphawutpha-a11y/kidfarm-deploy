@@ -269,7 +269,6 @@ export function buildWorldMap(): WorldMap {
   interact[k(37, 24)] = { type: 'arena' };
   set(72, 3, 'mineDoor', false);
   doors[k(72, 3)] = { to: [51, 45], room: 'mine' };
-  addDecor('anvil', 51, 9, { anchorBottom: true });
   solid[8][51] = true;
 
   // ---------- Farm ----------
@@ -284,7 +283,8 @@ export function buildWorldMap(): WorldMap {
   set(17, 4, 'path', false);
   set(16, 4, 'path', false);
   solid[4][16] = false;
-  for (let y = 13; y <= 20; y++) for (let x = 3; x <= 10; x++) { set(x, y, 'soil', false); fieldTiles.add(k(x, y)); }
+  // 10x10 base crop field (100 tiles; preserves all legacy 3..10 x 13..20 coordinates)
+  for (let y = 13; y <= 22; y++) for (let x = 2; x <= 11; x++) { set(x, y, 'soil', false); fieldTiles.add(k(x, y)); }
   solidObj('sign', 2, 12, 'signField');
   fill(14, 15, 18, 18, 'pond', true);
   for (let y = 15; y <= 18; y++) for (let x = 14; x <= 18; x++) water[y][x] = 'pond';
@@ -305,16 +305,40 @@ export function buildWorldMap(): WorldMap {
   solidObj('well', 42, 11);
   for (const [fx, fy] of [[35, 9], [40, 9], [46, 9], [51, 9], [39, 14], [45, 14]]) solidObj('flowerPot', fx, fy);
 
+  // Dedicated Fenced Orchard Zone (6 fruit tree plots clearly separated from scenery trees)
+  const ORCH = { x0: 13, y0: 20, x1: 21, y1: 25 };
+  for (let x = ORCH.x0; x <= ORCH.x1; x++) {
+    set(x, ORCH.y0, 'fence', true);
+    set(x, ORCH.y1, 'fence', true);
+    reserved.add(k(x, ORCH.y0));
+    reserved.add(k(x, ORCH.y1));
+  }
+  for (let y = ORCH.y0; y <= ORCH.y1; y++) {
+    set(ORCH.x0, y, 'fence', true);
+    set(ORCH.x1, y, 'fence', true);
+    reserved.add(k(ORCH.x0, y));
+    reserved.add(k(ORCH.x1, y));
+  }
+  // Wide north entrance + south pass-through + neat central garden walkway
+  for (const gx of [16, 17, 18]) { set(gx, ORCH.y0, 'path', false); reserved.add(k(gx, ORCH.y0)); }
+  set(17, ORCH.y1, 'path', false);
+  reserved.add(k(17, ORCH.y1));
+  for (let x = 15; x <= 19; x++) { set(x, 22, 'path', false); reserved.add(k(x, 22)); }
+  set(17, 21, 'grass', false); // orchard plot at (17,21) overrides below
+  set(17, 23, 'path', false);
+  reserved.add(k(17, 23));
+  solidObj('sign', 14, 19, 'signOrchard');
+
   const put = (key: string, x: number, y: number, big?: boolean) => {
     if (!free(x, y)) return;
     solid[y][x] = true;
     addDecor(key, big ? x - 0.5 : x, y + 1, { anchorBottom: true });
   };
   for (const [x, y] of [[31, 6], [20, 27], [34, 20], [45, 27]]) put('bushFlower', x, y);
-  [[24, 22], [12, 21], [29, 14], [40, 20], [32, 22], [50, 21], [15, 26], [6, 28]].forEach(([x, y], idx) =>
+  [[24, 22], [29, 14], [40, 20], [32, 22], [50, 21], [6, 29]].forEach(([x, y], idx) =>
     put(idx % 2 === 0 ? 'bushFlower' : 'bush', x, y)
   );
-  [[30, 17], [39, 26], [46, 26], [32, 3], [39, 2], [46, 2], [52, 2], [10, 27], [18, 23]].forEach(([x, y], idx) =>
+  [[30, 17], [39, 26], [46, 26], [32, 3], [39, 2], [46, 2], [52, 2], [12, 28]].forEach(([x, y], idx) =>
     put(idx % 2 === 0 ? 'treeSakura' : 'tree', x, y, true)
   );
   for (let x = 4; x < 78; x += 7) {
@@ -574,11 +598,11 @@ export function buildWorldMap(): WorldMap {
   };
   const forageSpots: Array<[number, number]> = [
     [59, 6], [62, 10], [68, 8], [75, 10], [60, 17], [63, 21], [69, 18],
-    [74, 17], [60, 26], [64, 28], [70, 26], [76, 24], [8, 26], [23, 24],
+    [74, 17], [60, 26], [64, 28], [70, 26], [76, 24], [8, 28], [23, 24],
   ];
   for (const [fx, fy] of forageSpots) solid[fy][fx] = false;
   const field2Tiles: Array<[number, number]> = [];
-  for (let y = 21; y <= 24; y++) for (let x = 3; x <= 10; x++) field2Tiles.push([x, y]);
+  for (let y = 23; y <= 26; y++) for (let x = 3; x <= 10; x++) field2Tiles.push([x, y]);
 
   const map: WorldMap = {
     TS, W, H, ground, solid, water, npcOnly, decor, interact, doors, fieldTiles, field2Tiles,

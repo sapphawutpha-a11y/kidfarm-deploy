@@ -2,6 +2,9 @@
  * Strict layer compliance: imports only src/core, src/i18n, src/assets, and sibling src/ui helpers. */
 import {
   BALANCE,
+  CROPS,
+  DEFAULT_QUICK_TOOLS,
+  MAX_QUICK_TOOLS,
   totalFeed,
   CHAPTERS,
   Cloud,
@@ -36,6 +39,7 @@ import {
   petOwned,
   petPet,
   questHave,
+  resolveQuickTools,
   setJob,
   spiritFoodOptions,
   weekdayOf,
@@ -75,6 +79,7 @@ export interface InfoPanelDeps {
   getSeedType: () => string;
   onToolSelected: (idx: number) => void;
   onCycleSeed: () => void;
+  onSelectSeed?: (crop: string) => void;
   setAudio: (music: boolean, sfx: boolean) => void;
   setBatterySaver: (on: boolean) => void;
   isBatterySaver: () => boolean;
@@ -585,7 +590,7 @@ export class InfoPanels {
     this.d.ui.modal({ title: t('p42.cal_title'), body, wide: true });
   }
 
-  /** 2-tab Tools modal (ปุ่มใช้ | ปุ่มลัด). */
+  /** Redesigned 2-tab Tools modal (เลือกใช้ | จัดชุดสลับ — 1..9 customizable quick-swap items). */
   openToolsPanel(initialTab: 'act' | 'slot' = 'act'): void {
     const s = this.d.getState();
     if (!s) return;
@@ -594,51 +599,125 @@ export class InfoPanels {
       const th = isThai();
       const tools = this.d.getTools();
       const curIdx = this.d.getToolIdx();
+      const curTool = tools[curIdx] ?? 'hand';
       const seedType = this.d.getSeedType();
-      const curSlot = s.p420?.slot ?? 'pet';
+      const quickList = resolveQuickTools(s, tools);
+
+      const labelOf = (id: string): string =>
+        id === 'hand' ? (th ? 'ลูบ' : 'Pet') : id === 'hold' ? (th ? 'อุ้ม' : 'Hold') : t(`tools.${id}`);
+
       const countOf = (id: string): number | null => {
         if (id === 'seed') return s.inv[`seed_${seedType}`] ?? 0;
         if (id === 'feed') return totalFeed(s);
         if (id === 'medicine' || id === 'food_pet') return s.inv[id] ?? 0;
         return null;
       };
-      const items: Array<{ key: string; id: string; label: string; n: number | null; on: boolean }> = [];
-      if (tab === 'act') {
-        tools.forEach((id, i) => {
-          const lbl = id === 'hand' ? (th ? 'ลูบ' : 'Pet') : id === 'hold' ? (th ? 'อุ้ม' : 'Hold') : t(`tools.${id}`);
-          items.push({ key: String(i), id, label: lbl, n: countOf(id), on: i === curIdx });
-        });
-      } else {
-        items.push({ key: 'pet', id: 'pet', label: th ? 'ลูบ' : 'Pet', n: null, on: curSlot === 'pet' });
-        items.push({ key: 'hold', id: 'hold', label: th ? 'อุ้ม' : 'Hold', n: null, on: curSlot === 'hold' });
-        for (const id of tools) {
-          if (id === 'hand' || id === 'hold') continue;
-          items.push({ key: `tool:${id}`, id, label: t(`tools.${id}`), n: countOf(id), on: curSlot === `tool:${id}` });
-        }
-        if (s.p42.owned.bicycle) {
-          items.push({ key: 'bike', id: 'bike', label: th ? 'จักรยาน' : 'Bike', n: null, on: curSlot === 'bike' });
-        }
-      }
+
       const iconFor = (id: string): string => {
-        if (id === 'pet') return "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 56C6 38 4 18 18 11c9-4 14 3 14 7 0-4 5-11 14-7 14 7 12 27-14 45z' fill='%23ff7ea4' stroke='%235a2a3a' stroke-width='4'/%3E%3C/svg%3E";
         if (id === 'hold') return itemIconSrc('icon_hold423') || itemIconSrc('tool_hand');
-        if (id === 'bike') return itemIconSrc('tv_bicycle');
         if (id === 'seed') return itemIconSrc(`crop_${seedType}`) || itemIconSrc('tool_seed');
         return itemIconSrc(`tool_${id}`) || itemIconSrc(id);
       };
-      const grid = items.map(x => {
-        const ic = iconFor(x.id);
-        return `<button type="button" class="tc422${x.on ? ' on' : ''}${x.n === 0 ? ' empty' : ''}" data-k="${esc(x.key)}">${ic ? `<img src="${ic}" alt="">` : ''}<span>${esc(x.label)}</span>${x.n !== null ? `<i>${x.n === 0 ? (th ? 'หมด' : '0') : x.n}</i>` : ''}</button>`;
-      }).join('');
+
+      const renderToolCard = (id: string, opts: { active?: boolean; badge?: string; mode: 'equip' | 'toggle' }): string => {
+        const ic = iconFor(id);
+        const n = countOf(id);
+        const cls = `tc422${opts.active ? ' on' : ''}${n === 0 ? ' empty' : ''}${opts.badge ? ' pinned' : ''}`;
+        const attr = opts.mode === 'equip' ? `data-equip="${esc(id)}"` : `data-pin="${esc(id)}"`;
+        return `<button type="button" class="${cls}" ${attr}>
+          ${opts.badge ? `<em class="qnum">${esc(opts.badge)}</em>` : ''}
+          ${ic ? `<img src="${ic}" alt="">` : ''}
+          <span>${esc(labelOf(id))}</span>
+          ${n !== null ? `<i>${n === 0 ? (th ? 'หมด' : '0') : n}</i>` : ''}
+        </button>`;
+      };
+
+      const cropIds = Object.keys(CROPS);
+      const ownedSeeds = cropIds.filter(cid => (s.inv[`seed_${cid}`] ?? 0) > 0);
+      const shownSeeds = ownedSeeds.length ? ownedSeeds : [seedType];
+      const seedStrip = shownSeeds
+        .map(cid => {
+          const cnt = s.inv[`seed_${cid}`] ?? 0;
+          const ic = itemIconSrc(`crop_${cid}`) || itemIconSrc('tool_seed');
+          const sel = cid === seedType && curTool === 'seed';
+          return `<button type="button" class="seed-chip${sel ? ' on' : ''}${cnt === 0 ? ' empty' : ''}" data-seed="${esc(cid)}">
+            ${ic ? `<img src="${ic}" alt="">` : ''}
+            <span>${esc(itemName(`crop_${cid}`))}</span>
+            <b>${cnt}</b>
+          </button>`;
+        })
+        .join('');
+
+      let contentHtml = '';
+      if (tab === 'act') {
+        const quickSet = new Set(quickList);
+        const otherTools = tools.filter(id => !quickSet.has(id));
+        const quickGrid = quickList
+          .map((id, idx) => renderToolCard(id, { active: id === curTool, badge: String(idx + 1), mode: 'equip' }))
+          .join('');
+        const otherGrid = otherTools
+          .map(id => renderToolCard(id, { active: id === curTool, mode: 'equip' }))
+          .join('');
+
+        contentHtml = `
+          <div class="tsec-hd">
+            <b>${th ? `ชุดสลับด่วน (${quickList.length} ชิ้น)` : `Quick Swap (${quickList.length})`}</b>
+            <button type="button" class="tsec-link" data-t="slot">${th ? 'ตั้งค่าชุดสลับ' : 'Edit set'}</button>
+          </div>
+          <div class="grid422">${quickGrid}</div>
+          <div class="tsec-hd" style="margin-top:10px;">
+            <b>${th ? 'เมล็ดพันธุ์ในกระเป๋า' : 'Seeds in Bag'}</b>
+          </div>
+          <div class="seed-strip">${seedStrip}</div>
+          ${otherTools.length ? `<div class="tsec-hd" style="margin-top:10px;"><b>${th ? 'เครื่องมืออื่นๆ' : 'Other Tools'}</b></div><div class="grid422">${otherGrid}</div>` : ''}
+          <p class="note">${th ? 'แตะปุ่มสลับข้างปุ่ม "ใช้" เพื่อวนสลับชุดสลับด่วนทีละชิ้นทันที (กดค้างเพื่อจัดชุด)' : 'Tap the Swap button next to Use to cycle your Quick Swap set (hold to edit)'}</p>
+        `;
+      } else {
+        const orderChips = quickList
+          .map((id, idx) => {
+            const ic = iconFor(id);
+            return `<div class="qchip">
+              <span class="qchip-n">${idx + 1}</span>
+              ${ic ? `<img src="${ic}" alt="">` : ''}
+              <span class="qchip-lbl">${esc(labelOf(id))}</span>
+              ${idx > 0 ? `<button type="button" class="qchip-mv" data-qmv="${esc(id)}:-1" aria-label="move left">‹</button>` : ''}
+              ${idx < quickList.length - 1 ? `<button type="button" class="qchip-mv" data-qmv="${esc(id)}:1" aria-label="move right">›</button>` : ''}
+              ${quickList.length > 1 ? `<button type="button" class="qchip-rm" data-pin="${esc(id)}" aria-label="remove">×</button>` : ''}
+            </div>`;
+          })
+          .join('');
+        const allGrid = tools
+          .map(id => {
+            const pos = quickList.indexOf(id);
+            return renderToolCard(id, {
+              active: pos >= 0,
+              badge: pos >= 0 ? String(pos + 1) : undefined,
+              mode: 'toggle',
+            });
+          })
+          .join('');
+
+        contentHtml = `
+          <div class="tsec-hd">
+            <b>${th ? `ลำดับสลับ (${quickList.length}/${MAX_QUICK_TOOLS})` : `Swap Order (${quickList.length}/${MAX_QUICK_TOOLS})`}</b>
+            <button type="button" class="tsec-link" data-qreset>${th ? 'คืนค่าเริ่มต้น' : 'Reset'}</button>
+          </div>
+          <div class="qbar">${orderChips}</div>
+          <div class="tsec-hd" style="margin-top:10px;">
+            <b>${th ? 'แตะเลือกของที่ต้องการใส่ในชุดสลับ (1–9 ชิ้น)' : 'Tap tools to pin/unpin (1–9 items)'}</b>
+          </div>
+          <div class="grid422">${allGrid}</div>
+        `;
+      }
+
       const body = `
         <div class="tgt422">
-          <button type="button" data-t="act" class="${tab === 'act' ? 'on' : ''}">${th ? 'ปุ่มใช้' : 'Use button'}</button>
-          <button type="button" data-t="slot" class="${tab === 'slot' ? 'on' : ''}">${th ? 'ปุ่มลัด' : 'Quick button'}</button>
+          <button type="button" data-t="act" class="${tab === 'act' ? 'on' : ''}">${th ? 'เลือกใช้' : 'Equip'}</button>
+          <button type="button" data-t="slot" class="${tab === 'slot' ? 'on' : ''}">${th ? `จัดชุดสลับ (${quickList.length})` : `Quick Swap (${quickList.length})`}</button>
         </div>
-        <div class="grid422">${grid}</div>
-        <p class="note">${tab === 'act' ? (th ? 'แตะเพื่อถือในมือ (ปุ่มใช้) · แตะเมล็ดซ้ำเพื่อเปลี่ยนชนิด' : 'Tap to equip on Use button · Tap Seeds again to cycle crop') : (th ? 'แตะเพื่อตั้งค่าปุ่มลัดข้างปุ่มใช้' : 'Tap to assign to the Quick button')}</p>
+        ${contentHtml}
       `;
-      const p = this.d.ui.modal({ title: th ? 'เครื่องมือ' : 'Tools', body, hideMoney: true });
+      const p = this.d.ui.modal({ title: th ? 'เครื่องมือ' : 'Tools', body, hideMoney: true, preserveScroll: true });
       p?.classList.add('tools422');
       p?.querySelectorAll<HTMLButtonElement>('[data-t]').forEach(b =>
         b.addEventListener('click', () => {
@@ -646,26 +725,78 @@ export class InfoPanels {
           render();
         })
       );
-      p?.querySelectorAll<HTMLButtonElement>('[data-k]').forEach(b =>
+      p?.querySelectorAll<HTMLButtonElement>('[data-equip]').forEach(b =>
         b.addEventListener('click', () => {
-          const k = b.dataset.k ?? '0';
-          if (tab === 'slot') {
-            s.p420.slot = k;
-            this.d.ui.refreshQuickSlot();
-            this.d.ui.closeModal();
-            this.d.afterAction();
-            return;
-          }
-          const i = Number(k);
-          if (i === this.d.getToolIdx() && tools[i] === 'seed') {
+          const id = b.dataset.equip ?? '';
+          const idx = tools.indexOf(id);
+          if (idx < 0) return;
+          if (idx === this.d.getToolIdx() && id === 'seed') {
             this.d.onCycleSeed();
             render();
             return;
           }
-          this.d.onToolSelected(i);
+          this.d.onToolSelected(idx);
           this.d.ui.closeModal();
         })
       );
+      p?.querySelectorAll<HTMLButtonElement>('[data-seed]').forEach(b =>
+        b.addEventListener('click', () => {
+          const cid = b.dataset.seed ?? '';
+          if (!cid) return;
+          if (this.d.onSelectSeed) this.d.onSelectSeed(cid);
+          else {
+            const si = tools.indexOf('seed');
+            if (si >= 0) this.d.onToolSelected(si);
+          }
+          this.d.ui.closeModal();
+        })
+      );
+      p?.querySelectorAll<HTMLButtonElement>('[data-pin]').forEach(b =>
+        b.addEventListener('click', () => {
+          const id = b.dataset.pin ?? '';
+          if (!id) return;
+          const next = quickList.slice();
+          const pos = next.indexOf(id);
+          if (pos >= 0) {
+            if (next.length <= 1) {
+              this.d.ui.toast(th ? 'ต้องมีของในชุดสลับอย่างน้อย 1 ชิ้น' : 'Keep at least 1 tool in Quick Swap', 'bad');
+              return;
+            }
+            next.splice(pos, 1);
+          } else {
+            if (next.length >= MAX_QUICK_TOOLS) {
+              this.d.ui.toast(th ? `เลือกได้สูงสุด ${MAX_QUICK_TOOLS} ชิ้น (แตะชิ้นเดิมเพื่อนำออกก่อน)` : `Max ${MAX_QUICK_TOOLS} tools (unpin one first)`, 'bad');
+              return;
+            }
+            next.push(id);
+          }
+          s.p420.quickTools = next;
+          this.d.ui.refreshQuickSlot();
+          this.d.afterAction();
+          render();
+        })
+      );
+      p?.querySelectorAll<HTMLButtonElement>('[data-qmv]').forEach(b =>
+        b.addEventListener('click', () => {
+          const [id, dirStr] = (b.dataset.qmv ?? '').split(':');
+          const dir = Number(dirStr);
+          const next = quickList.slice();
+          const idx = next.indexOf(id);
+          const swapIdx = idx + dir;
+          if (idx < 0 || swapIdx < 0 || swapIdx >= next.length) return;
+          [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
+          s.p420.quickTools = next;
+          this.d.ui.refreshQuickSlot();
+          this.d.afterAction();
+          render();
+        })
+      );
+      p?.querySelector('[data-qreset]')?.addEventListener('click', () => {
+        s.p420.quickTools = DEFAULT_QUICK_TOOLS.filter(id => tools.includes(id));
+        this.d.ui.refreshQuickSlot();
+        this.d.afterAction();
+        render();
+      });
     };
     render();
   }

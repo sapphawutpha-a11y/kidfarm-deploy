@@ -234,7 +234,7 @@ export const DECOS: Record<string, DecoDef> = {
 };
 
 export const CARP_JOBS: Record<CarpJobId, CarpJobDef> = {
-  field2:    { price: 8000,  logs: 30, days: 1, once: true, site: [11, 22] },
+  field2:    { price: 8000,  logs: 30, days: 1, once: true, site: [11, 24] },
   storage:   { price: 5000,  logs: 20, days: 1, max: 3,     site: [7, 6] },
   workbench: { price: 4000,  logs: 15, days: 1, once: true, site: [7, 6] },
   bed:       { price: 3000,  logs: 10, days: 1, once: true, site: [7, 6] },

@@ -532,6 +532,39 @@ export function buildBakedGround(
         }
       }
 
+      // Rustic timber planter beds around each orchard fruit tree plot (clearly distinct from scenery trees, +0 VRAM)
+      for (const [ox, oy] of map.orchardSpots) {
+        if (ox < x0 || ox >= x1 || oy < y0 || oy >= y1) continue;
+        const px = (ox - x0) * step;
+        const py = (oy - y0) * step;
+        const m = 1.6 * u;
+        const bw = step - m * 2;
+        const bh = step - m * 2;
+        // Soft ground shadow under timber border
+        g.fillStyle = 'rgba(58, 38, 22, 0.24)';
+        g.fillRect(px + m, py + m + 1.4 * u, bw, bh);
+        // Warm wooden garden bed frame
+        g.fillStyle = '#a87444';
+        g.fillRect(px + m, py + m, bw, bh);
+        g.fillStyle = '#cf9c67';
+        g.fillRect(px + m + 1.2 * u, py + m + 1.0 * u, bw - 2.4 * u, 2.6 * u);
+        // Rich tilled orchard loam inside frame
+        const pad = 4.2 * u;
+        g.fillStyle = '#7e5232';
+        g.fillRect(px + pad, py + pad, step - pad * 2, step - pad * 2);
+        g.fillStyle = '#684125';
+        g.beginPath();
+        g.ellipse(px + step * 0.5, py + step * 0.56, step * 0.28, step * 0.18, 0, 0, Math.PI * 2);
+        g.fill();
+        // Corner pegs
+        g.fillStyle = '#6f4726';
+        const peg = 2.6 * u;
+        g.fillRect(px + m, py + m, peg, peg);
+        g.fillRect(px + step - m - peg, py + m, peg, peg);
+        g.fillRect(px + m, py + step - m - peg, peg, peg);
+        g.fillRect(px + step - m - peg, py + step - m - peg, peg, peg);
+      }
+
       destroyGroundTexture(scene, key);
       scene.textures.addCanvas(key, c);
       keys.push(key);

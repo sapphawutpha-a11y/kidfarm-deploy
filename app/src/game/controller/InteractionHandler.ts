@@ -707,7 +707,8 @@ export class InteractionHandler {
       case 'siamsi': this.h.panels.npcModals.openSiamsi(); return;
       case 'phosopShrine': this.h.panels.openNpc('phosop'); return;
       case 'arena': this.h.activity.openArenaHub(); return;
-      case 'signField': this.h.ui.toast(isThai() ? 'แปลงผัก · ใช้จอบ/บัว/เมล็ด เพื่อปลูกผัก' : 'Crop Field · Use Hoe/Can/Seeds'); return;
+      case 'signField': this.h.ui.toast(isThai() ? 'แปลงผัก 10×10 · ใช้จอบ/บัว/เมล็ด เพื่อปลูกผัก' : '10×10 Crop Field · Use Hoe/Can/Seeds'); return;
+      case 'signOrchard': this.h.ui.toast(isThai() ? 'สวนผลไม้ (6 หลุม) · ซื้อต้นกล้าที่ร้านยายภามาปลูกเก็บผลซ้ำได้' : 'Fruit Orchard (6 plots) · Buy saplings at Grandma Pha’s shop'); return;
       case 'signVillage': {
         const nf = nextFestival(s.time.day);
         const fname = t(`p42.${nf.key}`);

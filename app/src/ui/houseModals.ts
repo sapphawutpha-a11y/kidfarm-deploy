@@ -42,6 +42,7 @@ export interface HouseModalDeps {
   selectTool: (idx: number) => void;
   cycleSeed: () => void;
   hasBicycle: () => boolean;
+  startSprinklerMove?: () => void;
 }
 
 export class HouseModals {
@@ -322,23 +323,30 @@ export class HouseModals {
     });
   }
 
-  /** R6-A03-02 fix: Sprinkler info & farm-edge relocation modal. */
+  /** Sprinkler info, free walk-to-place relocation, & quick farm-edge presets. */
   openSprinkler(): void {
     const s = this.d.getState();
     if (!s) return;
     const th = isThai();
     const spots: Array<{ id: string; label: string; pos: [number, number] }> = [
-      { id: 'east',  label: th ? 'ขอบแปลงฝั่งขวา (แนะนำ)' : 'East Field Edge (Default)', pos: [11.5, 16.5] },
-      { id: 'west',  label: th ? 'ขอบแปลงฝั่งซ้าย' : 'West Field Edge', pos: [2.5, 16.5] },
-      { id: 'north', label: th ? 'ขอบแปลงฝั่งบน' : 'North Field Edge', pos: [6.5, 12.4] },
-      { id: 'south', label: th ? 'ขอบแปลงฝั่งล่าง' : 'South Field Edge', pos: [6.5, 21.4] },
+      { id: 'east',  label: th ? 'ขอบแปลงฝั่งขวา (แนะนำ)' : 'East Field Edge (Default)', pos: [12.5, 16.5] },
+      { id: 'west',  label: th ? 'ขอบแปลงฝั่งซ้าย' : 'West Field Edge', pos: [1.5, 16.5] },
+      { id: 'north', label: th ? 'ขอบแปลงฝั่งบน' : 'North Field Edge', pos: [6.5, 12.5] },
+      { id: 'south', label: th ? 'ขอบแปลงฝั่งล่าง' : 'South Field Edge', pos: [6.5, 23.5] },
     ];
-    const cur = s.p42.sprinklerPos ?? [11.5, 16.5];
+    const cur = s.p42.sprinklerPos ?? [12.5, 16.5];
     const body = `
-      <p class="note">${th ? 'รดน้ำพืชที่ยังไม่สุกอัตโนมัติสูงสุด 12 แปลงทุกเช้า และเลือกย้ายตำแหน่งขอบแปลงได้ตามต้องการ' : 'Automatically waters up to 12 growing crops every morning. Choose a clear field-edge spot:'}</p>
+      <p class="note">${th ? 'รดน้ำพืชที่ยังไม่สุกอัตโนมัติสูงสุด 12 แปลงทุกเช้า · ย้ายไปวางจุดไหนในฟาร์มก็ได้ (ยังรดน้ำทั่วแปลงเหมือนเดิม)' : 'Automatically waters up to 12 growing crops every morning. Place it anywhere on your farm!'}</p>
+      <div class="row" style="margin-bottom:8px;">
+        <div class="grow">
+          <b>${th ? 'ย้ายตำแหน่งอิสระ (เดินไปวาง)' : 'Move Freely (Walk & Place)'}</b>
+          <div class="sub">${th ? 'เดินไปยังจุดที่ต้องการในฟาร์ม แล้วกด "วางที่นี่"' : 'Walk to any clear farm spot and tap "Place Here"'}</div>
+        </div>
+        <button type="button" class="btn small pink" id="spWalkMove">${th ? 'เดินไปวาง' : 'Move'}</button>
+      </div>
       ${spots
         .map(sp => {
-          const active = Math.abs(cur[0] - sp.pos[0]) < 0.2 && Math.abs(cur[1] - sp.pos[1]) < 0.2;
+          const active = Math.abs(cur[0] - sp.pos[0]) < 0.25 && Math.abs(cur[1] - sp.pos[1]) < 0.25;
           return `<div class="row">
             <div class="grow"><b>${esc(sp.label)}</b></div>
             <button type="button" class="btn small ${active ? '' : 'sky'}" data-sppos="${sp.pos[0]},${sp.pos[1]}" ${active ? 'disabled' : ''}>${active ? (th ? 'ตำแหน่งปัจจุบัน' : 'Current') : (th ? 'ย้ายมาที่นี่' : 'Move Here')}</button>
@@ -347,9 +355,14 @@ export class HouseModals {
         .join('')}
     `;
     const p = this.d.ui.modal({ title: t('sprinkler_title'), body, hideMoney: true });
+    p?.querySelector('#spWalkMove')?.addEventListener('click', () => {
+      this.d.sfx('ui');
+      this.d.ui.closeModal(true);
+      this.d.startSprinklerMove?.();
+    });
     p?.querySelectorAll<HTMLButtonElement>('[data-sppos]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const [x, y] = (btn.dataset.sppos ?? '11.5,16.5').split(',').map(Number);
+        const [x, y] = (btn.dataset.sppos ?? '12.5,16.5').split(',').map(Number);
         s.p42.sprinklerPos = [x, y];
         this.d.sfx('ui');
         this.d.ui.toast(t('sprinkler_moved'), 'good');

@@ -363,23 +363,55 @@ html.skin42-ready #modal .panel .body { padding: 6px 8px 10px; }
 .stat > b { min-width: 0; }
 .stat > b { color: var(--wood-dark); }
 
-/* Exact Phase 4.36 2-tab Tools Modal (ปุ่มใช้ | ปุ่มลัด) matching pic 4 */
-.tools422 .tgt422 { display: flex; gap: 6px; margin: 0 0 10px; padding: 4px; border-radius: 12px; background: #ead2a8; }
-.tools422 .tgt422 button { flex: 1; border: 0; border-radius: 9px; padding: 7px 10px; font-weight: 700; font-size: 13.5px; color: #6b4a2b; background: transparent; cursor: pointer; }
-.tools422 .tgt422 button.on { background: #fff6e3; color: #4a2e14; box-shadow: 0 2px 0 #c79a5d; }
+/* Redesigned Tools & Quick-Swap Modal (clean cozy parchment/wood, zero AI gloss) */
+.tools422 .tgt422 { display: flex; gap: 6px; margin: 0 0 10px; padding: 4px; border-radius: 12px; background: #e8d1a8; border: 1.5px solid #cba36b; }
+.tools422 .tgt422 button { flex: 1; border: 0; border-radius: 9px; padding: 7px 10px; font-weight: 700; font-size: 13px; color: #6b4a2b; background: transparent; cursor: pointer; }
+.tools422 .tgt422 button.on { background: #fff8ea; color: #4a2e14; box-shadow: 0 2px 0 #c79a5d; }
+.tools422 .tsec-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; font-size: 12px; color: #6a4626; }
+.tools422 .tsec-link { border: 1.5px solid #c79a5d; background: #fff7e4; color: #5c3a21; border-radius: 8px; padding: 2px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
 .tools422 .grid422 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .tc422 {
-  position: relative; display: flex; align-items: center; gap: 6px; padding: 7px 8px;
-  border-radius: 12px; border: 2px solid #c79a5d; border-bottom-width: 4px;
-  background: linear-gradient(180deg, #fbefd5, #f0d9ae);
+  position: relative; display: flex; align-items: center; gap: 6px; padding: 8px 8px;
+  border-radius: 11px; border: 2px solid #caa068; border-bottom-width: 3px;
+  background: #fbf1da;
   font-weight: 600; font-size: 12.5px; color: #4a2e14; text-align: left; cursor: pointer;
 }
 .tc422 img { width: 24px; height: 24px; object-fit: contain; flex: 0 0 24px; }
 .tc422 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc422 i { position: absolute; right: 6px; bottom: 2px; font-size: 10px; font-style: normal; font-weight: 700; color: #6b4a2b; }
-.tc422.on { border-color: #e0a526; background: linear-gradient(180deg, #fff4cf, #f7dc94); box-shadow: inset 0 0 0 2px #f6d27a; }
+.tc422 .qnum {
+  position: absolute; top: -6px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px;
+  border-radius: 999px; background: #6b4423; color: #fff8e6; border: 1.5px solid #fff5de;
+  font-size: 10px; font-style: normal; font-weight: 700; display: flex; align-items: center; justify-content: center;
+}
+.tc422.on { border-color: #d6931e; background: #fff3c8; box-shadow: inset 0 0 0 1.5px #f1c65b; }
+.tc422.on .qnum { background: #c97a16; }
 .tc422.empty img { opacity: 0.38; filter: grayscale(1); }
 .tc422.empty i { color: #b0442f; }
+
+.tools422 .seed-strip { display: flex; gap: 6px; flex-wrap: wrap; }
+.tools422 .seed-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px;
+  border-radius: 10px; border: 1.5px solid #c9a16b; background: #fff9ec;
+  color: #4a2e14; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.tools422 .seed-chip img { width: 18px; height: 18px; object-fit: contain; }
+.tools422 .seed-chip b { color: #6a4626; font-size: 11px; }
+.tools422 .seed-chip.on { border-color: #d6931e; background: #fff1be; }
+.tools422 .seed-chip.empty { opacity: 0.55; }
+
+.tools422 .qbar { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px; border-radius: 10px; background: #f3e4c7; border: 1.5px solid #d5b482; }
+.tools422 .qchip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px;
+  border-radius: 9px; background: #fffaf0; border: 1.5px solid #c79a5d; font-size: 11.5px; font-weight: 600; color: #4a2e14;
+}
+.tools422 .qchip-n { width: 15px; height: 15px; border-radius: 50%; background: #6b4423; color: #fff8e6; font-size: 9.5px; display: inline-flex; align-items: center; justify-content: center; }
+.tools422 .qchip img { width: 17px; height: 17px; object-fit: contain; }
+.tools422 .qchip-mv, .tools422 .qchip-rm {
+  border: 0; background: #ead4ac; color: #4a2e14; width: 18px; height: 18px; border-radius: 5px;
+  font-size: 12px; font-weight: 700; line-height: 1; padding: 0; cursor: pointer;
+}
+.tools422 .qchip-rm { background: #f2d0c8; color: #8c2d23; }
 
 .row { display: flex; align-items: center; gap: 8px; padding: 7px 4px; border-bottom: 1.5px solid #f0e2cc; }
 .row:last-child { border-bottom: 0; }

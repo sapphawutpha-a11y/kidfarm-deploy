@@ -603,6 +603,42 @@ export function maybeInstallQaHook(ctl: GameController): void {
       }
       api.teleport('out', 10, 12);
     };
+    const goOrchardAndField = () => {
+      const api = window.__KIDFARM_QA__;
+      if (!api || !ctl.s) return;
+      api.exitFishingSpot();
+      while (ctl.ui.hasDialog()) ctl.ui.advanceDialog();
+      api.closeModal();
+      ctl.cancelSprinklerMove();
+      ctl.s.p42.owned.sprinkler = true;
+      ctl.s.p42.sprinklerPos = [12.5, 16.5];
+      ctl.s.orchard = [
+        { type: 'mango', stage: 2, age: 8 },
+        { type: 'mangosteen', stage: 1, age: 4 },
+        { type: 'durian', stage: 2, age: 9 },
+        { type: 'mango', stage: 0, age: 1 },
+        { type: 'mangosteen', stage: 2, age: 8 },
+        { type: 'durian', stage: 1, age: 5 },
+      ];
+      api.setWeather('sunny');
+      api.setTime(660);
+      api.teleport('out', 15, 22);
+      getWorldScene(ctl)?.refreshWorld(ctl.s);
+    };
+    const goSprinklerMove = () => {
+      const api = window.__KIDFARM_QA__;
+      if (!api || !ctl.s) return;
+      api.exitFishingSpot();
+      while (ctl.ui.hasDialog()) ctl.ui.advanceDialog();
+      api.closeModal();
+      ctl.s.p42.owned.sprinkler = true;
+      ctl.s.p42.sprinklerPos = [12.5, 16.5];
+      api.setWeather('sunny');
+      api.setTime(660);
+      api.teleport('out', 10, 17);
+      getWorldScene(ctl)?.refreshWorld(ctl.s);
+      ctl.startSprinklerMove();
+    };
     mk('Plaza', goVillagePlaza);
     mk('Pier', goPier);
     mk('Coop', goCoopEmpty);
@@ -619,6 +655,23 @@ export function maybeInstallQaHook(ctl: GameController): void {
       if (e.repeat) return;
       if (e.code === 'F9') {
         bar.style.display = bar.style.display === 'none' ? 'flex' : 'none';
+      } else if (e.altKey && e.code === 'F2') {
+        e.preventDefault();
+        goOrchardAndField();
+      } else if (e.altKey && e.code === 'F3') {
+        e.preventDefault();
+        goSprinklerMove();
+      } else if (e.altKey && e.code === 'F4') {
+        e.preventDefault();
+        if (ctl.s) {
+          ctl.s.inv.seed_morning_glory = 10;
+          ctl.s.inv.seed_corn = 6;
+          ctl.s.inv.seed_rice = 8;
+        }
+        ctl.panels.openToolsPanel('act');
+      } else if (e.altKey && e.code === 'F5') {
+        e.preventDefault();
+        ctl.panels.openToolsPanel('slot');
       } else if (e.code === 'F2') {
         e.preventDefault();
         if (e.shiftKey) goVillageSouth();

@@ -132,7 +132,7 @@ export class TitleScreen {
     let gender: 'f' | 'm' = 'f';
     const lang = getLang();
     const defF = t('default_name_f') !== 'default_name_f' ? t('default_name_f') : (lang === 'th' ? 'พลอย' : 'Ploy');
-    const defM = t('default_name_m') !== 'default_name_m' ? t('default_name_m') : (lang === 'th' ? 'ภูมิ' : 'Poom');
+    const defM = t('default_name_m') !== 'default_name_m' ? t('default_name_m') : (lang === 'th' ? 'ไนค์' : 'Nice');
     el.innerHTML = `
       <div class="title-card">
         <h1>${esc(t('new_game'))}</h1>

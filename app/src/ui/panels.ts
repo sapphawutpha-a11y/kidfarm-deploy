@@ -79,6 +79,7 @@ export interface PanelActions {
   enterArrangeMode: (preselectId?: string) => void;
   onToolSelected: (toolIdx: number) => void;
   onCycleSeed: () => void;
+  onSelectSeed?: (crop: string) => void;
   getSeedType: () => string;
   getTools: () => readonly string[];
   getToolIdx: () => number;
@@ -106,6 +107,7 @@ export interface PanelActions {
   getMineFloor?: () => number;
   hasBicycle?: () => boolean;
   spawnHeartAtPet?: (pk: PetKind) => void;
+  startSprinklerMove?: () => void;
 }
 
 export class PanelRenderer {
@@ -128,6 +130,7 @@ export class PanelRenderer {
       selectTool: i => this.act.onToolSelected(i),
       cycleSeed: () => this.act.onCycleSeed(),
       hasBicycle: () => this.act.hasBicycle?.() ?? false,
+      startSprinklerMove: () => this.act.startSprinklerMove?.(),
     });
     this.npcModals = new NpcModals({
       ui,
@@ -171,6 +174,7 @@ export class PanelRenderer {
       getSeedType: () => this.act.getSeedType(),
       onToolSelected: i => this.act.onToolSelected(i),
       onCycleSeed: () => this.act.onCycleSeed(),
+      onSelectSeed: crop => this.act.onSelectSeed?.(crop),
       setAudio: (m, sfx) => this.act.setAudio(m, sfx),
       setBatterySaver: on => this.act.setBatterySaver(on),
       isBatterySaver: () => this.act.isBatterySaver(),

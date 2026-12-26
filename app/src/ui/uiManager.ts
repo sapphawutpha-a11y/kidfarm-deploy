@@ -7,13 +7,13 @@
  *   #21 #hubPop and #notifPop are mounted as top-level siblings under #ui (no z-index trap)
  *   L8  subscribes to onLangChange() and refreshes HUD, toolbar, and labels immediately
  *   L9  closeToolbar() exposed for Escape handling. */
-import { calendar, carriedChicken, maxStamina, toolBusy, totalFeed, weekdayOf } from '../core';
+import { calendar, carriedChicken, maxStamina, nextQuickTool, resolveQuickTools, toolBusy, totalFeed, weekdayOf } from '../core';
 import { itemIconSrc, SpriteCanvases, staticIconUrl } from '../assets';
 import { isThai, onLangChange, t, tList, weekdayShort } from '../i18n';
 import { $, esc, type DialogState, type ModalOptions, type NotifEntry, type PortraitInfo, type UIHostCallbacks } from './dom';
 import { coalesceNotif } from './notifUtils';
 
-export const APP_VERSION = 'v5.2.7';
+export const APP_VERSION = 'v5.2.8';
 
 const SVG_LUCK =
   '<svg class="luck-ic" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="8.5" r="5.5" fill="#d9c2ff" stroke="currentColor" stroke-width="1.6"/><path d="M8 6.5a2.4 2.4 0 0 1 2.2-1.2" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/><path d="M6.2 14.5h7.6l1 2.5H5.2z" fill="#b47a44" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -169,6 +169,8 @@ export class UIManager {
         <div class="furn-btns" id="furnBtns430"></div>
       </div>
 
+      <div id="sprinkBar" class="hidden" role="toolbar" aria-label="place sprinkler"></div>
+
       <div id="touch" class="hidden">
         <div id="joyZone" aria-hidden="true"></div>
         <div class="joy-base" id="joyBase" aria-label="analog joystick">
@@ -177,7 +179,7 @@ export class UIManager {
           <div class="joy-knob" id="joyKnob"></div>
         </div>
         <button class="run-confirm" id="tRunConfirm" type="button" aria-label="sprint">${SVG_RUN}<img class="bike422" alt=""><span id="tRunLbl"></span></button>
-        <button class="quick420" id="tSlot420" type="button" aria-label="quick action"><img id="tSlotImg420" alt=""><span id="tSlotLbl420"></span></button>
+        <button class="quick420" id="tSlot420" type="button" aria-label="swap tool"><span class="swap-ic" aria-hidden="true"><svg viewBox="0 0 16 16" width="11" height="11"><path d="M2.5 5.5h9.5m0 0L9.5 3m2.5 2.5L9.5 8M13.5 10.5H4m0 0L6.5 8M4 10.5L6.5 13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><img id="tSlotImg420" alt=""><img class="seed-sub hidden" id="tSlotSeed420" alt=""><span class="swap-cnt hidden" id="tSlotCnt420"></span><span class="swap-lbl" id="tSlotLbl420"></span></button>
         <button class="act" id="tAct" type="button" aria-label="action"><span id="tActLbl"></span></button>
         <button class="sbtn whis hidden" id="tWhis" type="button"></button>
         <button class="sbtn thr hidden" id="tThr" type="button"></button>
@@ -615,29 +617,59 @@ export class UIManager {
     if (lbl) lbl.textContent = riding ? t('p422.run_bike') : this.host?.isSprinting() ? t('run_locked') : t('run_btn');
   }
 
+  private toolNameTimer: ReturnType<typeof setTimeout> | null = null;
+
+  flashToolName(label: string): void {
+    const el = $('#toolname');
+    if (!el) return;
+    el.textContent = label;
+    el.classList.remove('hidden');
+    el.classList.add('show');
+    if (this.toolNameTimer) clearTimeout(this.toolNameTimer);
+    this.toolNameTimer = setTimeout(() => {
+      this.toolNameTimer = null;
+      el.classList.remove('show');
+    }, 1150);
+  }
+
   refreshQuickSlot(): void {
     const s = this.host?.getState();
     const img = $('#tSlotImg420') as HTMLImageElement | null;
+    const seedSub = $('#tSlotSeed420') as HTMLImageElement | null;
+    const cntEl = $('#tSlotCnt420');
     const lbl = $('#tSlotLbl420');
-    if (!s || !img) return;
-    const slot = s.p420?.slot ?? 'pet';
-    let src = QUICK_PET_SVG;
-    let txt = '';
-    if (slot === 'pet') {
-      src = QUICK_PET_SVG;
-    } else if (slot === 'hold') {
-      src = itemIconSrc('icon_hold423') || itemIconSrc('tool_hand') || QUICK_PET_SVG;
-    } else if (slot === 'bike') {
-      src = itemIconSrc('tv_bicycle') || QUICK_PET_SVG;
-    } else if (slot.startsWith('tool:')) {
-      const tid = slot.slice(5);
-      src = itemIconSrc(`tool_${tid}`) || itemIconSrc(tid) || QUICK_PET_SVG;
-      if (tid === 'feed') txt = String(totalFeed(s));
-      else if (tid === 'medicine' || tid === 'food_pet') txt = String(s.inv[tid] ?? 0);
-      else if (tid === 'seed') txt = String(s.inv[`seed_${this.host?.getSeedType() ?? 'morning_glory'}`] ?? 0);
-    }
+    if (!s || !img || !this.host) return;
+    const tools = this.host.getTools();
+    const curTool = tools[this.host.getToolIdx()] ?? 'hand';
+    const quickList = resolveQuickTools(s, tools);
+    const nextId = nextQuickTool(s, tools, curTool);
+    const seedType = this.host.getSeedType() || 'morning_glory';
+
+    const src =
+      nextId === 'hold'
+        ? itemIconSrc('icon_hold423') || itemIconSrc('tool_hand') || QUICK_PET_SVG
+        : itemIconSrc(`tool_${nextId}`) || itemIconSrc(nextId) || QUICK_PET_SVG;
     img.src = src;
-    if (lbl) lbl.textContent = txt;
+
+    if (seedSub) {
+      const sSrc = nextId === 'seed' ? itemIconSrc(`crop_${seedType}`) : '';
+      seedSub.classList.toggle('hidden', !sSrc);
+      if (sSrc) seedSub.src = sSrc;
+    }
+
+    let cnt = '';
+    if (nextId === 'feed') cnt = String(totalFeed(s));
+    else if (nextId === 'medicine' || nextId === 'food_pet') cnt = String(s.inv[nextId] ?? 0);
+    else if (nextId === 'seed') cnt = String(s.inv[`seed_${seedType}`] ?? 0);
+    else if (quickList.length > 1) {
+      const pos = quickList.indexOf(curTool);
+      cnt = `${pos >= 0 ? pos + 1 : 1}/${quickList.length}`;
+    }
+    if (cntEl) {
+      cntEl.classList.toggle('hidden', cnt === '');
+      cntEl.textContent = cnt;
+    }
+    if (lbl) lbl.textContent = isThai() ? 'สลับ' : 'Swap';
   }
 
   refreshSquad(): void {
@@ -1108,6 +1140,30 @@ export class UIManager {
       if (tb) tb.innerHTML = '';
     }
     this.refreshHUD();
+  }
+
+  setSprinklerMoveMode(on: boolean, onPlace?: () => void, onCancel?: () => void): void {
+    const bar = $('#sprinkBar');
+    if (!bar) return;
+    bar.classList.toggle('hidden', !on);
+    if (!on) {
+      bar.innerHTML = '';
+      return;
+    }
+    const th = isThai();
+    bar.innerHTML = `
+      <span class="sp-msg">${th ? 'เดินไปจุดที่ต้องการวางสปริงเกอร์' : 'Walk to a clear farm spot'}</span>
+      <button type="button" class="btn small pink" id="spPlaceBtn">${th ? 'วางที่นี่' : 'Place Here'}</button>
+      <button type="button" class="btn small" id="spCancelBtn">${th ? 'ยกเลิก' : 'Cancel'}</button>
+    `;
+    bar.querySelector('#spPlaceBtn')?.addEventListener('click', e => {
+      e.stopPropagation();
+      onPlace?.();
+    });
+    bar.querySelector('#spCancelBtn')?.addEventListener('click', e => {
+      e.stopPropagation();
+      onCancel?.();
+    });
   }
 
   isTitleVisible(): boolean {

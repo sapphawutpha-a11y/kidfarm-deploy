@@ -449,6 +449,7 @@ export interface P45State {
 export interface P420State {
   bell: boolean;
   slot: string;
+  quickTools?: string[];
   bikeAt: [number, number] | null;
 }
 

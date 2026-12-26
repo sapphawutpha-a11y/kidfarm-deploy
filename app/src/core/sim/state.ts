@@ -24,6 +24,35 @@ export interface NewGameOptions {
   lang?: Lang;
 }
 
+export const MAX_QUICK_TOOLS = 9;
+export const DEFAULT_QUICK_TOOLS: readonly string[] = ['hand', 'hoe', 'can', 'seed', 'feed', 'broom', 'rod', 'hammer'];
+
+/** Resolves the active 1..9 quick-swap tool list against currently unlocked tools. */
+export function resolveQuickTools(s: GameState, availableTools: readonly string[]): string[] {
+  const avail = new Set(availableTools);
+  const raw = Array.isArray(s.p420?.quickTools) && s.p420.quickTools.length > 0 ? s.p420.quickTools : DEFAULT_QUICK_TOOLS;
+  const out: string[] = [];
+  for (const id of raw) {
+    if (avail.has(id) && !out.includes(id) && out.length < MAX_QUICK_TOOLS) out.push(id);
+  }
+  if (!out.length) {
+    for (const id of DEFAULT_QUICK_TOOLS) {
+      if (avail.has(id) && out.length < MAX_QUICK_TOOLS) out.push(id);
+    }
+  }
+  if (!out.length && availableTools.length > 0) out.push(availableTools[0]);
+  return out;
+}
+
+/** Returns the next tool ID in the quick-swap list after currentTool. */
+export function nextQuickTool(s: GameState, availableTools: readonly string[], currentTool: string): string {
+  const list = resolveQuickTools(s, availableTools);
+  if (!list.length) return currentTool;
+  const idx = list.indexOf(currentTool);
+  if (idx < 0) return list[0];
+  return list[(idx + 1) % list.length];
+}
+
 const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const VALID_QUEST_NPCS = new Set<string>(['pha', ...NPC_IDS]);
 const VALID_QUEST_CATS = new Set<string>([
@@ -478,6 +507,16 @@ export function migrateState(raw: GameState): GameState {
   s.p420 = objOr(s.p420, { bell: false, slot: BALANCE.P420.SLOT_DEFAULT, bikeAt: null });
   if (s.p420.bell == null) s.p420.bell = false;
   if (!s.p420.slot) s.p420.slot = BALANCE.P420.SLOT_DEFAULT;
+  if (Array.isArray(s.p420.quickTools)) {
+    const clean: string[] = [];
+    for (const raw of s.p420.quickTools) {
+      const mapped = raw === 'food_dog' || raw === 'food_cat' ? 'food_pet' : String(raw ?? '').trim();
+      if (mapped && !clean.includes(mapped) && clean.length < MAX_QUICK_TOOLS) clean.push(mapped);
+    }
+    s.p420.quickTools = clean.length ? clean : undefined;
+  } else {
+    delete s.p420.quickTools;
+  }
   const rawBikeAt = s.p420.bikeAt as unknown;
   if (Array.isArray(rawBikeAt) && rawBikeAt.length === 2 && Number.isFinite(rawBikeAt[0]) && Number.isFinite(rawBikeAt[1])) {
     s.p420.bikeAt = [Number(rawBikeAt[0]), Number(rawBikeAt[1])];

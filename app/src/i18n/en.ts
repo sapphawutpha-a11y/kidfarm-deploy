@@ -41,7 +41,7 @@ export const EN: WidenedTranslationDict = {
   "male": "Male",
   "your_name": "Your name",
   "default_name_f": "Ploy",
-  "default_name_m": "Poom",
+  "default_name_m": "Nice",
   "seasons": [
     "Spring",
     "Summer",

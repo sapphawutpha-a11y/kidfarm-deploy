@@ -30,7 +30,7 @@ export const TH = {
   "male": "ผู้ชาย",
   "your_name": "ชื่อของคุณ",
   "default_name_f": "พลอย",
-  "default_name_m": "ภูมิ",
+  "default_name_m": "ไนค์",
   "seasons": [
     "ฤดูใบไม้ผลิ",
     "ฤดูร้อน",

@@ -396,19 +396,36 @@ body.modal-open #rightDock * {
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.38), 0 4px 0 var(--ink);
   pointer-events: auto; z-index: 21;
 }
-/* Quick-slot rounded square button (left of ใช้) */
+/* Quick-swap button (left of ใช้): 1-tap cycles pinned favorite tools (1-9), long-press edits set */
 #touch .quick420 {
   position: fixed; right: calc(max(12px, env(safe-area-inset-right)) + 84px); bottom: max(16px, env(safe-area-inset-bottom));
-  width: 54px; height: 54px; border-radius: 14px; border: 2.5px solid var(--ink);
-  background: linear-gradient(180deg, #fff6dc 0%, #e9c983 100%);
+  width: 56px; height: 56px; border-radius: 15px; border: 2.5px solid var(--ink);
+  background: linear-gradient(180deg, #fffaf0 0%, #edd39c 100%);
   color: var(--ink); font-size: 10px; font-weight: 700;
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.6), 0 3px 0 var(--ink);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.72), 0 3px 0 var(--ink);
   display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px;
   pointer-events: auto; z-index: 21;
 }
-#touch .quick420 img { width: 32px; height: 32px; object-fit: contain; pointer-events: none; }
-#touch .quick420 span { position: absolute; right: 4px; bottom: 1px; font-size: 9px; font-weight: 700; pointer-events: none; }
-#touch .quick420:active { transform: translateY(1px); }
+#touch .quick420 img#tSlotImg420 { width: 30px; height: 30px; object-fit: contain; pointer-events: none; margin-top: -2px; }
+#touch .quick420 img.seed-sub {
+  position: absolute; left: 4px; bottom: 4px; width: 15px; height: 15px;
+  object-fit: contain; pointer-events: none;
+}
+#touch .quick420 .swap-ic {
+  position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%;
+  background: #5c3a21; color: #fff6dc;
+  display: flex; align-items: center; justify-content: center; pointer-events: none;
+}
+#touch .quick420 .swap-lbl {
+  position: absolute; left: 0; right: 0; bottom: 2px; text-align: center;
+  font-size: 9px; line-height: 1; font-weight: 700; color: #4a2e14; pointer-events: none;
+}
+#touch .quick420 .swap-cnt {
+  position: absolute; right: 3px; top: 2px; padding: 0 3px; border-radius: 6px;
+  background: rgba(255, 248, 232, 0.92); border: 1px solid #b5864c;
+  font-size: 9px; line-height: 1.25; font-weight: 700; color: #4a2e14; pointer-events: none;
+}
+#touch .quick420:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 
 /* Merged Sprint + Bicycle (long-press 0.5s toggles bike!) */
 #touch .run-confirm {
@@ -437,6 +454,19 @@ body.modal-open #rightDock * {
 #touch .sbtn img { width: 16px; object-fit: contain; }
 #touch .whis { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 66px); }
 #touch .thr { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 116px); background: #e2d4ff; }
+
+/* Outdoor free sprinkler placement bar (zero backdrop-filter, lightweight cozy bar) */
+#sprinkBar {
+  position: fixed; left: 50%; top: max(54px, calc(env(safe-area-inset-top) + 46px));
+  transform: translateX(-50%); z-index: 26; pointer-events: auto;
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+  border-radius: 14px; border: 2.5px solid var(--ink);
+  background: #fff8e6; box-shadow: 0 3px 0 rgba(58, 34, 20, 0.28);
+  color: var(--ink); font-size: 12px; font-weight: 700; max-width: calc(100vw - 24px);
+}
+#sprinkBar.hidden { display: none; }
+#sprinkBar .sp-msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sprinkBar .btn { padding: 4px 10px; font-size: 12px; min-height: 30px; }
 
 /* Separate bike button permanently hidden (merged into long-press #tRunConfirm!) */
 #tBike420 { display: none !important; }

@@ -27,8 +27,10 @@ import {
   enforceBag,
   enterFloor,
   newGame,
+  nextQuickTool,
   noteFloor,
   petOwned,
+  resolveQuickTools,
   rockDrop,
   tick,
   toolBusy,
@@ -58,6 +60,7 @@ import { PowerManager } from '../power/power';
 import { AdaptiveQualityController, type QualityPref } from '../power/quality';
 import { maybeInstallQaHook } from '../qa/qaHook';
 import { HouseArrangeController } from '../world/houseArrange';
+import { canPlaceSprinklerAt, getSprinklerTile } from '../world/houseFurniture';
 import { FishingScene } from '../world/FishingScene';
 import { OverlayScene } from '../world/OverlayScene';
 import { WorldScene, type WorldActionTarget } from '../world/WorldScene';
@@ -74,6 +77,7 @@ export class GameController {
   public s: GameState | null = null;
   public playing = false;
   public sleeping = false;
+  public sprinklerMoveMode = false;
   public toolIdx = 0;
   public seedType: CropId = 'morning_glory';
   public tools: readonly string[] = TOOLS2;
@@ -132,6 +136,7 @@ export class GameController {
       enterArrangeMode: preselectId => this.enterArrange(preselectId),
       onToolSelected: idx => this.selectTool(idx),
       onCycleSeed: () => this.cycleSeed(),
+      onSelectSeed: crop => this.selectSeed(crop),
       getSeedType: () => this.seedType,
       getTools: () => this.tools,
       getToolIdx: () => this.toolIdx,
@@ -179,6 +184,7 @@ export class GameController {
         const pos = this.scene?.pets.getPos(pk);
         if (pos) this.scene?.fx.spawnHeart(pos.x, pos.y - 12);
       },
+      startSprinklerMove: () => this.startSprinklerMove(),
     };
     this.panels = new PanelRenderer(this.ui, panelAct);
     this.activity = new ActivityPanels(this.ui, {
@@ -445,6 +451,7 @@ export class GameController {
       this.saveTimer = null;
     }
     this.sleeping = false;
+    this.cancelSprinklerMove();
     this.arrange?.exit();
     this.ui.closeModal();
     this.ui.closeDialog();
@@ -578,6 +585,7 @@ export class GameController {
                 }
               : null,
           getActiveTool: () => this.tools[this.toolIdx] ?? 'hand',
+          isSprinklerMoveMode: () => this.sprinklerMoveMode,
         };
         const initialProf = this.quality.getProfile();
         this.power.setMaxFpsOverride(initialProf.worldFpsCap);
@@ -628,6 +636,7 @@ export class GameController {
   }
 
   private onDoorEntered(room: string): void {
+    if (room !== 'out' && this.sprinklerMoveMode) this.cancelSprinklerMove();
     while (this.ui.hasDialog()) this.ui.advanceDialog();
     if (room === 'mine') {
       this.audio.music('mine');
@@ -673,26 +682,28 @@ export class GameController {
 
   executeQuickSlot(): void {
     const s = this.s;
-    if (!s || !this.scene) return;
-    const slot = s.p420?.slot ?? 'pet';
-    if (slot === 'bike') {
-      this.toggleBike();
-      return;
+    if (!s) return;
+    const curTool = this.tools[this.toolIdx] ?? 'hand';
+    const nextId = nextQuickTool(s, this.tools, curTool);
+    const nextIdx = this.tools.indexOf(nextId);
+    if (nextIdx >= 0) {
+      this.toolIdx = nextIdx;
+      this.audio.sfx('ui');
+      this.ui.refreshToolbar();
+      this.ui.refreshQuickSlot();
+      const th = isThai();
+      const quickList = resolveQuickTools(s, this.tools);
+      const pos = quickList.indexOf(nextId);
+      const name =
+        nextId === 'hand'
+          ? (th ? 'ลูบ' : 'Pet')
+          : nextId === 'hold'
+            ? (th ? 'อุ้ม' : 'Hold')
+            : nextId === 'seed'
+              ? `${t('tools.seed')} · ${itemName(`crop_${this.seedType}`)}`
+              : t(`tools.${nextId}`);
+      this.ui.flashToolName(pos >= 0 ? `${name} (${pos + 1}/${quickList.length})` : name);
     }
-    const prevIdx = this.toolIdx;
-    if (slot === 'pet') {
-      this.toolIdx = this.tools.indexOf('hand');
-    } else if (slot === 'hold') {
-      const hi = this.tools.indexOf('hold');
-      this.toolIdx = hi >= 0 ? hi : this.tools.indexOf('hand');
-    } else if (slot.startsWith('tool:')) {
-      const ti = this.tools.indexOf(slot.slice(5));
-      if (ti >= 0) this.toolIdx = ti;
-    }
-    this.interact(this.scene.targetTile());
-    this.toolIdx = prevIdx;
-    this.ui.refreshToolbar();
-    this.ui.refreshQuickSlot();
   }
 
   /** Low #7 fix: debounce routine save() by 600ms to prevent UI/storage thrash. */
@@ -1003,6 +1014,7 @@ export class GameController {
     this.toolIdx = i;
     this.audio.sfx('ui');
     this.ui.refreshToolbar();
+    this.ui.refreshQuickSlot();
   }
 
   cycleSeed(): void {
@@ -1010,6 +1022,16 @@ export class GameController {
     this.seedType = keys[(keys.indexOf(this.seedType) + 1) % keys.length];
     this.audio.sfx('ui');
     this.ui.refreshToolbar();
+    this.ui.refreshQuickSlot();
+  }
+
+  selectSeed(crop: string): void {
+    if (crop in CROPS) this.seedType = crop as CropId;
+    const seedIdx = this.tools.indexOf('seed');
+    if (seedIdx >= 0) this.toolIdx = seedIdx;
+    this.audio.sfx('ui');
+    this.ui.refreshToolbar();
+    this.ui.refreshQuickSlot();
   }
 
   toggleBike(): void {
@@ -1082,8 +1104,49 @@ export class GameController {
     });
   }
 
+  // ---------- Outdoor Free Sprinkler Placement Mode ----------
+  startSprinklerMove(): void {
+    if (!this.s || !this.scene || this.scene.room !== 'out' || !this.s.p42.owned.sprinkler) return;
+    this.sprinklerMoveMode = true;
+    this.ui.setSprinklerMoveMode(
+      true,
+      () => {
+        if (!this.scene) return;
+        const tgt = this.scene.targetTile();
+        this.confirmSprinklerPlace(tgt.tx, tgt.ty);
+      },
+      () => this.cancelSprinklerMove()
+    );
+  }
+
+  confirmSprinklerPlace(tx: number, ty: number): void {
+    if (!this.s || !this.scene || !this.sprinklerMoveMode) return;
+    const [curSx, curSy] = getSprinklerTile(this.s);
+    if (!canPlaceSprinklerAt(this.scene.map, this.s, tx, ty, [Math.floor(curSx), Math.floor(curSy)])) {
+      this.audio.sfx('error');
+      this.ui.toast(isThai() ? 'วางตรงนี้ไม่ได้ (ติดสิ่งกีดขวาง/น้ำ/พืช)' : 'Cannot place sprinkler here', 'bad');
+      return;
+    }
+    this.s.p42.sprinklerPos = [tx + 0.5, ty + 0.85];
+    this.sprinklerMoveMode = false;
+    this.ui.setSprinklerMoveMode(false);
+    this.audio.sfx('ui');
+    this.ui.toast(t('sprinkler_moved'), 'good');
+    this.after(true);
+  }
+
+  cancelSprinklerMove(): void {
+    if (!this.sprinklerMoveMode) return;
+    this.sprinklerMoveMode = false;
+    this.ui.setSprinklerMoveMode(false);
+  }
+
   // ---------- Unified World Interactions (delegated to InteractionHandler) ----------
   private interact(tgt: WorldActionTarget): void {
+    if (this.sprinklerMoveMode) {
+      this.confirmSprinklerPlace(tgt.tx, tgt.ty);
+      return;
+    }
     this.interactions.interact(tgt);
   }
 }

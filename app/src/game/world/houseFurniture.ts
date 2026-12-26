@@ -122,7 +122,7 @@ export function canPlaceFurnLocal(s: GameState, lvl: 1 | 2, id: string, lx: numb
   return true;
 }
 
-export const DEFAULT_SPRINKLER_TILE: readonly [number, number] = [11.5, 16.5];
+export const DEFAULT_SPRINKLER_TILE: readonly [number, number] = [12.5, 16.5];
 
 export function getSprinklerTile(s: GameState): [number, number] {
   const saved = s.p42?.sprinklerPos;
@@ -130,6 +130,26 @@ export function getSprinklerTile(s: GameState): [number, number] {
     return [saved[0], saved[1]];
   }
   return [DEFAULT_SPRINKLER_TILE[0], DEFAULT_SPRINKLER_TILE[1]];
+}
+
+/** Validates whether the outdoor sprinkler can be placed on tile (tx, ty) in the farm/village west area. */
+export function canPlaceSprinklerAt(
+  map: WorldMap,
+  s: GameState,
+  tx: number,
+  ty: number,
+  ignoreTile?: readonly [number, number] | null
+): boolean {
+  if (tx < 1 || tx > 29 || ty < 3 || ty > 30) return false;
+  if (map.water[ty]?.[tx]) return false;
+  const k = `${tx},${ty}`;
+  if (map.doors[k]) return false;
+  const inter = map.interact[k];
+  if (inter && inter.type !== 'sprinkler') return false;
+  if (s.fields[k]?.crop) return false;
+  const isSelf = !!ignoreTile && ignoreTile[0] === tx && ignoreTile[1] === ty;
+  if (!isSelf && map.solid[ty]?.[tx]) return false;
+  return true;
 }
 
 export class HouseFurnitureRenderer {
@@ -141,6 +161,7 @@ export class HouseFurnitureRenderer {
   private placedDecoKey = '';
   private solidCells: Array<[number, number]> = [];
   private lastSprinklerKey: string | null = null;
+  private lastSprinklerSolid: [number, number] | null = null;
 
   constructor(private scene: Phaser.Scene, private map: WorldMap) {}
 
@@ -379,16 +400,27 @@ export class HouseFurnitureRenderer {
       if (this.map.interact['6,5']?.type === 'petBowl') delete this.map.interact['6,5'];
       if (this.map.solid[5]) this.map.solid[5][6] = false;
     }
-    // Clear previous sprinkler interact spot and register current (R6-A03-02: clear of crop tiles!)
+    // Clear previous sprinkler interact & solid spot, then register current so player can interact reliably from all 4 sides
     if (this.lastSprinklerKey && this.map.interact[this.lastSprinklerKey]?.type === 'sprinkler') {
       delete this.map.interact[this.lastSprinklerKey];
       this.lastSprinklerKey = null;
     }
+    if (this.lastSprinklerSolid) {
+      const [lsx, lsy] = this.lastSprinklerSolid;
+      if (this.map.solid[lsy]) this.map.solid[lsy][lsx] = false;
+      this.lastSprinklerSolid = null;
+    }
     const [spTx, spTy] = getSprinklerTile(s);
     if (s.p42.owned.sprinkler) {
-      const sk = `${Math.floor(spTx)},${Math.floor(spTy)}`;
+      const sx = Math.floor(spTx);
+      const sy = Math.floor(spTy);
+      const sk = `${sx},${sy}`;
       this.map.interact[sk] = { type: 'sprinkler' };
       this.lastSprinklerKey = sk;
+      if (this.map.solid[sy] && !this.map.solid[sy][sx]) {
+        this.map.solid[sy][sx] = true;
+        this.lastSprinklerSolid = [sx, sy];
+      }
     }
     const OUT_PROPS: Array<{ id: string; tex: string; x: number; y: number; wTiles: number; show: boolean }> = [
       { id: 'scarecrow', tex: 'p_scarecrow', x: 7.5 * TS, y: 12.2 * TS, wTiles: 1.05, show: !!s.p42.owned.scarecrow },

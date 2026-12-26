@@ -36,7 +36,7 @@ import { isThai, t, tList } from '../../i18n';
 import { ActionFxManager } from './actionFx';
 import { AnimalBellSystem, type BellTarget } from './animalBell';
 import { buildBakedGround, type GroundTilemapHandle } from './groundCompositor';
-import { getSprinklerTile, HouseFurnitureRenderer } from './houseFurniture';
+import { canPlaceSprinklerAt, getSprinklerTile, HouseFurnitureRenderer } from './houseFurniture';
 import { InteriorRenderer } from './interiors';
 import { buildWorldMap, isSolid, isWater, nearestWalkable, roomAt, TS, type InteractObj, type RoomRect, type WorldMap } from './map';
 import { NpcManager } from './npcSystem';
@@ -90,6 +90,7 @@ export interface WorldSceneHooks {
   onLeverClick?: (actionType: 'coopDoor' | 'barnDoor') => void;
   getActiveTool?: () => string;
   getArrangeState?: () => { active: boolean; selected: string; onSelect: (id: string) => void; onDrag: (wx: number, wy: number) => void } | null;
+  isSprinklerMoveMode?: () => boolean;
 }
 
 interface LeverAnim {
@@ -166,6 +167,7 @@ export class WorldScene extends Phaser.Scene {
   private targetMarker!: Phaser.GameObjects.Rectangle;
   private roomBg45!: Phaser.GameObjects.Rectangle;
   private arrangeBox!: Phaser.GameObjects.Graphics;
+  private sprinklerGhost: Phaser.GameObjects.Image | null = null;
   private masks: Phaser.GameObjects.Rectangle[] = [];
   private coopLever: LeverAnim | null = null;
   private barnLever: LeverAnim | null = null;
@@ -1390,21 +1392,21 @@ export class WorldScene extends Phaser.Scene {
         if (spk) { spk.destroy(); this.orchardSparkles.delete(idx); }
         return;
       }
-      // Phase 5.02 fix: stage 0 = sapling, stage 1 = mature/harvested (fruitless canopy), stage >= 2 = fruiting tree with fruit!
+      // Stage 0 = sapling, stage 1 = cultivated mature orchard tree (distinct from scenery tree!), stage >= 2 = fruiting species tree
       const grown = slot.stage >= 1;
       const fruiting = slot.stage >= 2;
       const key = fruiting
-        ? (this.hasTex(`tree_${slot.type}`) ? `tree_${slot.type}` : 'treeDark')
-        : grown
-          ? (this.hasTex('tree') ? 'tree' : 'treeDark')
-          : (this.hasTex('tree_sapling') ? 'tree_sapling' : 'bushFlower');
+        ? (this.hasTex(`tree_${slot.type}`) ? `tree_${slot.type}` : 'tree_sapling')
+        : (this.hasTex('tree_sapling') ? 'tree_sapling' : 'bushFlower');
+      const sc = fruiting ? INV_S : grown ? INV_S * 1.18 : INV_S * 0.78;
+      const oyBase = (oy + 0.88) * TS;
       if (this.hasTex(key)) {
         if (!existing) {
-          const im = addImg(this, ox * TS + 8, (oy + 1) * TS, key).setOrigin(0.5, 1).setScale(grown ? INV_S : INV_S * 0.85).setDepth((oy + 1) * TS);
+          const im = addImg(this, ox * TS + 8, oyBase, key).setOrigin(0.5, 1).setScale(sc).setDepth((oy + 1) * TS);
           this.orchardSprites.set(idx, im);
-        } else if (texKeyOf(existing) !== key) {
-          applyTex(this, existing, key);
-          existing.setScale(grown ? INV_S : INV_S * 0.85);
+        } else {
+          if (texKeyOf(existing) !== key) applyTex(this, existing, key);
+          existing.setPosition(ox * TS + 8, oyBase).setScale(sc);
         }
       }
       if (slot.stage >= 2 && !this.orchardSparkles.has(idx)) {
@@ -2229,9 +2231,10 @@ export class WorldScene extends Phaser.Scene {
       this.map.fieldTiles.has(`${tgt.tx},${tgt.ty}`);
     this.targetMarker.setPosition(tgt.tx * TS, tgt.ty * TS).setVisible(showCursor);
 
-    // Arrange Mode flashing gold selection box
+    // Arrange Mode flashing gold selection box OR Outdoor Free Sprinkler Placement Ghost
     this.arrangeBox.clear();
     const arr = this.hooks.getArrangeState?.();
+    const placingSprinkler = !blocking && this.room === 'out' && !!this.hooks.isSprinklerMoveMode?.();
     if (arr?.active && this.room === 'house') {
       const selSp = this.furniture.getSprite(arr.selected);
       if (selSp && selSp.visible) {
@@ -2244,6 +2247,29 @@ export class WorldScene extends Phaser.Scene {
           selSp.displayHeight + 4
         );
       }
+      this.sprinklerGhost?.setVisible(false);
+    } else if (placingSprinkler) {
+      const [curSx, curSy] = getSprinklerTile(s);
+      const valid = canPlaceSprinklerAt(this.map, s, tgt.tx, tgt.ty, [Math.floor(curSx), Math.floor(curSy)]);
+      const col = valid ? 0x48c966 : 0xe05248;
+      this.arrangeBox.fillStyle(col, 0.24);
+      this.arrangeBox.fillRect(tgt.tx * TS + 1, tgt.ty * TS + 1, TS - 2, TS - 2);
+      this.arrangeBox.lineStyle(1.4, col, 0.95);
+      this.arrangeBox.strokeRect(tgt.tx * TS + 0.5, tgt.ty * TS + 0.5, TS - 1, TS - 1);
+      if (!this.sprinklerGhost && hasFrame(this, 'p_sprinkler')) {
+        const src = getFrameSize(this, 'p_sprinkler');
+        const sc = src && src.width > 0 ? (0.9 * TS) / src.width : INV_S;
+        this.sprinklerGhost = addImg(this, 0, 0, 'p_sprinkler').setOrigin(0.5, 1).setScale(sc).setAlpha(0.8);
+      }
+      if (this.sprinklerGhost) {
+        this.sprinklerGhost
+          .setVisible(true)
+          .setPosition((tgt.tx + 0.5) * TS, (tgt.ty + 0.9) * TS)
+          .setDepth((tgt.ty + 1) * TS + 50)
+          .setTint(valid ? 0xffffff : 0xff8a80);
+      }
+    } else {
+      this.sprinklerGhost?.setVisible(false);
     }
 
     // Update world entities & wandering critters
