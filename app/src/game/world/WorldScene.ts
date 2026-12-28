@@ -50,7 +50,7 @@ import { WorldAmbiance } from './worldAmbiance';
 const BASE_SPEED = 72;
 const SPRINT_BOOST = 0.58; // foot sprint = 1.58x (113.76 px/s); bike = flat 1.85x (133.2 px/s)
 const INV_S = 0.25; // 1 / ART_SCALE (4)
-const PLAYER_BASE_SCALE = INV_S; // 0.25 — exact 4:1 pixel ratio matching NPCs (zero fractional mixels)
+const PLAYER_BASE_SCALE = INV_S * 1.16; // 0.29 — exact 1:1 parity with npcSystem.ts (INV_SCALE=0.29), animals & bicycle
 const SHOP_ROOMS = new Set(['shop', 'clinic', 'smithy', 'restaurant', 'tent', 'hut', 'carpenter', 'rancher']);
 
 export interface WorldActionTarget {
@@ -438,12 +438,21 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  /** Phase 5.5.0 Unified 1:1 indoor/outdoor pixel density (eliminates fractional 1.18–1.52x mixel scaling). */
+  /** Calibrated player & NPC indoor scale matching each 1024x768 interior backdrop's door/furniture ratio. */
   roomPlayerScale(): number {
+    const lvl = this.map?.lvl419;
+    if (this.room === 'house') return (lvl?.house ?? 1) >= 2 ? 1.52 : 1.34;
+    if (this.room === 'coop') {
+      const cl = lvl?.coop ?? 1;
+      return cl >= 3 ? 1.42 : cl >= 2 ? 1.3 : 1.18;
+    }
+    if (this.room === 'barn') {
+      return (lvl?.barn ?? 1) >= 2 ? 1.32 : 1.18;
+    }
     return 1.0;
   }
 
-  /** Phase 5.5.0 Integer Zoom (2 / 3 / 4) for razor-sharp 16-bit pixels with zero fractional shimmer. */
+  /** Crisp Integer Zoom (3 / 4) outdoors + comfortable room-fitting zoom indoors with setRoundPixels(true). */
   fitZoom(gameSize?: { width: number; height: number }, force = false): void {
     const w = gameSize?.width ?? this.scale.width;
     const h = gameSize?.height ?? this.scale.height;
@@ -461,13 +470,12 @@ export class WorldScene extends Phaser.Scene {
         const rh = (rm.y1 - rm.y0 + 1) * TS;
         const fitRoom = Math.min((w - 16) / rw, (h - 44) / rh);
         if (h > w) {
-          z = Math.max(2, Math.min(4, Math.round(Math.min(4, Math.max(3, fitRoom)))));
-        } else {
-          z = Math.max(2, Math.min(z, Math.floor(fitRoom)));
+          z = Math.round(Math.min(4.5, Math.max(this.baseZoom, (h * 0.5) / (10 * TS))) * 2) / 2;
+        } else if (fitRoom < z) {
+          z = Math.max(2.5, Math.floor(fitRoom * 2) / 2);
         }
       }
     }
-    z = Math.max(2, Math.round(z));
     this.cameras.main.setSize(w, h);
     this.cameras.main.setZoom(z);
     this.cameras.main.setRoundPixels(true);

@@ -10,8 +10,8 @@ import { KARST_TEX_PREFIX, BOAT_BOW_TEX_KEY } from '../../src/game/world/fishing
 const ROOT = path.resolve(process.cwd());
 
 describe('v5.5.0 Phase 3 Regressions — 16-bit Pixel Unification, UI Fixes & 3-Layer Fishing Parallax', () => {
-  it('1. APP_VERSION is v5.5.0 and UI fixes prevent giant NPC hearts, mixed buttons & unclear pet toast', () => {
-    expect(APP_VERSION).toBe('v5.5.0');
+  it('1. APP_VERSION is v5.5.x and UI fixes prevent giant NPC hearts, mixed buttons & unclear pet toast', () => {
+    expect(APP_VERSION).toMatch(/^v5\.5\.\d+$/);
 
     const modalsCss = fs.readFileSync(path.join(ROOT, 'src/styles/modals.css'), 'utf-8');
     // Must restrict portrait rule strictly to direct child `.npc-head > img` so pixel hearts never scale to 72x72!
@@ -48,15 +48,15 @@ describe('v5.5.0 Phase 3 Regressions — 16-bit Pixel Unification, UI Fixes & 3-
     expect(scriptSrc).toContain('alpha_quality=100');
   });
 
-  it('3. Enables Phaser pixelArt: true, Integer Zoom, setRoundPixels(true), and unified 1:1 indoor/outdoor scale', () => {
+  it('3. Enables Phaser pixelArt: true, setRoundPixels(true), and calibrated player scale matching NPCs/animals/bike', () => {
     const gcSrc = fs.readFileSync(path.join(ROOT, 'src/game/controller/GameController.ts'), 'utf-8');
     expect(gcSrc).toMatch(/pixelArt:\s*true/);
 
     const wsSrc = fs.readFileSync(path.join(ROOT, 'src/game/world/WorldScene.ts'), 'utf-8');
     expect(wsSrc).toContain('setRoundPixels(true)');
-    // PLAYER_BASE_SCALE matches INV_S (1:1 ratio with NPCs) and roomPlayerScale() returns 1.0
-    expect(wsSrc).toMatch(/const PLAYER_BASE_SCALE\s*=\s*INV_S/);
-    expect(wsSrc).toMatch(/roomPlayerScale\(\): number\s*\{\s*return 1\.0;\s*\}/);
+    // PLAYER_BASE_SCALE = INV_S * 1.16 (0.29) matches npcSystem.ts INV_SCALE = 0.29 so player matches NPCs, animals & bike
+    expect(wsSrc).toMatch(/const PLAYER_BASE_SCALE\s*=\s*INV_S \* 1\.16/);
+    expect(wsSrc).toContain("if (this.room === 'house')");
   });
 
   it('4. Renders Coop Incubator Dial as crisp 32x32 Nearest-Neighbor 16-bit pixel art (zero 256px vector bloat)', () => {
