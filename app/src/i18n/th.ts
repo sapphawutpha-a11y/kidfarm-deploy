@@ -2355,7 +2355,7 @@ export const TH = {
     "inc_label": "{n}/{m} ฟอง · เหลือ {d} วัน",
     "inc_today": "{n}/{m} ฟอง · ฟักพรุ่งนี้!",
     "hold_none": "ไม่มีสัตว์ให้อุ้มตรงหน้า",
-    "pet_hug": "อุ้ม{name}แล้ว ♥",
+    "pet_hug": "อุ้ม{name}แล้ว",
     "pet_hug2": "อุ้ม{name}แล้ว (วันนี้กอดลดโอกาสป่วยแล้ว)",
     "run_bike": "จักรยาน",
     "bike_out_only": "ขี่จักรยานได้เฉพาะกลางแจ้ง"
@@ -2650,7 +2650,14 @@ export const TH = {
     "all_livestock_brushed": "วัวกับแกะทุกตัวแปรงขนสะอาดครบแล้ววันนี้",
     "livestock_need_brush": "ยังเหลือวัวแกะที่ยังไม่ได้แปรงขนอีก {n}/{total} ตัว",
     "no_animals_near": "แถวนี้ยังไม่มีสัตว์เลี้ยงเลย",
-    "all_animals_loved": "สัตว์ทุกตัวได้รับความรักครบแล้ววันนี้"
+    "all_animals_loved": "สัตว์ทุกตัวได้รับความรักครบแล้ววันนี้",
+    "currency_unit": "บาท",
+    "wrong_season": "ปลูกผิดฤดู!",
+    "no_seed": "ไม่มีเมล็ดพันธุ์นี้",
+    "sign_field_title": "แปลงผักแม่พลอย",
+    "sign_orchard_title": "สวนผลไม้ท้ายไร่",
+    "coop_sign_title": "ป้ายเล้าไก่",
+    "egg_item": "ไข่ไก่"
   }
 };
 

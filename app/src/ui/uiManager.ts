@@ -14,7 +14,7 @@ import { $, esc, type DialogState, type ModalOptions, type NotifEntry, type Port
 import { coalesceNotif } from './notifUtils';
 import { pxIcon } from './pixelIcons';
 
-export const APP_VERSION = 'v5.4.0';
+export const APP_VERSION = 'v5.4.1';
 
 const SVG_LUCK =
   '<svg class="luck-ic" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="8.5" r="5.5" fill="#d9c2ff" stroke="currentColor" stroke-width="1.6"/><path d="M8 6.5a2.4 2.4 0 0 1 2.2-1.2" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/><path d="M6.2 14.5h7.6l1 2.5H5.2z" fill="#b47a44" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -1253,11 +1253,14 @@ export class UIManager {
     row._t = setTimeout(() => row.remove(), 3200);
   }
 
+  private fadeTimerCleanup: ReturnType<typeof setTimeout> | null = null;
+
   fade(cb: () => void): void {
     const f = $('#fade');
     if (!f) { cb(); return; }
     if (this.fadeTimerIn) { clearTimeout(this.fadeTimerIn); this.fadeTimerIn = null; }
     if (this.fadeTimerOut) { clearTimeout(this.fadeTimerOut); this.fadeTimerOut = null; }
+    if (this.fadeTimerCleanup) { clearTimeout(this.fadeTimerCleanup); this.fadeTimerCleanup = null; }
     f.classList.remove('iris');
     f.classList.add('on');
     this.fadeTimerIn = setTimeout(() => {
@@ -1279,6 +1282,7 @@ export class UIManager {
     if (!f) { cb(); return; }
     if (this.fadeTimerIn) { clearTimeout(this.fadeTimerIn); this.fadeTimerIn = null; }
     if (this.fadeTimerOut) { clearTimeout(this.fadeTimerOut); this.fadeTimerOut = null; }
+    if (this.fadeTimerCleanup) { clearTimeout(this.fadeTimerCleanup); this.fadeTimerCleanup = null; }
     f.classList.add('iris');
     void f.offsetWidth;
     f.classList.add('on');
@@ -1290,7 +1294,10 @@ export class UIManager {
         this.fadeTimerOut = setTimeout(() => {
           this.fadeTimerOut = null;
           f.classList.remove('on');
-          setTimeout(() => f.classList.remove('iris'), 260);
+          this.fadeTimerCleanup = setTimeout(() => {
+            this.fadeTimerCleanup = null;
+            f.classList.remove('iris');
+          }, 260);
         }, 70);
       }
     }, 240);

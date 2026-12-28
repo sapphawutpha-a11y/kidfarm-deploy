@@ -45,6 +45,7 @@ import {
 import { itemIconSrc, SpriteCanvases, staticIconUrl } from '../assets';
 import { isThai, itemName, t } from '../i18n';
 import { esc } from './dom';
+import { pxIcon } from './pixelIcons';
 import type { UIManager } from './uiManager';
 
 export interface NpcModalDeps {
@@ -508,7 +509,7 @@ export class NpcModals {
         <div class="grow">
           <b>${esc(name)}</b> · Lv.${sp.stage + 1} ${quarrel ? `<span class="tag sick">${th ? 'กำลังงอน' : 'Quarrel'}</span>` : ''}<br>
           <span class="sub">${esc(role)}</span>
-          <div class="sub">⚡ ${sp.en}/100 · ♥ ${sp.happy}/100 · XP ${sp.xp}</div>
+          <div class="sub">EN ${sp.en}/100 · ${pxIcon('heart', 'sm')} ${sp.happy}/100 · XP ${sp.xp}</div>
         </div>
       </div>
       <div class="npc-quote">“${esc(moodLine)}”</div>

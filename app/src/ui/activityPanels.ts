@@ -994,7 +994,7 @@ export class ActivityPanels {
     const p = this.ui.modal({ title: c.name, body });
     p?.querySelector('#ckPet')?.addEventListener('click', () => {
       const r = petChicken(s, c);
-      this.ui.toast(r.ok ? `${c.name} ♥` : (th ? 'ลูบไปแล้ววันนี้' : 'Already petted'), r.ok ? 'good' : '');
+      this.ui.toast(r.ok ? (th ? `ลูบ ${c.name} แล้ว` : `Petted ${c.name}`) : (th ? 'ลูบไปแล้ววันนี้' : 'Already petted'), r.ok ? 'good' : '');
       this.act.afterAction();
       this.openChickenCard(chickenId);
     });
@@ -1561,7 +1561,7 @@ export class ActivityPanels {
     const body = `
       <div class="stat"><span>${th ? 'ลงแข่งวันนี้' : 'Races today'}</span><b>${s.p3.race.today}/${BALANCE.RACE_MAX_PER_DAY}</b></div>
       <div class="field"><label>${th ? 'เลือกไก่' : 'Choose Chicken'}</label>
-        <select id="rcCk">${elig.map(c => `<option value="${esc(String(c.id))}">${esc(c.name)} (${esc(t(`breeds.${c.breed}`))} · ♥${hearts(c)})</option>`).join('')}</select>
+        <select id="rcCk">${elig.map(c => `<option value="${esc(String(c.id))}">${esc(c.name)} (${esc(t(`breeds.${c.breed}`))} · ${th ? `ใจ ${hearts(c)}` : `Hearts ${hearts(c)}`})</option>`).join('')}</select>
       </div>
       ${
         elig.length

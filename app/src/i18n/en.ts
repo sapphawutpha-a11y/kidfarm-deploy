@@ -2661,6 +2661,13 @@ export const EN: WidenedTranslationDict = {
     "all_livestock_brushed": "All livestock are brushed clean today.",
     "livestock_need_brush": "{n}/{total} livestock still need brushing.",
     "no_animals_near": "No animals nearby.",
-    "all_animals_loved": "All animals have been loved today."
+    "all_animals_loved": "All animals have been loved today.",
+    "currency_unit": "THB",
+    "wrong_season": "Wrong season for this seed!",
+    "no_seed": "Out of seeds",
+    "sign_field_title": "Mae Ploy's Field",
+    "sign_orchard_title": "Farm Orchard",
+    "coop_sign_title": "Coop Board",
+    "egg_item": "Egg"
   }
 };

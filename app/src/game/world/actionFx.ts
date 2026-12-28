@@ -180,9 +180,28 @@ export class ActionFxManager {
     });
   }
 
+  private resolveItemPopTex(itemKey: string): string {
+    const base = itemKey.replace(/_[SABC]$/, '');
+    const candidates = [
+      itemKey,
+      `${itemKey}_2`,
+      `icon_${itemKey}`,
+      `icon_${base}`,
+      `i_${itemKey}`,
+      `i_${base}`,
+      `forage_${itemKey}`,
+      ...(itemKey === 'egg' || itemKey.startsWith('egg:') ? ['eggC', 'i_egg_C', 'eggG'] : []),
+      ...(itemKey === 'log' ? ['icon_log'] : []),
+    ];
+    for (const c of candidates) {
+      if (hasFrame(this.scene, c)) return c;
+    }
+    return this.ensureParticleDot('fx_dot_item', '#ffe28a');
+  }
+
   /** Phase 5.4.0 Parabolic item-pop arc zooming into player on harvest/collect. */
   spawnItemPop(x: number, y: number, texKey: string, targetX: number, targetY: number): void {
-    const key = hasFrame(this.scene, texKey) ? texKey : this.ensureParticleDot('fx_dot_item', '#ffe28a');
+    const key = this.resolveItemPopTex(texKey);
     this.fxCount++;
     const src = getFrameSize(this.scene, key);
     const sc = Math.min(0.42, 11 / Math.max(1, src?.width || 24));

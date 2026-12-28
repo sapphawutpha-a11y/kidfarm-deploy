@@ -7,9 +7,9 @@ import { APP_VERSION, UIManager, pxIcon, PIXEL_ICON_URI } from '../../src/ui';
 const APP_ROOT = resolve(__dirname, '../..');
 const readApp = (rel: string): string => readFileSync(resolve(APP_ROOT, rel), 'utf8');
 
-describe('v5.4.0 Phase 2 Regressions — 9-Slice Teak UI, Offline Thai Pixel Font, Diegetic UI & Game Feel', () => {
-  it('1. APP_VERSION is v5.4.0 and OFL Chakra Petch font + 9-Slice wood frame + pixel icons are bundled', () => {
-    expect(APP_VERSION).toBe('v5.4.0');
+describe('v5.4.1 Phase 2 Regressions — 9-Slice Teak UI, Offline Thai Pixel Font, Diegetic UI & Game Feel', () => {
+  it('1. APP_VERSION is v5.4.1 and OFL Chakra Petch font + 9-Slice wood frame + pixel icons are bundled', () => {
+    expect(APP_VERSION).toBe('v5.4.1');
     expect(existsSync(resolve(APP_ROOT, 'public/assets/fonts/ChakraPetch-SemiBold.ttf'))).toBe(true);
     expect(existsSync(resolve(APP_ROOT, 'public/assets/fonts/ChakraPetch-Bold.ttf'))).toBe(true);
     expect(existsSync(resolve(APP_ROOT, 'public/assets/fonts/OFL-ChakraPetch.txt'))).toBe(true);
@@ -43,7 +43,7 @@ describe('v5.4.0 Phase 2 Regressions — 9-Slice Teak UI, Offline Thai Pixel Fon
     }
   });
 
-  it('4. UIManager diegetic controls: pixel heartsHTML, wooden signPlate, batched pickupFeed, and fadeIris', () => {
+  it('4. UIManager diegetic controls: pixel heartsHTML, wooden signPlate, batched pickupFeed, and race-safe fadeIris', () => {
     vi.useFakeTimers();
     try {
       document.body.innerHTML = '<div id="ui"></div>';
@@ -73,16 +73,24 @@ describe('v5.4.0 Phase 2 Regressions — 9-Slice Teak UI, Offline Thai Pixel Fon
       for (let i = 0; i < 6; i++) ui.pushPickup(`item_${i}`, `Item ${i}`, 1);
       expect(document.querySelectorAll('#pickupFeed .pf-row').length).toBeLessThanOrEqual(4);
 
-      // Iris Wipe toggles .iris and invokes callback
-      const onMid = vi.fn();
-      ui.fadeIris(onMid);
+      // Iris Wipe toggles .iris, invokes callback, and survives rapid re-entry cleanly
+      const onMid1 = vi.fn();
+      const onMid2 = vi.fn();
+      ui.fadeIris(onMid1);
       const fadeEl = document.querySelector('#fade') as HTMLElement;
       expect(fadeEl.classList.contains('iris')).toBe(true);
       expect(fadeEl.classList.contains('on')).toBe(true);
-      vi.advanceTimersByTime(250);
-      expect(onMid).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(320); // first iris opened, cleanup scheduled in 260ms
+      expect(onMid1).toHaveBeenCalledTimes(1);
+      // Immediately trigger a second iris before the 260ms cleanup fires
+      ui.fadeIris(onMid2);
+      vi.advanceTimersByTime(200);
+      expect(fadeEl.classList.contains('iris')).toBe(true); // old cleanup was cancelled!
+      vi.advanceTimersByTime(60);
+      expect(onMid2).toHaveBeenCalledTimes(1);
       vi.advanceTimersByTime(400);
       expect(fadeEl.classList.contains('on')).toBe(false);
+      expect(fadeEl.classList.contains('iris')).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -106,12 +114,17 @@ describe('v5.4.0 Phase 2 Regressions — 9-Slice Teak UI, Offline Thai Pixel Fon
       const src = readApp(f);
       expect(src, `${f} should have no Thai em-dashes`).not.toMatch(/[\u0E00-\u0E7F][^\n'"]*—/);
     }
+    // InteractionHandler is 100% centralized in i18n (zero isThai() calls)
+    expect(readApp('src/game/controller/InteractionHandler.ts')).not.toContain('isThai(');
+    // th.ts has zero raw ♥ emoji
+    expect(readApp('src/i18n/th.ts')).not.toContain('♥');
   });
 
-  it('6. Game Feel & Atmospheric Polish: 3-step ActionFx, Warm Additive Night Lights, Tree Contact Shadows & Green/Red Tile Highlight', () => {
+  it('6. Game Feel & Atmospheric Polish: 3-step ActionFx, ItemPop resolver, Warm Additive Night Lights, Unified Contact Shadows & Fishing Font', () => {
     const fx = readApp('src/game/world/actionFx.ts');
     expect(fx).toContain('spawnFloatingText(');
     expect(fx).toContain('spawnItemPop(');
+    expect(fx).toContain('resolveItemPopTex(');
     expect(fx).toContain('materialBurst(');
     expect(fx).toContain('spawnSmearArc(');
 
@@ -125,5 +138,12 @@ describe('v5.4.0 Phase 2 Regressions — 9-Slice Teak UI, Offline Thai Pixel Fon
     expect(ws).toContain('0x48c966');
     expect(ws).toContain('0xe05248');
     expect(ws).toContain('onDoorFade');
+    expect(ws).toContain('this.teleporting = true;');
+
+    // Unified indigo contact shadow across NPCs and pets too
+    expect(readApp('src/game/world/npcSystem.ts')).toContain('0x241936');
+    expect(readApp('src/game/world/petSystem.ts')).toContain('0x241936');
+    // Fishing HUD uses bundled Chakra Petch font
+    expect(readApp('src/game/world/FishingScene.ts')).toContain("font-family:'Chakra Petch'");
   });
 });

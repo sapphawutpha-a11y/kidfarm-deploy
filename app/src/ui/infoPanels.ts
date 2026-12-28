@@ -163,7 +163,7 @@ export class InfoPanels {
               return `<div class="row" data-c="${esc(c.id)}" style="cursor:pointer">
                 ${ic ? `<img class="ic" src="${ic}" alt="">` : ''}
                 <div class="grow"><b>${esc(c.name)}</b> <span class="tag ${st === 'ok' ? '' : st}">${esc(t(`status.${st}`))}</span>
-                <div class="sub">${esc(t(`breeds.${c.breed}`))} · ${esc(t(`stage.${c.stage}`))} · ♥${hearts(c)} · ${c.health}%</div></div>
+                <div class="sub">${esc(t(`breeds.${c.breed}`))} · ${esc(t(`stage.${c.stage}`))} · ${pxIcon('heart', 'sm')}${hearts(c)} · ${c.health}%</div></div>
               </div>`;
             })
             .join('')
@@ -181,7 +181,7 @@ export class InfoPanels {
                 const stLbl = a.stage === 'elder' ? t('p45.stage_elder') : t(`p4.stage.${a.stage}`);
                 return `<div class="row" data-an="${esc(a.id)}" style="cursor:pointer">
                   ${ic ? `<img class="ic" src="${ic}" alt="">` : ''}
-                  <div class="grow"><b>${esc(a.name)}</b> ${stTag}<div class="sub">${esc(t(`p4.kind.${a.kind}`))} · ${esc(stLbl)} · ♥${Math.floor(a.aff / 100)} · ${a.health}%</div></div>
+                  <div class="grow"><b>${esc(a.name)}</b> ${stTag}<div class="sub">${esc(t(`p4.kind.${a.kind}`))} · ${esc(stLbl)} · ${pxIcon('heart', 'sm')}${Math.floor(a.aff / 100)} · ${a.health}%</div></div>
                 </div>`;
               })
               .join('')
@@ -245,7 +245,7 @@ export class InfoPanels {
                     <div class="grow">
                       <b>${esc(t(`sp.${sp.type}`))}</b> · <span class="sub">${esc(tList('sp_stage')[stg] ?? `Lv${stg + 1}`)} · EN ${en}/100</span>
                       <div class="sp45-stat-row">
-                        <span class="sp45-happy-lbl ${happyCls}">♥ ${happy}/100</span>
+                        <span class="sp45-happy-lbl ${happyCls}">${pxIcon('heart', 'sm')} ${happy}/100</span>
                         ${happyBadge}
                       </div>
                       <div class="hp45 ${happyCls}"><i style="width:${happy}%"></i></div>
@@ -341,7 +341,7 @@ export class InfoPanels {
               <img class="npc-ava" src="${esc(this.d.npcAva(q.npc))}" alt="">
               <div class="grow">
                 <b>${esc(t(`npc.${q.npc}`))}</b> · ${esc(catLabel(q.cat))} ×${q.qty}
-                <div class="sub">${q.done ? (th ? 'ส่งเรียบร้อย' : 'Completed') : `${th ? 'มีอยู่' : 'Have'} ${Math.min(have, q.qty)}/${q.qty}`} · ${q.money.toLocaleString()} ${th ? 'บาท' : 'THB'} · +${q.aff} ♥</div>
+                <div class="sub">${q.done ? (th ? 'ส่งเรียบร้อย' : 'Completed') : `${th ? 'มีอยู่' : 'Have'} ${Math.min(have, q.qty)}/${q.qty}`} · ${q.money.toLocaleString()} ${th ? 'บาท' : 'THB'} · +${q.aff} ${pxIcon('heart', 'sm')}</div>
               </div>
               <button type="button" class="btn small ${q.done ? '' : 'mint'}" data-q="${esc(String(q.id))}" ${q.done ? 'disabled' : ''}>${q.done ? '✓' : (th ? 'ส่ง' : 'Deliver')}</button>
             </div>`;

@@ -1041,7 +1041,7 @@ export class FishingScene extends Phaser.Scene {
     const el = document.createElement('div');
     el.id = 'fishingHud';
     el.style.cssText =
-      'position:fixed;inset:0;pointer-events:none;z-index:25;font-family:Mitr,sans-serif;box-sizing:border-box;user-select:none;-webkit-user-select:none;';
+      "position:fixed;inset:0;pointer-events:none;z-index:25;font-family:'Chakra Petch',Mitr,sans-serif;box-sizing:border-box;user-select:none;-webkit-user-select:none;";
 
     // Only real fishing-capable Riceberry ('berry') companions render at bottom-left (0..3 iOS 26 Liquid Glass circles, 0 blur!)
     const berryIcon = staticIconUrl('sp_berry_walk_0') || staticIconUrl('sp_berry_0') || '';
@@ -1135,7 +1135,7 @@ export class FishingScene extends Phaser.Scene {
 
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:1px;">
             <span id="fCatchHint" style="font-size:10.5px;color:rgba(204,234,252,0.76);"></span>
-            <button type="button" id="fCatchContinueBtn" style="flex:0 0 auto;padding:5px 16px;border-radius:999px;border:1.5px solid rgba(255,255,255,0.82);background:linear-gradient(155deg,rgba(255,255,255,0.36) 0%,rgba(148,220,255,0.24) 100%);box-shadow:inset 0 1px 1px rgba(255,255,255,0.76),0 2px 8px rgba(4,12,24,0.30);color:#ffffff;font-family:Mitr,sans-serif;font-size:12.5px;font-weight:700;cursor:pointer;"></button>
+            <button type="button" id="fCatchContinueBtn" style="flex:0 0 auto;padding:5px 16px;border-radius:999px;border:1.5px solid rgba(255,255,255,0.82);background:linear-gradient(155deg,rgba(255,255,255,0.36) 0%,rgba(148,220,255,0.24) 100%);box-shadow:inset 0 1px 1px rgba(255,255,255,0.76),0 2px 8px rgba(4,12,24,0.30);color:#ffffff;font-family:'Chakra Petch',Mitr,sans-serif;font-size:12.5px;font-weight:700;cursor:pointer;"></button>
           </div>
         </div>
       </div>

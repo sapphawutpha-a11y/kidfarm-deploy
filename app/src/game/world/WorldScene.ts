@@ -1609,7 +1609,7 @@ export class WorldScene extends Phaser.Scene {
           c.px = Math.round(x);
           c.py = Math.round(y);
         }
-        const shadow = this.add.ellipse(x, y - 1, 9, 3, 0x2b2140, 0.2);
+        const shadow = this.add.ellipse(x, y - 1, 9.5, 3.2, 0x241936, 0.28);
         const img = addImg(this, x, y, finalKey).setOrigin(0.5, 1).setScale(cScale);
         const [wx, wy] = Math.random() < 0.65 ? this.randIn(area) : [x, y];
         ent = { img, shadow, icon: null, iconKey: null, tx: wx, ty: wy, wait: Math.random() * 0.4, t: 0, base: finalBase };
@@ -1688,7 +1688,7 @@ export class WorldScene extends Phaser.Scene {
         let ent = this.animalSprites.get(a.id);
         if (!ent) {
           const [x, y] = this.randIn(area);
-          const shadow = this.add.ellipse(x, y - 1, 13, 3.8, 0x2b2140, 0.22);
+          const shadow = this.add.ellipse(x, y - 1, 13.5, 4, 0x241936, 0.28);
           const img = addImg(this, x, y, finalKey).setOrigin(0.5, 1).setScale(scale);
           const [wx, wy] = Math.random() < 0.65 ? this.randIn(area) : [x, y];
           ent = { img, shadow, icon: null, iconKey: null, tx: wx, ty: wy, wait: Math.random() * 0.4, t: 0, base: finalBase };
@@ -1764,7 +1764,7 @@ export class WorldScene extends Phaser.Scene {
           : this.hasTex('flowerPot') ? 'flowerPot' : '__WHITE';
       const fx = spot[0] * TS + 8;
       const fy = spot[1] * TS + 14;
-      const shadow = this.add.ellipse(fx, fy - 1, 9, 3, 0x2b2140, 0.22).setDepth(fy - 1);
+      const shadow = this.add.ellipse(fx, fy - 1, 9, 3, 0x241936, 0.26).setDepth(fy - 1);
       const im = addImg(this, fx, fy, key).setOrigin(0.5, 1).setScale(INV_S).setDepth(fy);
       this.forageSprites.set(f.id, { img: im, shadow });
     }
@@ -2042,7 +2042,10 @@ export class WorldScene extends Phaser.Scene {
                 this.hooks.onSfx('door');
                 this.warpCooldown = 0.65;
                 if (this.hooks.onDoorFade) {
-                  this.hooks.onDoorFade(() => this.teleportTo(s, door.room, door.to[0], door.to[1]));
+                  this.teleporting = true;
+                  this.hooks.onDoorFade(() => {
+                    try { this.teleportTo(s, door.room, door.to[0], door.to[1]); } finally { this.teleporting = false; }
+                  });
                 } else {
                   this.teleportTo(s, door.room, door.to[0], door.to[1]);
                 }
@@ -2051,7 +2054,10 @@ export class WorldScene extends Phaser.Scene {
               this.hooks.onSfx('door');
               this.warpCooldown = 0.65;
               if (this.hooks.onDoorFade) {
-                this.hooks.onDoorFade(() => this.teleportTo(s, door.room, door.to[0], door.to[1]));
+                this.teleporting = true;
+                this.hooks.onDoorFade(() => {
+                  try { this.teleportTo(s, door.room, door.to[0], door.to[1]); } finally { this.teleporting = false; }
+                });
               } else {
                 this.teleportTo(s, door.room, door.to[0], door.to[1]);
               }

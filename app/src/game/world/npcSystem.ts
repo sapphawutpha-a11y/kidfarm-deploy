@@ -138,7 +138,7 @@ export class NpcManager {
   ) {
     const ids: AllNpcId[] = ['pha', ...NPC_IDS];
     ids.forEach((id, idx) => {
-      const shadow = scene.add.ellipse(0, 0, 11, 4, 0x2b2140, 0.22);
+      const shadow = scene.add.ellipse(0, 0, 12, 4.2, 0x241936, 0.28);
       const texKey = hasFrame(scene, `p_${id}_0_0`) ? `p_${id}_0_0` : 'p_f_0_0';
       const img = addImg(scene, 0, 0, texKey).setOrigin(0.5, 1).setScale(INV_SCALE);
       const zzz = scene.add

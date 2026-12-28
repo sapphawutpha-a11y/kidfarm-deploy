@@ -54,7 +54,7 @@ import {
   type PetKind,
 } from '../../core';
 import { itemIconSrc } from '../../assets';
-import { isThai, itemName, t, tList } from '../../i18n';
+import { itemName, t, tList } from '../../i18n';
 import type { ActivityPanels, PanelRenderer, UIManager } from '../../ui';
 import type { AudioManager } from '../audio/audio';
 import { isSolid, isWater } from '../world/map';
@@ -252,7 +252,7 @@ export class InteractionHandler {
           if (r.treasure) {
             const loot = r.loot as { money?: number; key?: string; n?: number } | undefined;
             const lootTxt = loot?.money
-              ? `+${loot.money.toLocaleString()} ${isThai() ? 'บาท' : 'THB'}`
+              ? `+${loot.money.toLocaleString()} ${t('act.currency_unit')}`
               : loot?.key
                 ? `${itemName(loot.key)}${(loot.n ?? 1) > 1 ? ` ×${loot.n}` : ''}`
                 : '';
@@ -617,13 +617,12 @@ export class InteractionHandler {
       const r = plant(s, tgt.tx, tgt.ty, this.h.getSeedType());
       if (r.ok) { this.h.audio.sfx('action'); this.h.after(true); }
       else {
-        const th = isThai();
         const msg = r.reason === 'starred'
           ? t('starred_blocked')
           : r.reason === 'season'
-            ? (th ? 'ปลูกผิดฤดู!' : 'Wrong season for this seed!')
+            ? t('act.wrong_season')
             : r.reason === 'noSeed'
-              ? (th ? 'ไม่มีเมล็ดพันธุ์นี้' : 'Out of seeds')
+              ? t('act.no_seed')
               : r.reason === 'tired'
                 ? t('tired')
                 : t('cant_here');
@@ -728,10 +727,10 @@ export class InteractionHandler {
       case 'phosopShrine': this.h.panels.openNpc('phosop'); return;
       case 'arena': this.h.activity.openArenaHub(); return;
       case 'signField':
-        this.h.ui.showSignPlate(isThai() ? 'แปลงผักแม่พลอย' : "Mae Ploy's Field", t('act.sign_field'));
+        this.h.ui.showSignPlate(t('act.sign_field_title'), t('act.sign_field'));
         return;
       case 'signOrchard':
-        this.h.ui.showSignPlate(isThai() ? 'สวนผลไม้ท้ายไร่' : 'Farm Orchard', t('act.sign_orchard'));
+        this.h.ui.showSignPlate(t('act.sign_orchard_title'), t('act.sign_orchard'));
         return;
       case 'signVillage': {
         const nf = nextFestival(s.time.day);
@@ -789,7 +788,7 @@ export class InteractionHandler {
         if (n) {
           this.h.audio.sfx('egg', { combo: this.nextPickupCombo() });
           scene.fx.spawnItemPop(scene.playerPos.x, scene.playerPos.y - 10, 'egg', scene.playerPos.x, scene.playerPos.y - 4);
-          this.h.ui.pushPickup('egg', isThai() ? 'ไข่ไก่' : 'Egg', n, itemIconSrc('egg:native|C|0'));
+          this.h.ui.pushPickup('egg', t('act.egg_item'), n, itemIconSrc('egg:native|C|0'));
         }
         this.h.after(true);
         return;
@@ -825,7 +824,7 @@ export class InteractionHandler {
       case 'barnSign': this.h.activity.openRanch(); return;
       case 'coopSign':
         this.h.ui.showSignPlate(
-          isThai() ? 'ป้ายเล้าไก่' : 'Coop Board',
+          t('act.coop_sign_title'),
           t('act.coop_sign', { clean: s.coop.clean, feed: totalFeed(s), trough: s.coop.trough }),
         );
         return;

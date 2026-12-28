@@ -54,7 +54,7 @@ export class PetSystem {
         const homeTile: [number, number] = kind === 'dog' ? [7, 7] : [6, 6];
         const [wx, wy] = nearestWalkable(this.map, homeTile[0], homeTile[1]);
         const tex = this.idleTex(kind);
-        const shadow = this.scene.add.ellipse(wx * TS + 8, wy * TS + 13, kind === 'dog' ? 11 : 9, 3.2, 0x2b2140, 0.22);
+        const shadow = this.scene.add.ellipse(wx * TS + 8, wy * TS + 13, kind === 'dog' ? 11.5 : 9.5, 3.4, 0x241936, 0.28);
         const img = addImg(this.scene, wx * TS + 8, wy * TS + 14, tex).setOrigin(0.5, 1).setScale(this.scaleFor(tex, kind));
         this.ents.set(kind, { kind, img, shadow, tx: wx * TS + 8, ty: wy * TS + 14, wait: 2, stuck: 0, anim: 0 });
       } else if (!owned && this.ents.has(kind)) {
