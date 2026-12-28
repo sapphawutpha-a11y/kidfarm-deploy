@@ -114,7 +114,7 @@ export class InteractionHandler {
       } else if (res.loved >= res.n) {
         this.h.ui.toast(isThai() ? 'สัตว์ทุกตัวได้รับความรักวันนี้แล้ว ♥' : 'All animals loved today ♥', 'good');
       } else {
-        this.h.ui.toast(isThai() ? `เรียกสัตว์ ${res.n - res.loved}/${res.n} ตัว` : `Summoned ${res.n - res.loved}/${res.n} animals`, 'good');
+        this.h.ui.toast(t('act.summon_animals', { n: res.n - res.loved, total: res.n }), 'good');
       }
       return;
     }
@@ -215,13 +215,13 @@ export class InteractionHandler {
       }
       case 'dig': {
         if (tool !== 'hoe') {
-          this.h.ui.toast(isThai() ? 'ต้องใช้จอบขุด' : 'Use a hoe to dig', 'bad');
+          this.h.ui.toast(t('act.need_hoe'), 'bad');
           return;
         }
         // R5-P2 #15 fix: check blacksmith busy + tired + show actual treasure loot name & icon
         if (toolBusy(s, 'hoe')) {
           this.h.audio.sfx('error');
-          this.h.ui.toast(isThai() ? 'จอบกำลังอัปเกรดอยู่ที่โรงตีเหล็ก' : 'Your hoe is being upgraded at the Smithy', 'bad');
+          this.h.ui.toast(t('act.hoe_upgrading'), 'bad');
           return;
         }
         const r = digAt(s, tgt.tx, tgt.ty);
@@ -237,7 +237,7 @@ export class InteractionHandler {
                 : '';
             const iconKey = loot?.key ? loot.key : 'coin';
             this.h.ui.toast(
-              `${isThai() ? 'เจอสมบัติชายหาด!' : 'Beach Treasure!'} ${lootTxt}`.trim(),
+              t('act.beach_treasure', { loot: lootTxt }).trim(),
               'good',
               itemIconSrc(iconKey)
             );
@@ -267,7 +267,7 @@ export class InteractionHandler {
         // R5-P2 #11 fix: explicit feedback when hammer is at smithy or out of stamina
         if (toolBusy(s, 'hammer')) {
           this.h.audio.sfx('error');
-          this.h.ui.toast(isThai() ? 'ค้อนกำลังอัปเกรดอยู่ที่โรงตีเหล็ก' : 'Your hammer is being upgraded at the Smithy', 'bad');
+          this.h.ui.toast(t('act.hammer_upgrading'), 'bad');
           return;
         }
         if (!useStamina(s, 'hammer')) {
@@ -296,7 +296,7 @@ export class InteractionHandler {
                 ? t('bag_chest_moved', { item: `${itemName(drop.key)} ×${drop.n}` })
                 : `${itemName(drop.key)} ×${drop.n}`;
             const msg = drop.partial
-              ? `${baseMsg} (${isThai() ? 'กระเป๋าและหีบเต็ม แร่โบนัสบางส่วนหล่นหาย' : 'bag & chest full — bonus ore lost'})`
+              ? t('act.mine_bonus_lost', { base: baseMsg })
               : baseMsg;
             this.h.ui.toast(msg, drop.partial ? 'bad' : 'good', itemIconSrc(drop.key));
           }
@@ -307,12 +307,12 @@ export class InteractionHandler {
         if (tool !== 'rod' || !tgt.waterKind) return;
         if (toolBusy(s, 'rod')) {
           this.h.audio.sfx('error');
-          this.h.ui.toast(isThai() ? 'เบ็ดตกปลากำลังอัปเกรดอยู่ที่โรงตีเหล็ก' : 'Your fishing rod is being upgraded at the Smithy', 'bad');
+          this.h.ui.toast(t('sys.rod_upgrading'), 'bad');
           return;
         }
         if (!useStamina(s, 'rod')) { this.h.ui.toast(t('tired'), 'bad'); return; }
         const fishId = rollFish(s, tgt.waterKind);
-        if (!fishId) { this.h.ui.toast(isThai() ? 'ไม่มีปลาในเวลานี้' : 'No fish here', 'bad'); return; }
+        if (!fishId) { this.h.ui.toast(t('act.no_fish_now'), 'bad'); return; }
         scene.startFishingVisual();
         this.h.activity.openFishingGame(fishId, scene.spirits.berryFollowing(s), () => {
           this.h.getScene()?.stopFishingVisual();
@@ -324,7 +324,7 @@ export class InteractionHandler {
         return this.handleField(s, scene, tgt, tool);
       case 'tree': {
         if (tool !== 'axe') {
-          this.h.ui.toast(isThai() ? 'ต้องใช้ขวานตัดไม้' : 'Use an axe to chop', 'bad');
+          this.h.ui.toast(t('act.need_axe'), 'bad');
           return;
         }
         scene.playToolAnim('axe', tgt.tx, tgt.ty);
@@ -347,7 +347,7 @@ export class InteractionHandler {
           const r = cleanCoop(s);
           this.h.audio.sfx(r.ok ? 'till' : 'error');
           this.h.ui.toast(
-            r.ok ? `${isThai() ? 'กวาดแล้ว' : 'Cleaned'} ${s.coop.clean}%` : t('already_clean'),
+            r.ok ? t('act.coop_cleaned', { pct: s.coop.clean }) : t('already_clean'),
             r.ok ? 'good' : '',
             itemIconSrc('broom') || undefined
           );
@@ -373,7 +373,7 @@ export class InteractionHandler {
       const r = giveMedicine(s, c);
       scene.playToolAnim('medicine', tgt.tx, tgt.ty);
       if (r.ok) scene.fx.spawnHeart(cp.x, cp.y - 12);
-      this.h.ui.toast(r.ok ? `${c.name} ♥` : (isThai() ? 'ไม่มียา/ไม่ป่วย' : 'Cannot medicate'), r.ok ? 'good' : 'bad', ckIc);
+      this.h.ui.toast(r.ok ? `${c.name} ♥` : t('act.cant_medicate'), r.ok ? 'good' : 'bad', ckIc);
       return this.h.after(true);
     }
     if (tool === 'hold') {
@@ -382,7 +382,7 @@ export class InteractionHandler {
         scene.playToolAnim('carry', tgt.tx, tgt.ty);
         if (r.hug) scene.fx.spawnHeart(cp.x, cp.y - 12);
         this.h.audio.sfx('cluck');
-        this.h.ui.toast(isThai() ? (r.hug ? `อุ้ม ${c.name} ♥` : `กำลังอุ้ม ${c.name}`) : (r.hug ? `Hugged ${c.name} ♥` : `Carrying ${c.name}`), 'good', ckIc);
+        this.h.ui.toast(t(r.hug ? 'act.hug_chicken' : 'act.carry_chicken', { name: c.name }), 'good', ckIc);
         this.h.after(true);
       }
       return;
@@ -396,7 +396,7 @@ export class InteractionHandler {
     } else {
       scene.fx.fxBurst('fx_sparkle', cp.x, cp.y - 10, 4, 0.16);
       this.h.ui.toast(
-        isThai() ? `${c.name} อารมณ์ดีแล้ววันนี้ ♥ (${hearts(c)}/10)` : `${c.name} is happy today ♥ (${hearts(c)}/10)`,
+        t('act.chicken_happy', { name: c.name, h: hearts(c) }),
         '',
         ckIc
       );
@@ -414,7 +414,7 @@ export class InteractionHandler {
       const r = medicateAnimal(s, a);
       scene.playToolAnim('medicine', tgt.tx, tgt.ty);
       if (r.ok) scene.fx.spawnHeart(ap.x, ap.y - 16);
-      this.h.ui.toast(r.ok ? `${a.name} ♥` : (isThai() ? 'ไม่มียา/ไม่ป่วย' : 'Cannot medicate'), r.ok ? 'good' : 'bad', anIc);
+      this.h.ui.toast(r.ok ? `${a.name} ♥` : t('act.cant_medicate'), r.ok ? 'good' : 'bad', anIc);
       return this.h.after(true);
     }
     if (tool === 'brush') {
@@ -426,13 +426,13 @@ export class InteractionHandler {
       if (r.ok) {
         scene.fx.spawnHeart(ap.x, ap.y - 18);
         this.h.ui.toast(
-          isThai() ? `แปรงขน ${a.name} สะอาดวิ้ง! ♥ (${animalHearts(a)}/10)` : `Brushed ${a.name} sparkling clean! ♥`,
+          t('act.animal_brushed', { name: a.name, h: animalHearts(a) }),
           'good',
           itemIconSrc('tool_brush') || anIc
         );
       } else {
         this.h.ui.toast(
-          isThai() ? `${a.name} แปรงขนสะอาดแล้ววันนี้ ✨` : `${a.name} is already brushed today ✨`,
+          t('act.animal_brushed_done', { name: a.name }),
           '',
           itemIconSrc('tool_brush') || anIc
         );
@@ -447,7 +447,7 @@ export class InteractionHandler {
         scene.fx.spawnHeart(ap.x, ap.y - 16);
         this.h.ui.toast(`${itemName(String(r.key ?? ''))} +1`, 'good', itemIconSrc(String(r.key ?? '')));
       } else {
-        this.h.ui.toast(isThai() ? `${a.name} ยังไม่พร้อมเก็บผลผลิต` : `${a.name} is not ready yet`, '', anIc);
+        this.h.ui.toast(t('act.animal_not_ready', { name: a.name }), '', anIc);
       }
       return this.h.after(true);
     }
@@ -466,7 +466,7 @@ export class InteractionHandler {
       scene.fx.spawnHeart(ap.x, ap.y - 18);
       this.h.audio.sfx('till');
       this.h.ui.toast(
-        isThai() ? `แปรงขน ${a.name} สะอาดวิ้ง! ✨` : `Brushed ${a.name} sparkling clean! ✨`,
+        t('act.animal_brushed_clean', { name: a.name }),
         'good',
         itemIconSrc('tool_brush') || anIc
       );
@@ -475,9 +475,7 @@ export class InteractionHandler {
     scene.playToolAnim('pet', tgt.tx, tgt.ty);
     scene.fx.fxBurst('fx_sparkle', ap.x, ap.y - 14, 4, 0.16);
     this.h.ui.toast(
-      isThai()
-        ? `${a.name} อารมณ์ดี ♥ (${animalHearts(a)}/10)${a.ready ? (a.kind === 'cow' ? ' · พร้อมรีดนม!' : ' · พร้อมตัดขน!') : ''}`
-        : `${a.name} is happy ♥ (${animalHearts(a)}/10)${a.ready ? (a.kind === 'cow' ? ' · Ready to milk!' : ' · Ready to shear!') : ''}`,
+      t(a.ready ? (a.kind === 'cow' ? 'act.animal_ready_milk' : 'act.animal_ready_shear') : 'act.animal_happy', { name: a.name, h: animalHearts(a) }),
       '',
       anIc
     );
@@ -486,7 +484,6 @@ export class InteractionHandler {
 
   private handlePet(s: GameState, scene: WorldScene, tgt: WorldActionTarget, tool: string): void {
     const pk = tgt.id as PetKind;
-    const th = isThai();
     const pName = t(`p42.pet_${pk}`);
     const pIc = itemIconSrc(`pet_${pk}`);
     const pp = scene.pets.getPos(pk) ?? { x: tgt.px, y: tgt.py };
@@ -501,7 +498,7 @@ export class InteractionHandler {
         return this.h.after(true);
       }
       this.h.audio.sfx('error');
-      this.h.ui.toast(th ? 'กำลังอุ้มสัตว์ตัวอื่นอยู่' : 'Already carrying an animal', 'bad', pIc);
+      this.h.ui.toast(t('act.already_carrying'), 'bad', pIc);
       return;
     }
 
@@ -512,7 +509,7 @@ export class InteractionHandler {
         scene.fx.spawnHeart(pp.x, pp.y - 12);
         this.h.audio.sfx('cluck');
         this.h.ui.toast(
-          th ? `ป้อนอาหาร${pName}แล้ว! ♥` : `Fed ${pName}! ♥`,
+          t('act.pet_fed', { name: pName }),
           'good',
           itemIconSrc('food_pet') || pIc
         );
@@ -521,10 +518,10 @@ export class InteractionHandler {
       this.h.audio.sfx('error');
       this.h.ui.toast(
         fr.reason === 'already'
-          ? (th ? `${pName} กินอาหารวันนี้แล้ว ♥` : `${pName} already ate today ♥`)
+          ? t('act.pet_fed_already', { name: pName })
           : fr.reason === 'starred'
             ? t('starred_blocked')
-            : (th ? 'ไม่มีอาหารสัตว์เลี้ยง (ซื้อได้ที่คลินิกหมอแพร)' : "Out of pet food (buy at Dr. Prae's Clinic)"),
+            : t('act.pet_no_food'),
         fr.reason === 'already' ? '' : 'bad',
         itemIconSrc('food_pet') || pIc
       );
@@ -543,9 +540,7 @@ export class InteractionHandler {
     scene.playToolAnim('pet', tgt.tx, tgt.ty);
     scene.fx.fxBurst('fx_sparkle', pp.x, pp.y - 10, 4, 0.16);
     this.h.ui.toast(
-      th
-        ? `${pName} ความสุข ${pt.happy}% · ${pt.fed ? 'อิ่มแล้ว' : 'ยังไม่กินข้าว'}`
-        : `${pName} happiness ${pt.happy}% · ${pt.fed ? 'Fed' : 'Hungry'}`,
+      t(pt.fed ? 'act.pet_status_fed' : 'act.pet_status_hungry', { name: pName, happy: pt.happy }),
       '',
       pIc
     );
@@ -567,7 +562,7 @@ export class InteractionHandler {
       if (toolBusy(s, tool)) {
         this.h.audio.sfx('error');
         this.h.ui.toast(
-          isThai() ? 'เครื่องมือนี้กำลังอัปเกรดอยู่ที่โรงตีเหล็ก' : 'This tool is being upgraded at the Smithy',
+          t('act.tool_upgrading'),
           'bad'
         );
         return;
@@ -633,7 +628,7 @@ export class InteractionHandler {
         }
       } else if (f?.crop) {
         const left = Math.max(1, CROPS[f.crop.type].days - f.crop.age);
-        this.h.ui.toast(isThai() ? `${t(`crops.${f.crop.type}`)} · อีก ${left} วัน` : `${t(`crops.${f.crop.type}`)} · ${left}d left`);
+        this.h.ui.toast(t('act.crop_days_left', { crop: t(`crops.${f.crop.type}`), days: left }));
       }
     }
   }
@@ -654,17 +649,16 @@ export class InteractionHandler {
       case 'tv': this.h.panels.openTvMenu(); return;
       case 'calendar': this.h.panels.openCalendar(); return;
       case 'diary': this.h.panels.openDiary(); return;
-      case 'decobox': this.h.ui.toast(isThai() ? 'เฟอร์นิเจอร์ในบ้านจัดวางไว้เรียบร้อยแล้ว' : 'House furniture is neatly arranged'); return;
+      case 'decobox': this.h.ui.toast(t('act.house_arranged')); return;
       case 'granary': this.h.panels.npcModals.openGranary(); return;
       case 'barnSite': this.h.panels.npcModals.openBarnSite(); return;
       case 'pier': this.h.activity.openPierModal(); return;
-      case 'hayBox': this.h.ui.toast(`${isThai() ? 'หญ้าแห้งในยุ้ง' : 'Hay silo'}: ${s.ranch.hay}`); return;
+      case 'hayBox': this.h.ui.toast(t('act.hay_silo', { n: s.ranch.hay })); return;
       case 'petBowl': {
-        const th = isThai();
         const curTool = tools[toolIdx] ?? 'hand';
         const targets: PetKind[] = (['dog', 'cat'] as PetKind[]).filter(k => petOwned(s, k));
         if (!targets.length) {
-          this.h.ui.toast(th ? 'ยังไม่ได้รับเลี้ยงสัตว์เลี้ยง' : 'You do not own a pet yet', 'bad');
+          this.h.ui.toast(t('act.no_pet_owned'), 'bad');
           return;
         }
         const fedNames: string[] = [];
@@ -686,7 +680,7 @@ export class InteractionHandler {
           scene.fx.spawnHeart(6.2 * 16, 5.2 * 16);
           this.h.audio.sfx('action');
           this.h.ui.toast(
-            th ? `เติมชามอาหารให้ ${fedNames.join(', ')} แล้ว! ♥` : `Filled bowl for ${fedNames.join(', ')}! ♥`,
+            t('act.bowl_filled', { names: fedNames.join(', ') }),
             'good',
             itemIconSrc('food_pet')
           );
@@ -697,12 +691,12 @@ export class InteractionHandler {
         } else if (missingFood) {
           this.h.audio.sfx('error');
           this.h.ui.toast(
-            th ? 'ไม่มีอาหารสัตว์เลี้ยงในกระเป๋า (ซื้อได้ที่คลินิกหมอแพร)' : "No pet food in bag (buy at Dr. Prae's Clinic)",
+            t('act.pet_no_food'),
             'bad'
           );
         } else {
           this.h.ui.toast(
-            th ? 'ชามอาหารเต็มแล้ว น้องกินครบทุกตัววันนี้ ♥' : 'All pets are already fed today ♥'
+            t('act.bowl_already_fed')
           );
         }
         return;
@@ -710,8 +704,8 @@ export class InteractionHandler {
       case 'siamsi': this.h.panels.npcModals.openSiamsi(); return;
       case 'phosopShrine': this.h.panels.openNpc('phosop'); return;
       case 'arena': this.h.activity.openArenaHub(); return;
-      case 'signField': this.h.ui.toast(isThai() ? 'แปลงผัก 10×10 · ใช้จอบ/บัว/เมล็ด เพื่อปลูกผัก' : '10×10 Crop Field · Use Hoe/Can/Seeds'); return;
-      case 'signOrchard': this.h.ui.toast(isThai() ? 'สวนผลไม้ (6 หลุม) · ซื้อต้นกล้าที่ร้านยายภามาปลูกเก็บผลซ้ำได้' : 'Fruit Orchard (6 plots) · Buy saplings at Grandma Pha’s shop'); return;
+      case 'signField': this.h.ui.toast(t('act.sign_field')); return;
+      case 'signOrchard': this.h.ui.toast(t('act.sign_orchard')); return;
       case 'signVillage': {
         const nf = nextFestival(s.time.day);
         const fname = t(`p42.${nf.key}`);
@@ -724,7 +718,7 @@ export class InteractionHandler {
               ? t('sign_village_fest_tomorrow', { name: label, season, date: nf.date })
               : t('sign_village_fest_next', { name: label, season, date: nf.date, days: nf.daysUntil });
         this.h.ui.dialog([msg], {
-          name: isThai() ? 'ป้ายประกาศหมู่บ้าน' : 'Village Notice',
+          name: t('act.sign_village_title'),
           portrait: itemIconSrc('icon_festival') || itemIconSrc('board_calendar') || '',
         });
         return;
@@ -745,7 +739,7 @@ export class InteractionHandler {
           const r = cleanCoop(s);
           this.h.audio.sfx(r.ok ? 'till' : 'error');
           this.h.ui.toast(
-            r.ok ? `${isThai() ? 'กวาดแล้ว' : 'Cleaned'} ${s.coop.clean}%` : t('already_clean'),
+            r.ok ? t('act.coop_cleaned', { pct: s.coop.clean }) : t('already_clean'),
             r.ok ? 'good' : '',
             itemIconSrc('broom') || undefined
           );
@@ -754,7 +748,7 @@ export class InteractionHandler {
           const n = fillTrough(s);
           this.h.audio.sfx(n ? 'action' : 'error');
           this.h.ui.toast(
-            n ? `${isThai() ? 'เติมอาหาร' : 'Filled'} +${n}` : (isThai() ? 'รางเต็ม/อาหารหมด' : 'Full or no feed'),
+            n ? t('act.trough_filled', { n }) : t('act.trough_full_or_empty'),
             n ? 'good' : '',
             n ? itemIconSrc('feed') : undefined
           );
@@ -764,7 +758,7 @@ export class InteractionHandler {
       }
       case 'nest': {
         const n = collectNest(s);
-        if (n) { this.h.audio.sfx('egg'); this.h.ui.toast(`${isThai() ? 'เก็บไข่' : 'Eggs'} +${n}`, 'good', itemIconSrc('egg:native|C|0')); }
+        if (n) { this.h.audio.sfx('egg'); this.h.ui.toast(t('act.eggs_collected', { n }), 'good', itemIconSrc('egg:native|C|0')); }
         this.h.after(true);
         return;
       }
@@ -788,12 +782,12 @@ export class InteractionHandler {
         scene.playToolAnim('feed');
         const n = fillBarnTrough(s);
         this.h.audio.sfx(n ? 'action' : 'error');
-        this.h.ui.toast(n ? `${isThai() ? 'เติมหญ้าแห้ง' : 'Added hay'} +${n}` : (isThai() ? 'รางเต็ม/หญ้าหมด' : 'Full or no hay'), n ? 'good' : '', n ? itemIconSrc('hay') : undefined);
+        this.h.ui.toast(n ? t('act.hay_filled', { n }) : t('act.hay_full_or_empty'), n ? 'good' : '', n ? itemIconSrc('hay') : undefined);
         this.h.after(true);
         return;
       }
       case 'barnSign': this.h.activity.openRanch(); return;
-      case 'coopSign': this.h.ui.toast(isThai() ? `เล้าไก่ · สะอาด ${s.coop.clean}% · ถังอาหาร ${totalFeed(s)} · ราง ${s.coop.trough}` : `Coop · Clean ${s.coop.clean}% · Feed ${totalFeed(s)} · Trough ${s.coop.trough}`); return;
+      case 'coopSign': this.h.ui.toast(t('act.coop_sign', { clean: s.coop.clean, feed: totalFeed(s), trough: s.coop.trough })); return;
       case 'orchard':
         this.h.panels.house.openOrchard(o.idx ?? 0);
         return;
@@ -818,7 +812,6 @@ export class InteractionHandler {
       this.h.activity.openMachine(kind);
       return;
     }
-    const th = isThai();
     const res = collectMachine(s, kind);
     if (res.collected.length > 0) {
       this.h.audio.sfx('egg');
@@ -832,8 +825,8 @@ export class InteractionHandler {
       this.h.audio.sfx('error');
       this.h.ui.toast(
         res.collected.length > 0
-          ? (th ? 'กระเป๋าเต็ม! ที่เหลือยังอยู่บนเครื่อง' : 'Bag full! Remaining items stay on machine')
-          : (th ? 'กระเป๋าเต็ม! เคลียร์ช่องก่อนเก็บของจากเครื่อง' : 'Bag full! Clear space to collect'),
+          ? t('act.machine_bag_full_some')
+          : t('act.machine_bag_full_none'),
         'bad',
       );
     }

@@ -68,7 +68,7 @@ import {
   type SaveOverview,
   type UIHostCallbacks,
 } from '../../ui';
-import { AudioManager } from '../audio/audio';
+import { AudioManager, type FootstepSurface } from '../audio/audio';
 import { InputManager } from '../input/input';
 import { PowerManager } from '../power/power';
 import { AdaptiveQualityController, type QualityPref } from '../power/quality';
@@ -372,35 +372,24 @@ export class GameController {
       () => document.removeEventListener('visibilitychange', onVisChange)
     );
     Cloud.onStorageError = () => {
-      this.ui.toast(
-        isThai() ? 'พื้นที่เก็บข้อมูลเบราว์เซอร์เต็ม (ซิงก์คลาวด์อาจไม่สมบูรณ์)' : 'Browser storage full (cloud sync metadata may be incomplete)',
-        'bad'
-      );
+      this.ui.toast(t('sys.storage_full_cloud'), 'bad');
     };
     Cloud.onExternalChange = () => {
-      this.ui.toast(
-        isThai()
-          ? 'พบการบันทึกจากแท็บอื่น — หยุดซิงก์แท็บนี้ไว้ชั่วคราว กรุณารีเฟรชหน้าเพื่อซิงก์ล่าสุด'
-          : 'Save updated in another tab — autosync paused here; please reload to stay in sync',
-        'bad'
-      );
+      this.ui.toast(t('sys.tab_conflict'), 'bad');
     };
     Cloud.onSyncError = err => {
       this.ui.toast(
-        err === 'auth_expired'
-          ? (isThai() ? 'เซสชันคลาวด์หมดอายุ — กรุณาเข้าสู่ระบบใหม่' : 'Cloud session expired — please sign in again')
-          : isThai()
-            ? 'ซิงก์เซฟคลาวด์ไม่สำเร็จ — เซฟในเครื่องยังปลอดภัย'
-            : 'Cloud sync failed — local save is safe',
+        err === 'auth_expired' ? t('sys.session_expired') : t('sys.cloud_sync_fail'),
         'bad'
       );
     };
     Cloud.onConflict = () => {
-      // Phase 5.2.10: NEVER overwrite Local on cloud 409; alert player and open Save Manager to choose safely.
       this.ui.toast(t('save_mgr.cloud_conflict_toast'), 'bad');
       void this.openSaveManager(true);
     };
-    maybeInstallQaHook(this);
+    if (import.meta.env.DEV) {
+      maybeInstallQaHook(this);
+    }
   }
 
   private lastLocalCorrupt = false;
@@ -734,10 +723,7 @@ export class GameController {
       return;
     }
     if (!local) {
-      this.ui.toast(
-        isThai() ? 'ยังไม่มีเซฟในเครื่อง — กด "เริ่มเกมใหม่" เพื่อเริ่มเล่นได้เลย' : 'No local save found — tap "New Game" to start',
-        'bad'
-      );
+      this.ui.toast(t('sys.no_local_save'), 'bad');
       this.title.refreshIfVisible();
       return;
     }
@@ -750,7 +736,7 @@ export class GameController {
   async continueCloud(): Promise<void> {
     this.audio.unlock();
     if (!Cloud.user) {
-      this.ui.toast(isThai() ? 'กรุณาเข้าสู่ระบบคลาวด์ก่อน' : 'Please sign in to Cloud first', 'bad');
+      this.ui.toast(t('sys.sign_in_cloud_first'), 'bad');
       return;
     }
     const user = Cloud.user;
@@ -780,12 +766,7 @@ export class GameController {
         const st = deserialize(cacheRaw);
         this.setActiveSaveMode('cloud');
         titleEl?.classList.add('hidden');
-        this.ui.toast(
-          isThai()
-            ? 'ออฟไลน์ — โหลดเซฟคลาวด์จากแคชในเครื่อง (จะซิงก์เมื่อต่อเน็ต)'
-            : 'Offline — loaded cached cloud save (will sync when online)',
-          ''
-        );
+        this.ui.toast(t('sys.offline_cloud_cache'), '');
         this.resume(st);
         return;
       }
@@ -810,10 +791,7 @@ export class GameController {
         }
       }
     }
-    this.ui.toast(
-      isThai() ? 'ยังไม่มีเซฟบนคลาวด์ — กด "เริ่มเกมใหม่" แล้วเลือกคลาวด์ได้เลย' : 'No cloud save found yet — tap "New Game" and pick Cloud',
-      'bad'
-    );
+    this.ui.toast(t('sys.no_cloud_save'), 'bad');
     this.title.refreshIfVisible();
   }
 
@@ -955,7 +933,7 @@ export class GameController {
           onDoorEntered: room => this.onDoorEntered(room),
           onToast: (m, k, ic) => this.ui.toast(m, k, ic),
           onSfx: n => this.audio.sfx(n),
-          onFootstep: run => this.audio.footstep(run),
+          onFootstep: run => this.audio.footstep(run, this.detectFootstepSurface()),
           onEmergencySave: () => { if (this.s) void this.saveNow(true); },
           onReady: () => {
             this.scene = worldScene;
@@ -973,7 +951,7 @@ export class GameController {
             noteFloor(this.s, next);
             this.scene.enterMineFloor(this.s, next);
             this.ui.refreshHUD();
-            this.ui.toast(`${isThai() ? 'ลงสู่ชั้น' : 'Floor'} ${next}`, 'good', itemIconSrc('ladder') || undefined);
+            this.ui.toast(t('sys.mine_floor', { n: next }), 'good', itemIconSrc('ladder') || undefined);
           },
           onMineChest: () => {
             if (!this.s || !this.scene) return;
@@ -1067,9 +1045,33 @@ export class GameController {
       });
   }
 
+  private detectFootstepSurface(): FootstepSurface {
+    const sc = this.scene;
+    if (!sc) return 'grass';
+    if (sc.room === 'mine') return 'stone';
+    if (sc.room !== 'out') return 'wood';
+    const tx = Math.floor(sc.playerPos.x / 16);
+    const ty = Math.floor(sc.playerPos.y / 16);
+    const tile = sc.map.ground[ty]?.[tx];
+    if (tile === 'bridge' || tile === 'dock') return 'bridge';
+    if (tile === 'sand') return 'sand';
+    if (tile === 'path' || tile === 'plaza' || tile === 'stone') return 'stone';
+    return 'grass';
+  }
+
+  private syncAmbient(): void {
+    if (!this.s) return;
+    this.audio.setAmbientContext({
+      room: this.scene?.room ?? 'house',
+      hour: Math.floor((((this.s.time.min % 1440) + 1440) % 1440) / 60),
+      weather: this.s.weather.today,
+    });
+  }
+
   private onDoorEntered(room: string): void {
     if (room !== 'out' && this.sprinklerMoveMode) this.cancelSprinklerMove();
     while (this.ui.hasDialog()) this.ui.advanceDialog();
+    this.syncAmbient();
     if (room === 'mine') {
       this.audio.music('mine');
       if (this.s) {
@@ -1172,7 +1174,7 @@ export class GameController {
   private useMineBomb(): void {
     const s = this.s;
     if (!s || !this.scene || this.scene.room !== 'mine') {
-      this.ui.toast(isThai() ? 'ใช้ระเบิดได้เฉพาะในเหมือง' : 'Bombs work only inside the mine', 'bad');
+      this.ui.toast(t('sys.bomb_mine_only'), 'bad');
       return;
     }
     const cx = Math.floor(this.scene.playerPos.x / 16);
@@ -1188,7 +1190,7 @@ export class GameController {
     if (!took.ok) {
       this.audio.sfx('error');
       this.ui.toast(
-        took.reason === 'starred' ? t('starred_blocked') : (isThai() ? 'ไม่มีระเบิด' : 'No bombs'),
+        took.reason === 'starred' ? t('starred_blocked') : t('sys.no_bombs'),
         'bad'
       );
       return;
@@ -1249,7 +1251,7 @@ export class GameController {
         (e instanceof DOMException && (e.name === 'QuotaExceededError' || e.code === 22)) ||
         (e instanceof Error && /quota/i.test(e.message));
       const msg = isQuota
-        ? (isThai() ? 'พื้นที่เก็บข้อมูลเต็ม ลบเซฟสำรองหรือเคลียร์แคชก่อนบันทึก' : 'Storage full — clear space before saving')
+        ? t('sys.storage_full_save')
         : `Save failed: ${e instanceof Error ? e.message : String(e)}`;
       this.ui.toast(msg, 'bad');
     }
@@ -1302,9 +1304,7 @@ export class GameController {
           this.lastCloudUpdatedAt = new Date().toISOString();
           if (Cloud.pausedByTab) {
             this.ui.toast(
-              isThai()
-                ? 'นำเข้าเซฟลงแคชคลาวด์แล้ว (ซิงก์หยุดชั่วคราวเพราะเปิดหลายแท็บ)'
-                : 'Imported to cloud cache (sync paused due to another active tab)',
+              t('sys.import_cloud_paused'),
               'bad'
             );
           } else if (Cloud.epoch === expectedEpoch && Cloud.user === user) {
@@ -1357,7 +1357,9 @@ export class GameController {
   update(dt: number): void {
     if (!Number.isFinite(dt) || dt <= 0) return;
     if (!this.s || !this.playing || this.sleeping || this.webglLost) return;
-    if (this.ui.isBlocking()) return;
+    const blocking = this.ui.isBlocking();
+    this.audio.setDucking(blocking);
+    if (blocking) return;
     if (this.power.isPausedByFocus(this.pauseOnBlur)) return;
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
 
@@ -1386,6 +1388,7 @@ export class GameController {
     const tenMin = Math.floor(this.s.time.min / 10);
     if (tenMin !== this.lastHudMin) {
       this.lastHudMin = tenMin;
+      this.syncAmbient();
       this.ui.refreshHUD();
       if (autosaveDue(this.s)) void this.saveNow(true, true);
     }
@@ -1423,7 +1426,7 @@ export class GameController {
     if (this.s.player.stamina <= 0) {
       this.audio.sfx('error');
       this.ui.toast(
-        isThai() ? 'พลังกายหมดแล้ว พักผ่อนหรือกินอาหารก่อนออกเรือ' : 'Out of stamina — eat or rest before sailing out',
+        t('sys.out_of_stamina_sail'),
         'bad'
       );
       return;
@@ -1432,7 +1435,7 @@ export class GameController {
     if (toolBusy(this.s, 'rod')) {
       this.audio.sfx('error');
       this.ui.toast(
-        isThai() ? 'เบ็ดตกปลากำลังอัปเกรดอยู่ที่โรงตีเหล็ก' : 'Your fishing rod is being upgraded at the Smithy',
+        t('sys.rod_upgrading'),
         'bad'
       );
       return;
@@ -1546,7 +1549,7 @@ export class GameController {
 
   enterArrange(preselectId?: string): void {
     if (this.scene?.room !== 'house') {
-      this.ui.toast(isThai() ? 'จัดเฟอร์นิเจอร์ได้เฉพาะในบ้าน' : 'Arrange mode is inside your house', 'bad');
+      this.ui.toast(t('sys.arrange_house_only'), 'bad');
       return;
     }
     this.arrange?.enter(preselectId);
@@ -1557,7 +1560,7 @@ export class GameController {
     this.syncTools();
     const overflow = enforceBag(this.s);
     if (overflow.length) {
-      this.ui.toast(isThai() ? `กระเป๋าเต็ม ย้ายของเข้าตู้ ${overflow.length} รายการ` : `Bag full — moved ${overflow.length} item(s) to chest`);
+      this.ui.toast(t('sys.bag_overflow_chest', { n: overflow.length }));
     }
     this.ui.refreshHUD();
     if (changed) this.scene?.refreshWorld(this.s);
@@ -1629,7 +1632,7 @@ export class GameController {
     const [curSx, curSy] = getSprinklerTile(this.s);
     if (!canPlaceSprinklerAt(this.scene.map, this.s, tx, ty, [Math.floor(curSx), Math.floor(curSy)])) {
       this.audio.sfx('error');
-      this.ui.toast(isThai() ? 'วางตรงนี้ไม่ได้ (ติดสิ่งกีดขวาง/น้ำ/พืช)' : 'Cannot place sprinkler here', 'bad');
+      this.ui.toast(t('sys.sprinkler_blocked'), 'bad');
       return;
     }
     this.s.p42.sprinklerPos = [tx + 0.5, ty + 0.85];

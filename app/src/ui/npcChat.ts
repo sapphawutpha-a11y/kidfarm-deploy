@@ -56,7 +56,7 @@ const PERSONAL: Record<AllNpcId, [string, string]> = {
   cook: ['ฝันอยากเปิดเทศกาลอาหารของหมู่บ้านสักครั้ง ของโปรดคือฟักทองสดและไข่เกรด S', 'I dream of hosting a village food festival. Fresh pumpkins and Grade S eggs always delight me!'],
   teller: ['สายลมฤดูใบไม้ผลิมักพัดข่าวดีมาเสมอ หากนำมูนสโตนหรือข้าวปั้นรวงทองมาฝากจะดีใจมากเลย', 'Spring breezes always bring good omens. Moonstones and golden rice balls delight me most!'],
   rancher: ['ลุงรักเสียงกระดิ่งวัวตอนเช้าที่สุด ถ้านม ขนแกะ ชีส หรือไข่เจียวมาฝากลุงก็ยินดีเสมอ', 'Morning cowbells are my favorite sound. Milk, wool, cheese, and omelettes are always welcome!'],
-  carpenter: ['กลิ่นขี้เลื่อยไม้ใหม่ๆ มันทำให้มีไฟทำงานนะ ชอบท่อนซุง ข้าวปั้น และไข่เจียว — วันอังคารร้านหยุดออกเดินเล่นในหมู่บ้าน', 'Fresh cedar shavings keep me energized! I love logs, rice balls, and omelettes — Tuesdays are my day off.'],
+  carpenter: ['กลิ่นขี้เลื่อยไม้ใหม่ๆ มันทำให้มีไฟทำงานนะ ชอบท่อนซุง ข้าวปั้น และไข่เจียว ส่วนวันอังคารร้านหยุดออกเดินเล่นในหมู่บ้าน', 'Fresh cedar shavings keep me energized! I love logs, rice balls, and omelettes — Tuesdays are my day off.'],
   phosop: ['ขอให้ผืนดินอุดมสมบูรณ์และพืชผลงอกงาม ข้าชอบข้าวปั้นรวงทอง ข้าวต้มปลา และข้าวไข่เจียวที่ปรุงด้วยใจ', 'May your soil stay rich and your harvests bright. Rice dishes cooked with care please me most.'],
   courier: ['ปั่นจักรยานส่งของทุกวันทำให้ได้เห็นรอยยิ้มของทุกคน ของโปรดผมคือข้าวปั้นรวงทองกับนมสดครับ', 'Delivering parcels by bike lets me see everyone’s smiles — my favorites are golden rice balls and fresh milk!'],
 };

@@ -1802,7 +1802,7 @@ export class ActivityPanels {
       hideMoney: true,
       onClose: () => {
         if (!b.done && !replacing) {
-          this.ui.toast(th ? 'ออกกลางศึก — เสียค่าเข้าสังเวียนแล้ว' : 'Left match early — entry fee forfeited', 'bad');
+          this.ui.toast(th ? 'ออกกลางศึก เสียค่าเข้าสังเวียนแล้ว' : 'Left match early, entry fee forfeited', 'bad');
         }
       },
     });

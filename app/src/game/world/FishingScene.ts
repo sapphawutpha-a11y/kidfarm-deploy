@@ -972,7 +972,7 @@ export class FishingScene extends Phaser.Scene {
     if (this.keyDownHandler) return;
     this.keyDownHandler = (e: KeyboardEvent) => {
       if (e.repeat) return;
-      if (e.code === 'F9') {
+      if (import.meta.env.DEV && e.code === 'F9') {
         e.preventDefault();
         this.debugOpen = !this.debugOpen;
         this.refreshHudMeta();
