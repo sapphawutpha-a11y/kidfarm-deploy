@@ -14,7 +14,7 @@ import { $, esc, type DialogState, type ModalOptions, type NotifEntry, type Port
 import { coalesceNotif } from './notifUtils';
 import { pxIcon } from './pixelIcons';
 
-export const APP_VERSION = 'v5.4.1';
+export const APP_VERSION = 'v5.4.2';
 
 const SVG_LUCK =
   '<svg class="luck-ic" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="8.5" r="5.5" fill="#d9c2ff" stroke="currentColor" stroke-width="1.6"/><path d="M8 6.5a2.4 2.4 0 0 1 2.2-1.2" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/><path d="M6.2 14.5h7.6l1 2.5H5.2z" fill="#b47a44" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -190,7 +190,6 @@ export class UIManager {
       <button id="tBike420" class="hidden" type="button" aria-hidden="true"><img id="tBikeImg420" alt=""></button>
 
       <div id="signPlate" class="hidden" role="status"></div>
-      <div id="pickupFeed" aria-live="polite"></div>
       <div id="save42" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M5 3h11l3 3v15H5z" fill="#f6cc5f" stroke="#3a2214" stroke-width="1.8" stroke-linejoin="round"/><rect x="8" y="4" width="7" height="5" fill="#fff8ee" stroke="#3a2214" stroke-width="1.3"/><rect x="8" y="13" width="8" height="6" fill="#fff8ee" stroke="#3a2214" stroke-width="1.3"/></svg></div>
       <div id="fade"></div>
     `;
@@ -1225,32 +1224,52 @@ export class UIManager {
     $('#signPlate')?.classList.add('hidden');
   }
 
-  /** Phase 5.4.0 Bottom-left batched item pickup feed (merges repeated pickups into a single row). */
+  /** Phase 5.4.2 Batched item pickup notification merged cleanly inside top-right #toasts (never hidden behind D-pad). */
   pushPickup(key: string, label: string, qty = 1, icon?: string): void {
-    const feed = $('#pickupFeed');
     const ic = icon || TOAST_OK_SVG;
+    const s = this.host?.getState();
     this.pushNotif(`${label} +${qty}`, 'good', 'farm', ic);
-    if (!feed) return;
-    const existing = Array.from(feed.children).find(
-      c => (c as HTMLElement).dataset.pkey === key
-    ) as (HTMLElement & { _qty?: number; _t?: ReturnType<typeof setTimeout> }) | undefined;
+    if (s?.settings?.toasts === false) return;
+    const box = $('#toasts');
+    if (!box) return;
+    const dur = 3200;
+    const kill = (el: HTMLElement & { _t?: ReturnType<typeof setTimeout> }) => {
+      if (!el.isConnected) return;
+      clearTimeout(el._t);
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 180);
+    };
+    const existing = Array.from(box.children).find(
+      el => (el as HTMLElement).dataset.pkey === key
+    ) as (HTMLElement & { _t?: ReturnType<typeof setTimeout>; _c?: number }) | undefined;
     if (existing) {
-      existing._qty = (existing._qty ?? 1) + qty;
-      const lbl = existing.querySelector('.pf-lbl');
-      if (lbl) lbl.textContent = `${label} ×${existing._qty}`;
+      existing._c = (existing._c ?? 1) + qty;
+      const tmsg = existing.querySelector('.tmsg');
+      if (tmsg) tmsg.textContent = label;
+      const cnt = existing.querySelector('.tcnt');
+      if (cnt) {
+        cnt.textContent = `×${existing._c}`;
+        cnt.classList.remove('hidden');
+      }
       clearTimeout(existing._t);
-      existing._t = setTimeout(() => existing.remove(), 3200);
+      existing._t = setTimeout(() => kill(existing), dur);
       return;
     }
-    const row = document.createElement('div') as HTMLElement & { _qty?: number; _t?: ReturnType<typeof setTimeout> };
-    row.className = 'pf-row';
-    row.dataset.pkey = key;
-    row._qty = qty;
-    row.innerHTML = `<img src="${ic}" alt=""><span class="pf-lbl"></span>`;
-    row.querySelector('.pf-lbl')!.textContent = qty > 1 ? `${label} ×${qty}` : `${label} +1`;
-    feed.appendChild(row);
-    while (feed.children.length > 4) feed.firstElementChild?.remove();
-    row._t = setTimeout(() => row.remove(), 3200);
+    const el = document.createElement('div') as HTMLElement & { _t?: ReturnType<typeof setTimeout>; _c?: number };
+    el.className = 'toast t34 good';
+    el.dataset.pkey = key;
+    el.dataset.msg = `${label} +${qty}`;
+    el._c = qty;
+    el.setAttribute('role', 'status');
+    el.innerHTML = `<img class="tic" src="${ic}" alt=""><span class="tmsg"></span><span class="tcnt${qty > 1 ? '' : ' hidden'}">${qty > 1 ? `×${qty}` : ''}</span><button type="button" class="tx" aria-label="close">×</button>`;
+    el.querySelector('.tmsg')!.textContent = qty > 1 ? label : `${label} +1`;
+    el.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      kill(el);
+    });
+    box.appendChild(el);
+    while (box.children.length > 2) box.firstElementChild?.remove();
+    el._t = setTimeout(() => kill(el), dur);
   }
 
   private fadeTimerCleanup: ReturnType<typeof setTimeout> | null = null;
@@ -1261,7 +1280,7 @@ export class UIManager {
     if (this.fadeTimerIn) { clearTimeout(this.fadeTimerIn); this.fadeTimerIn = null; }
     if (this.fadeTimerOut) { clearTimeout(this.fadeTimerOut); this.fadeTimerOut = null; }
     if (this.fadeTimerCleanup) { clearTimeout(this.fadeTimerCleanup); this.fadeTimerCleanup = null; }
-    f.classList.remove('iris');
+    f.classList.remove('door');
     f.classList.add('on');
     this.fadeTimerIn = setTimeout(() => {
       this.fadeTimerIn = null;
@@ -1276,14 +1295,14 @@ export class UIManager {
     }, 280);
   }
 
-  /** Phase 5.4.0 Crisp 240ms circular Iris Wipe transition for entering/exiting doors. */
+  /** Phase 5.4.2 Fast 140ms smooth full-screen cross-fade for entering/exiting doors (no black circle!). */
   fadeIris(cb: () => void): void {
     const f = $('#fade');
     if (!f) { cb(); return; }
     if (this.fadeTimerIn) { clearTimeout(this.fadeTimerIn); this.fadeTimerIn = null; }
     if (this.fadeTimerOut) { clearTimeout(this.fadeTimerOut); this.fadeTimerOut = null; }
     if (this.fadeTimerCleanup) { clearTimeout(this.fadeTimerCleanup); this.fadeTimerCleanup = null; }
-    f.classList.add('iris');
+    f.classList.add('door');
     void f.offsetWidth;
     f.classList.add('on');
     this.fadeTimerIn = setTimeout(() => {
@@ -1296,10 +1315,10 @@ export class UIManager {
           f.classList.remove('on');
           this.fadeTimerCleanup = setTimeout(() => {
             this.fadeTimerCleanup = null;
-            f.classList.remove('iris');
-          }, 260);
-        }, 70);
+            f.classList.remove('door');
+          }, 160);
+        }, 40);
       }
-    }, 240);
+    }, 140);
   }
 }

@@ -154,27 +154,28 @@ export class ActionFxManager {
     });
   }
 
-  /** Phase 5.4.0 Diegetic floating world text (replaces noisy toast spam for status/gains). */
+  /** Phase 5.4.0 Compact diegetic micro-label above world entities (scaled to ~3.6 world px so zoomed camera keeps it dainty). */
   spawnFloatingText(x: number, y: number, text: string, color = '#fff8ee'): void {
     this.fxCount++;
     const label = this.scene.add
       .text(x, y, text, {
-        fontFamily: 'Chakra Petch, Mitr, sans-serif',
-        fontSize: '9px',
+        fontFamily: '"Chakra Petch", Mitr, sans-serif',
+        fontSize: '18px',
         fontStyle: 'bold',
         color,
         stroke: '#3a2214',
-        strokeThickness: 2.5,
-        resolution: 4,
+        strokeThickness: 3.5,
+        resolution: 2,
       })
       .setOrigin(0.5, 1)
+      .setScale(0.20)
       .setDepth(146800);
     label.texture?.setFilter(Phaser.Textures.FilterMode.LINEAR);
     this.scene.tweens.add({
       targets: label,
-      y: y - 15,
+      y: y - 11,
       alpha: 0,
-      duration: 780,
+      duration: 720,
       ease: 'Cubic.easeOut',
       onComplete: () => label.destroy(),
     });

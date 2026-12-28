@@ -20,8 +20,7 @@ const SHOP_SIGNS: Array<[string, number, number]> = [
 const LANTERN_ANCHORS: Array<[number, number]> = [
   [5, 4.5], [13, 4.5], [26, 5.5], [36, 6.2], [43, 6.2], [49, 6.2],
   [36, 17.2], [42, 17.2], [59, 15.2], [29, 16.2], [22, 16.2],
-  [40, 11], [44, 11], [48, 17.2], [66, 24.5], [36, 24.5],
-  [72, 3.8], [9, 8.2], [19, 15.2],
+  [72, 3.8],
 ];
 
 interface SignEntry {
@@ -342,7 +341,7 @@ export class WorldAmbiance {
       const l = this.lanterns[i];
       if (l.visible !== showLights) l.setVisible(showLights);
       if (showLights) {
-        const flicker = 0.56 + Math.sin(tSec * 2.3 + i * 1.17) * 0.08;
+        const flicker = 0.36 + Math.sin(tSec * 2.3 + i * 1.17) * 0.05;
         l.setAlpha(flicker * lightRamp);
       }
     }

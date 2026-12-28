@@ -120,10 +120,9 @@ input, select, textarea { font-size: 16px; touch-action: manipulation; } /* iOS 
 .field { display: flex; flex-direction: column; gap: 4px; text-align: left; margin: 8px 0 12px; }
 .field input { border: 2.5px solid var(--ink); border-radius: 12px; padding: 8px 12px; font: inherit; background: #fff; user-select: text; -webkit-user-select: text; }
 
-#fade { position: fixed; inset: 0; background: #22162e; opacity: 0; pointer-events: none; transition: opacity 0.28s; z-index: 95; }
+#fade { position: fixed; inset: 0; background: #22162e; opacity: 0; pointer-events: none; transition: opacity 0.28s ease-out; z-index: 95; }
 #fade.on { opacity: 1; }
-#fade.iris { opacity: 1; clip-path: circle(120% at 50% 50%); transition: clip-path 0.24s cubic-bezier(0.4, 0, 0.2, 1); }
-#fade.iris.on { clip-path: circle(0% at 50% 50%); }
+#fade.door { transition: opacity 0.14s ease-out; }
 
 #save42 {
   position: fixed;

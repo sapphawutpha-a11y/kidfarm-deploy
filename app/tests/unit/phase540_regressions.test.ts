@@ -7,9 +7,9 @@ import { APP_VERSION, UIManager, pxIcon, PIXEL_ICON_URI } from '../../src/ui';
 const APP_ROOT = resolve(__dirname, '../..');
 const readApp = (rel: string): string => readFileSync(resolve(APP_ROOT, rel), 'utf8');
 
-describe('v5.4.1 Phase 2 Regressions — 9-Slice Teak UI, Offline Thai Pixel Font, Diegetic UI & Game Feel', () => {
-  it('1. APP_VERSION is v5.4.1 and OFL Chakra Petch font + 9-Slice wood frame + pixel icons are bundled', () => {
-    expect(APP_VERSION).toBe('v5.4.1');
+describe('v5.4.2 Phase 2 Regressions — 9-Slice Teak UI, Offline Thai Pixel Font, Diegetic UI & Game Feel', () => {
+  it('1. APP_VERSION is v5.4.2 and OFL Chakra Petch font + 9-Slice wood frame + pixel icons are bundled', () => {
+    expect(APP_VERSION).toBe('v5.4.2');
     expect(existsSync(resolve(APP_ROOT, 'public/assets/fonts/ChakraPetch-SemiBold.ttf'))).toBe(true);
     expect(existsSync(resolve(APP_ROOT, 'public/assets/fonts/ChakraPetch-Bold.ttf'))).toBe(true);
     expect(existsSync(resolve(APP_ROOT, 'public/assets/fonts/OFL-ChakraPetch.txt'))).toBe(true);
@@ -19,7 +19,7 @@ describe('v5.4.1 Phase 2 Regressions — 9-Slice Teak UI, Offline Thai Pixel Fon
     }
   });
 
-  it('2. Styles use Chakra Petch, tiled 9-Slice teak wood (round, no stretch), Iris Wipe, and zero backdrop-filter', () => {
+  it('2. Styles use Chakra Petch, tiled 9-Slice teak wood (round, no stretch), smooth door fade (no black circle), and zero backdrop-filter', () => {
     const tokens = readApp('src/styles/tokens.css');
     const base = readApp('src/styles/base.css');
     const modals = readApp('src/styles/modals.css');
@@ -30,8 +30,8 @@ describe('v5.4.1 Phase 2 Regressions — 9-Slice Teak UI, Offline Thai Pixel Fon
     expect(allCss).not.toMatch(/backdrop-filter/i);
     expect(modals).toContain('border-image: var(--ui-wood-frame) 16 fill / 16px round;');
     expect(modals).not.toContain('border-image-repeat: stretch');
-    expect(base).toContain('#fade.iris');
-    expect(base).toContain('clip-path: circle(');
+    expect(base).toContain('#fade.door');
+    expect(base).not.toContain('clip-path: circle(');
   });
 
   it('3. pixelIcons exports valid inline PNG data URIs and pxIcon renders crisp <img> markup', () => {
@@ -43,10 +43,10 @@ describe('v5.4.1 Phase 2 Regressions — 9-Slice Teak UI, Offline Thai Pixel Fon
     }
   });
 
-  it('4. UIManager diegetic controls: pixel heartsHTML, wooden signPlate, batched pickupFeed, and race-safe fadeIris', () => {
+  it('4. UIManager diegetic controls: pixel heartsHTML, wooden signPlate, top-right batched #toasts pickup, and smooth race-safe door fade', () => {
     vi.useFakeTimers();
     try {
-      document.body.innerHTML = '<div id="ui"></div>';
+      document.body.innerHTML = '<div id="ui"></div><div id="toasts"></div>';
       const ui = new UIManager();
       ui.init({ getState: () => null, isRidingBike: () => false } as unknown as Parameters<UIManager['init']>[0]);
 
@@ -63,34 +63,35 @@ describe('v5.4.1 Phase 2 Regressions — 9-Slice Teak UI, Offline Thai Pixel Fon
       ui.closePopovers();
       expect(plate.classList.contains('hidden')).toBe(true);
 
-      // Batched pickup feed merges repeated items into one row and caps at 4 rows
+      // Batched pickup notifications render in top-right #toasts (never behind D-pad), merge repeated items, and cap at 2
       ui.pushPickup('crop_corn', 'ข้าวโพด', 1);
       ui.pushPickup('crop_corn', 'ข้าวโพด', 2);
-      const rows1 = document.querySelectorAll('#pickupFeed .pf-row');
+      const rows1 = document.querySelectorAll('#toasts .toast');
       expect(rows1.length).toBe(1);
+      expect(rows1[0].textContent).toContain('ข้าวโพด');
       expect(rows1[0].textContent).toContain('×3');
 
-      for (let i = 0; i < 6; i++) ui.pushPickup(`item_${i}`, `Item ${i}`, 1);
-      expect(document.querySelectorAll('#pickupFeed .pf-row').length).toBeLessThanOrEqual(4);
+      for (let i = 0; i < 4; i++) ui.pushPickup(`item_${i}`, `Item ${i}`, 1);
+      expect(document.querySelectorAll('#toasts .toast').length).toBeLessThanOrEqual(2);
 
-      // Iris Wipe toggles .iris, invokes callback, and survives rapid re-entry cleanly
+      // Smooth 140ms door fade toggles .door (no black circle), invokes callback, and survives rapid re-entry cleanly
       const onMid1 = vi.fn();
       const onMid2 = vi.fn();
       ui.fadeIris(onMid1);
       const fadeEl = document.querySelector('#fade') as HTMLElement;
-      expect(fadeEl.classList.contains('iris')).toBe(true);
+      expect(fadeEl.classList.contains('door')).toBe(true);
       expect(fadeEl.classList.contains('on')).toBe(true);
-      vi.advanceTimersByTime(320); // first iris opened, cleanup scheduled in 260ms
+      vi.advanceTimersByTime(190); // first fade opened, cleanup scheduled in 160ms
       expect(onMid1).toHaveBeenCalledTimes(1);
-      // Immediately trigger a second iris before the 260ms cleanup fires
+      // Immediately trigger a second door fade before cleanup fires
       ui.fadeIris(onMid2);
-      vi.advanceTimersByTime(200);
-      expect(fadeEl.classList.contains('iris')).toBe(true); // old cleanup was cancelled!
-      vi.advanceTimersByTime(60);
+      vi.advanceTimersByTime(120);
+      expect(fadeEl.classList.contains('door')).toBe(true);
+      vi.advanceTimersByTime(40);
       expect(onMid2).toHaveBeenCalledTimes(1);
-      vi.advanceTimersByTime(400);
+      vi.advanceTimersByTime(260);
       expect(fadeEl.classList.contains('on')).toBe(false);
-      expect(fadeEl.classList.contains('iris')).toBe(false);
+      expect(fadeEl.classList.contains('door')).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -120,9 +121,10 @@ describe('v5.4.1 Phase 2 Regressions — 9-Slice Teak UI, Offline Thai Pixel Fon
     expect(readApp('src/i18n/th.ts')).not.toContain('♥');
   });
 
-  it('6. Game Feel & Atmospheric Polish: 3-step ActionFx, ItemPop resolver, Warm Additive Night Lights, Unified Contact Shadows & Fishing Font', () => {
+  it('6. Game Feel & Atmospheric Polish: 3-step ActionFx, scaled micro floating text, ItemPop resolver, Warm Additive Night Lights, Unified Contact Shadows & Fishing Font', () => {
     const fx = readApp('src/game/world/actionFx.ts');
     expect(fx).toContain('spawnFloatingText(');
+    expect(fx).toContain('.setScale(0.20)');
     expect(fx).toContain('spawnItemPop(');
     expect(fx).toContain('resolveItemPopTex(');
     expect(fx).toContain('materialBurst(');

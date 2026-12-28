@@ -109,13 +109,12 @@ export class InteractionHandler {
       if (!res || res.n === 0) {
         this.h.ui.toast(t('act.no_livestock_near'));
       } else if (res.clean >= res.n) {
-        scene.fx.spawnFloatingText(scene.playerPos.x, scene.playerPos.y - 18, t('act.all_livestock_brushed'), '#8ef5a8');
+        this.h.ui.toast(t('act.all_livestock_brushed'), 'good', itemIconSrc('tool_brush') || undefined);
       } else {
-        scene.fx.spawnFloatingText(
-          scene.playerPos.x,
-          scene.playerPos.y - 18,
+        this.h.ui.toast(
           t('act.livestock_need_brush', { n: res.n - res.clean, total: res.n }),
-          '#ffe08a',
+          '',
+          itemIconSrc('tool_brush') || undefined,
         );
       }
       return;
@@ -127,14 +126,9 @@ export class InteractionHandler {
       if (!res || res.n === 0) {
         this.h.ui.toast(t('act.no_animals_near'));
       } else if (res.loved >= res.n) {
-        scene.fx.spawnFloatingText(scene.playerPos.x, scene.playerPos.y - 18, t('act.all_animals_loved'), '#8ef5a8');
+        this.h.ui.toast(t('act.all_animals_loved'), 'good');
       } else {
-        scene.fx.spawnFloatingText(
-          scene.playerPos.x,
-          scene.playerPos.y - 18,
-          t('act.summon_animals', { n: res.n - res.loved, total: res.n }),
-          '#ffe08a',
-        );
+        this.h.ui.toast(t('act.summon_animals', { n: res.n - res.loved, total: res.n }), 'good');
       }
       return;
     }
@@ -378,10 +372,13 @@ export class InteractionHandler {
           this.h.audio.sfx(r.ok ? 'till' : 'error');
           if (r.ok) {
             scene.fx.materialBurst('feather', scene.playerPos.x, scene.playerPos.y - 4, 6);
-            scene.fx.spawnFloatingText(scene.playerPos.x, scene.playerPos.y - 18, t('act.coop_cleaned', { pct: s.coop.clean }), '#8ef5a8');
-          } else {
-            scene.fx.spawnFloatingText(scene.playerPos.x, scene.playerPos.y - 18, t('already_clean'), '#ffe08a');
+            scene.fx.spawnFloatingText(scene.playerPos.x, scene.playerPos.y - 16, `${s.coop.clean}%`, '#8ef5a8');
           }
+          this.h.ui.toast(
+            r.ok ? t('act.coop_cleaned', { pct: s.coop.clean }) : t('already_clean'),
+            r.ok ? 'good' : '',
+            itemIconSrc('broom') || undefined,
+          );
           return this.h.after(true);
         }
         if (scene.room === 'house') {
@@ -405,7 +402,7 @@ export class InteractionHandler {
       scene.playToolAnim('medicine', tgt.tx, tgt.ty);
       if (r.ok) {
         scene.fx.spawnHeart(cp.x, cp.y - 12);
-        scene.fx.spawnFloatingText(cp.x, cp.y - 22, c.name, '#8ef5a8');
+        this.h.ui.toast(c.name, 'good', ckIc);
       } else {
         this.h.ui.toast(t('act.cant_medicate'), 'bad', ckIc);
       }
@@ -417,7 +414,7 @@ export class InteractionHandler {
         scene.playToolAnim('carry', tgt.tx, tgt.ty);
         if (r.hug) scene.fx.spawnHeart(cp.x, cp.y - 12);
         this.h.audio.sfx('cluck');
-        scene.fx.spawnFloatingText(cp.x, cp.y - 20, t(r.hug ? 'act.hug_chicken' : 'act.carry_chicken', { name: c.name }), '#ffe08a');
+        this.h.ui.toast(t(r.hug ? 'act.hug_chicken' : 'act.carry_chicken', { name: c.name }), 'good', ckIc);
         this.h.after(true);
       }
       return;
@@ -427,10 +424,11 @@ export class InteractionHandler {
     this.h.audio.sfx('cluck');
     if (pr.ok) {
       scene.fx.spawnHeart(cp.x, cp.y - 12);
-      scene.fx.spawnFloatingText(cp.x, cp.y - 22, `${c.name} ${hearts(c)}/10`, '#ff9ec4');
+      scene.fx.spawnFloatingText(cp.x, cp.y - 16, `${hearts(c)}/10`, '#ff9ec4');
+      this.h.ui.toast(`${c.name} (${hearts(c)}/10)`, 'good', ckIc);
     } else {
       scene.fx.fxBurst('fx_sparkle', cp.x, cp.y - 10, 4, 0.16);
-      scene.fx.spawnFloatingText(cp.x, cp.y - 20, t('act.chicken_happy', { name: c.name, h: hearts(c) }), '#fff3c4');
+      this.h.ui.toast(t('act.chicken_happy', { name: c.name, h: hearts(c) }), '', ckIc);
     }
     this.h.after(false);
   }
@@ -446,7 +444,7 @@ export class InteractionHandler {
       scene.playToolAnim('medicine', tgt.tx, tgt.ty);
       if (r.ok) {
         scene.fx.spawnHeart(ap.x, ap.y - 16);
-        scene.fx.spawnFloatingText(ap.x, ap.y - 26, a.name, '#8ef5a8');
+        this.h.ui.toast(a.name, 'good', anIc);
       } else {
         this.h.ui.toast(t('act.cant_medicate'), 'bad', anIc);
       }
@@ -460,9 +458,10 @@ export class InteractionHandler {
       this.h.audio.sfx('till');
       if (r.ok) {
         scene.fx.spawnHeart(ap.x, ap.y - 18);
-        scene.fx.spawnFloatingText(ap.x, ap.y - 28, t('act.animal_brushed', { name: a.name, h: animalHearts(a) }), '#8ef5a8');
+        scene.fx.spawnFloatingText(ap.x, ap.y - 20, `${animalHearts(a)}/10`, '#8ef5a8');
+        this.h.ui.toast(t('act.animal_brushed', { name: a.name, h: animalHearts(a) }), 'good', itemIconSrc('tool_brush') || anIc);
       } else {
-        scene.fx.spawnFloatingText(ap.x, ap.y - 26, t('act.animal_brushed_done', { name: a.name }), '#fff3c4');
+        this.h.ui.toast(t('act.animal_brushed_done', { name: a.name }), '', itemIconSrc('tool_brush') || anIc);
       }
       return this.h.after(false);
     }
@@ -476,7 +475,7 @@ export class InteractionHandler {
         scene.fx.spawnItemPop(ap.x, ap.y - 10, rk, scene.playerPos.x, scene.playerPos.y - 6);
         this.h.ui.pushPickup(rk, itemName(rk), 1, itemIconSrc(rk));
       } else {
-        scene.fx.spawnFloatingText(ap.x, ap.y - 24, t('act.animal_not_ready', { name: a.name }), '#ffe08a');
+        this.h.ui.toast(t('act.animal_not_ready', { name: a.name }), '', anIc);
       }
       return this.h.after(true);
     }
@@ -485,7 +484,8 @@ export class InteractionHandler {
       scene.playToolAnim('pet', tgt.tx, tgt.ty);
       scene.fx.spawnHeart(ap.x, ap.y - 16);
       this.h.audio.sfx('cluck');
-      scene.fx.spawnFloatingText(ap.x, ap.y - 26, `${a.name} ${animalHearts(a)}/10`, '#ff9ec4');
+      scene.fx.spawnFloatingText(ap.x, ap.y - 20, `${animalHearts(a)}/10`, '#ff9ec4');
+      this.h.ui.toast(`${a.name} (${animalHearts(a)}/10)`, 'good', anIc);
       return this.h.after(false);
     }
     if (s.ranch.tools.brush && !a.brushedToday) {
@@ -494,16 +494,15 @@ export class InteractionHandler {
       scene.fx.playBrushFx(ap.x, ap.y - 12);
       scene.fx.spawnHeart(ap.x, ap.y - 18);
       this.h.audio.sfx('till');
-      scene.fx.spawnFloatingText(ap.x, ap.y - 28, t('act.animal_brushed_clean', { name: a.name }), '#8ef5a8');
+      this.h.ui.toast(t('act.animal_brushed_clean', { name: a.name }), 'good', itemIconSrc('tool_brush') || anIc);
       return this.h.after(false);
     }
     scene.playToolAnim('pet', tgt.tx, tgt.ty);
     scene.fx.fxBurst('fx_sparkle', ap.x, ap.y - 14, 4, 0.16);
-    scene.fx.spawnFloatingText(
-      ap.x,
-      ap.y - 26,
+    this.h.ui.toast(
       t(a.ready ? (a.kind === 'cow' ? 'act.animal_ready_milk' : 'act.animal_ready_shear') : 'act.animal_happy', { name: a.name, h: animalHearts(a) }),
-      '#fff3c4',
+      '',
+      anIc,
     );
     this.h.after(false);
   }
@@ -520,7 +519,7 @@ export class InteractionHandler {
         scene.playToolAnim('carry', tgt.tx, tgt.ty);
         this.h.audio.sfx('cluck');
         if (r.hug) scene.fx.spawnHeart(pp.x, pp.y - 12);
-        scene.fx.spawnFloatingText(pp.x, pp.y - 22, t(r.hug ? 'p422.pet_hug' : 'p422.pet_hug2', { name: pName }), '#ffe08a');
+        this.h.ui.toast(t(r.hug ? 'p422.pet_hug' : 'p422.pet_hug2', { name: pName }), r.hug ? 'good' : '', pIc);
         return this.h.after(true);
       }
       this.h.audio.sfx('error');
@@ -534,7 +533,7 @@ export class InteractionHandler {
         scene.playToolAnim('food_pet', tgt.tx, tgt.ty);
         scene.fx.spawnHeart(pp.x, pp.y - 12);
         this.h.audio.sfx('cluck');
-        scene.fx.spawnFloatingText(pp.x, pp.y - 22, t('act.pet_fed', { name: pName }), '#8ef5a8');
+        this.h.ui.toast(t('act.pet_fed', { name: pName }), 'good', itemIconSrc('food_pet') || pIc);
         return this.h.after(true);
       }
       this.h.audio.sfx('error');
@@ -555,18 +554,13 @@ export class InteractionHandler {
       scene.playToolAnim('pet', tgt.tx, tgt.ty);
       scene.fx.spawnHeart(pp.x, pp.y - 12);
       this.h.audio.sfx('cluck');
-      scene.fx.spawnFloatingText(pp.x, pp.y - 22, pName, '#ff9ec4');
+      this.h.ui.toast(pName, 'good', pIc);
       return this.h.after(false);
     }
     const pt = s.p42.pets[pk];
     scene.playToolAnim('pet', tgt.tx, tgt.ty);
     scene.fx.fxBurst('fx_sparkle', pp.x, pp.y - 10, 4, 0.16);
-    scene.fx.spawnFloatingText(
-      pp.x,
-      pp.y - 22,
-      t(pt.fed ? 'act.pet_status_fed' : 'act.pet_status_hungry', { name: pName, happy: pt.happy }),
-      '#fff3c4',
-    );
+    this.h.ui.toast(t(pt.fed ? 'act.pet_status_fed' : 'act.pet_status_hungry', { name: pName, happy: pt.happy }), '', pIc);
     this.h.after(false);
   }
 
@@ -651,12 +645,7 @@ export class InteractionHandler {
         }
       } else if (f?.crop) {
         const left = Math.max(1, CROPS[f.crop.type].days - f.crop.age);
-        scene.fx.spawnFloatingText(
-          tgt.tx * 16 + 8,
-          tgt.ty * 16,
-          t('act.crop_days_left', { crop: t(`crops.${f.crop.type}`), days: left }),
-          '#fff3c4',
-        );
+        this.h.ui.toast(t('act.crop_days_left', { crop: t(`crops.${f.crop.type}`), days: left }));
       }
     }
   }
@@ -707,19 +696,16 @@ export class InteractionHandler {
           scene.playToolAnim(curTool === 'food_pet' ? 'food_pet' : 'feed', 6, 5);
           scene.fx.spawnHeart(6.2 * 16, 5.2 * 16);
           this.h.audio.sfx('action');
-          scene.fx.spawnFloatingText(6.2 * 16, 4.5 * 16, t('act.bowl_filled', { names: fedNames.join(', ') }), '#8ef5a8');
+          this.h.ui.toast(t('act.bowl_filled', { names: fedNames.join(', ') }), 'good', itemIconSrc('food_pet'));
           this.h.after(true);
         } else if (starredFood) {
           this.h.audio.sfx('error');
           this.h.ui.toast(t('starred_blocked'), 'bad');
         } else if (missingFood) {
           this.h.audio.sfx('error');
-          this.h.ui.toast(
-            t('act.pet_no_food'),
-            'bad'
-          );
+          this.h.ui.toast(t('act.pet_no_food'), 'bad');
         } else {
-          scene.fx.spawnFloatingText(6.2 * 16, 4.5 * 16, t('act.bowl_already_fed'), '#fff3c4');
+          this.h.ui.toast(t('act.bowl_already_fed'));
         }
         return;
       }
@@ -766,19 +752,22 @@ export class InteractionHandler {
           this.h.audio.sfx(r.ok ? 'till' : 'error');
           if (r.ok) {
             scene.fx.materialBurst('feather', scene.playerPos.x, scene.playerPos.y - 4, 6);
-            scene.fx.spawnFloatingText(scene.playerPos.x, scene.playerPos.y - 18, t('act.coop_cleaned', { pct: s.coop.clean }), '#8ef5a8');
-          } else {
-            scene.fx.spawnFloatingText(scene.playerPos.x, scene.playerPos.y - 18, t('already_clean'), '#ffe08a');
+            scene.fx.spawnFloatingText(scene.playerPos.x, scene.playerPos.y - 16, `${s.coop.clean}%`, '#8ef5a8');
           }
+          this.h.ui.toast(
+            r.ok ? t('act.coop_cleaned', { pct: s.coop.clean }) : t('already_clean'),
+            r.ok ? 'good' : '',
+            itemIconSrc('broom') || undefined,
+          );
         } else {
           scene.playToolAnim('feed');
           const n = fillTrough(s);
           this.h.audio.sfx(n ? 'action' : 'error');
-          if (n) {
-            scene.fx.spawnFloatingText(scene.playerPos.x, scene.playerPos.y - 18, t('act.trough_filled', { n }), '#8ef5a8');
-          } else {
-            this.h.ui.toast(t('act.trough_full_or_empty'));
-          }
+          this.h.ui.toast(
+            n ? t('act.trough_filled', { n }) : t('act.trough_full_or_empty'),
+            n ? 'good' : '',
+            n ? itemIconSrc('feed') : undefined,
+          );
         }
         this.h.after(true);
         return;
@@ -813,11 +802,11 @@ export class InteractionHandler {
         scene.playToolAnim('feed');
         const n = fillBarnTrough(s);
         this.h.audio.sfx(n ? 'action' : 'error');
-        if (n) {
-          scene.fx.spawnFloatingText(scene.playerPos.x, scene.playerPos.y - 18, t('act.hay_filled', { n }), '#8ef5a8');
-        } else {
-          this.h.ui.toast(t('act.hay_full_or_empty'));
-        }
+        this.h.ui.toast(
+          n ? t('act.hay_filled', { n }) : t('act.hay_full_or_empty'),
+          n ? 'good' : '',
+          n ? itemIconSrc('hay') : undefined,
+        );
         this.h.after(true);
         return;
       }
