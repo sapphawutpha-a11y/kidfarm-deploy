@@ -50,7 +50,7 @@ import { WorldAmbiance } from './worldAmbiance';
 const BASE_SPEED = 72;
 const SPRINT_BOOST = 0.58; // foot sprint = 1.58x (113.76 px/s); bike = flat 1.85x (133.2 px/s)
 const INV_S = 0.25; // 1 / ART_SCALE (4)
-const PLAYER_BASE_SCALE = INV_S * 1.16; // 0.29 — exact Phase 4.36 scale matching NPCs
+const PLAYER_BASE_SCALE = INV_S; // 0.25 — exact 4:1 pixel ratio matching NPCs (zero fractional mixels)
 const SHOP_ROOMS = new Set(['shop', 'clinic', 'smithy', 'restaurant', 'tent', 'hut', 'carpenter', 'rancher']);
 
 export interface WorldActionTarget {
@@ -438,47 +438,39 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  /** Exact Phase 4.36 player indoor scale multiplier (world.js:255-268). */
+  /** Phase 5.5.0 Unified 1:1 indoor/outdoor pixel density (eliminates fractional 1.18–1.52x mixel scaling). */
   roomPlayerScale(): number {
-    const lvl = this.map?.lvl419;
-    if (this.room === 'house') return (lvl?.house ?? 1) >= 2 ? 1.52 : 1.34;
-    if (this.room === 'coop') {
-      const cl = lvl?.coop ?? 1;
-      return cl >= 3 ? 1.42 : cl >= 2 ? 1.3 : 1.18;
-    }
-    if (this.room === 'barn') {
-      return (lvl?.barn ?? 1) >= 2 ? 1.32 : 1.18;
-    }
     return 1.0;
   }
 
-  /** Exact Phase 4.36 zoom formula (world.js:270-277 + game10.js:198-213). */
+  /** Phase 5.5.0 Integer Zoom (2 / 3 / 4) for razor-sharp 16-bit pixels with zero fractional shimmer. */
   fitZoom(gameSize?: { width: number; height: number }, force = false): void {
     const w = gameSize?.width ?? this.scale.width;
     const h = gameSize?.height ?? this.scale.height;
     if (force || this.lastFitW === null || this.lastFitH === null || Math.abs(w - this.lastFitW) >= 4 || Math.abs(h - this.lastFitH) >= 130) {
       this.lastFitW = w;
       this.lastFitH = h;
-      const rawZ = Math.min(w / (16 * TS), h / (10 * TS));
-      this.baseZoom = Math.max(3.2, Math.min(6.0, Math.round(rawZ * 4) / 4));
+      const rawZ = Math.min(w / (14 * TS), h / (9 * TS));
+      this.baseZoom = Math.max(3, Math.min(4, Math.round(rawZ)));
     }
     let z = this.baseZoom;
     if (this.room !== 'out' && this.room !== 'mine') {
-      if (h > w) {
-        z = Math.round(Math.min(5.2, Math.max(this.baseZoom, (h * 0.5) / (10 * TS))) * 4) / 4;
-      } else {
-        // Fit upgraded large rooms (house2, coop2/3, barn2) cleanly on desktop without clipping bottom doors/workbench (R1-I3 fix)
-        const rm = this.map?.rooms[this.room];
-        if (rm) {
-          const rw = (rm.x1 - rm.x0 + 1) * TS;
-          const rh = (rm.y1 - rm.y0 + 1) * TS;
-          const fitRoom = Math.min((w - 16) / rw, (h - 44) / rh);
-          if (fitRoom < z) z = Math.max(2.4, Math.floor(fitRoom * 4) / 4);
+      const rm = this.map?.rooms[this.room];
+      if (rm) {
+        const rw = (rm.x1 - rm.x0 + 1) * TS;
+        const rh = (rm.y1 - rm.y0 + 1) * TS;
+        const fitRoom = Math.min((w - 16) / rw, (h - 44) / rh);
+        if (h > w) {
+          z = Math.max(2, Math.min(4, Math.round(Math.min(4, Math.max(3, fitRoom)))));
+        } else {
+          z = Math.max(2, Math.min(z, Math.floor(fitRoom)));
         }
       }
     }
+    z = Math.max(2, Math.round(z));
     this.cameras.main.setSize(w, h);
     this.cameras.main.setZoom(z);
+    this.cameras.main.setRoundPixels(true);
     this.updateRoomMasks();
     if (this.playerPos.x || this.playerPos.y) this.updateCamera();
   }

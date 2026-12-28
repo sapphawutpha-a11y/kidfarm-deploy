@@ -12,7 +12,10 @@
  *      blinking amber crown lamp (zero outer glow circles).
  */
 import type Phaser from 'phaser';
+import { THAI_COZY_PALETTE } from '../../assets';
 import { BALANCE, type GameState } from '../../core';
+
+const FILTER_NEAREST = 1 as Phaser.Textures.FilterMode; // Phaser.Textures.FilterMode.NEAREST
 
 /** Default isometric clockwise tilt (degrees) matching Coop Lv1 & Lv3's tilted copper dome. */
 export const INCUBATOR_DIAL_BASE_ANGLE = 16;
@@ -207,300 +210,164 @@ export function summarizeIncubatorDial(input: IncubatorDialState): IncubatorDial
   return { slots, filled, minDays, hasGolden, progress, slotStates, textureKey };
 }
 
-/** Draw a smooth upright egg path centered at (cx, cy) with radii (rx, ry). */
-function traceEggPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number): void {
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - ry);
-  ctx.bezierCurveTo(cx + rx * 0.88, cy - ry * 0.92, cx + rx * 1.12, cy + ry * 0.25, cx + rx * 0.78, cy + ry * 0.78);
-  ctx.bezierCurveTo(cx + rx * 0.45, cy + ry * 1.08, cx - rx * 0.45, cy + ry * 1.08, cx - rx * 0.78, cy + ry * 0.78);
-  ctx.bezierCurveTo(cx - rx * 1.12, cy + ry * 0.25, cx - rx * 0.88, cy - ry * 0.92, cx, cy - ry);
-  ctx.closePath();
+/** Crisp 3x5 bitmap glyphs for 16-bit pixel countdown badges (`1`, `2`, `3`, `4`, `d`, `!`). */
+const PX_GLYPHS: Record<string, readonly string[]> = {
+  '1': ['010', '110', '010', '010', '111'],
+  '2': ['111', '001', '111', '100', '111'],
+  '3': ['111', '001', '111', '001', '111'],
+  '4': ['101', '101', '111', '001', '001'],
+  'd': ['001', '001', '111', '101', '111'],
+  '!': ['010', '010', '010', '000', '010'],
+};
+
+function drawPxCircle(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  fill: string,
+  outline?: string,
+): void {
+  const r2 = r * r;
+  const ro2 = (r + 1) * (r + 1);
+  for (let y = Math.floor(cy - r - 1); y <= Math.ceil(cy + r + 1); y++) {
+    for (let x = Math.floor(cx - r - 1); x <= Math.ceil(cx + r + 1); x++) {
+      const d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+      if (d2 <= r2) {
+        ctx.fillStyle = fill;
+        ctx.fillRect(x, y, 1, 1);
+      } else if (outline && d2 <= ro2) {
+        ctx.fillStyle = outline;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+}
+
+function drawPxEgg(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  state: 'empty' | 'normal' | 'golden',
+): void {
+  const P = THAI_COZY_PALETTE;
+  const fill = state === 'golden' ? P.brassLight : state === 'normal' ? P.creamSun : P.parchmentShade;
+  const shade = state === 'golden' ? P.brassMid : state === 'normal' ? P.parchmentShade : P.teakLight;
+  const border = state === 'empty' ? P.teakLight : P.inkWood;
+  const mask = [
+    '..O..',
+    '.OFO.',
+    'OFSFO',
+    'OFFSO',
+    '.OSO.',
+    '..O..',
+  ];
+  const ox = Math.round(cx - 2);
+  const oy = Math.round(cy - 3);
+  for (let row = 0; row < mask.length; row++) {
+    for (let col = 0; col < mask[row].length; col++) {
+      const ch = mask[row][col];
+      if (ch === '.') continue;
+      ctx.fillStyle = ch === 'O' ? border : ch === 'S' ? shade : fill;
+      ctx.fillRect(ox + col, oy + row, 1, 1);
+    }
+  }
+  if (state !== 'empty') {
+    ctx.fillStyle = P.creamSun;
+    ctx.fillRect(ox + 1, oy + 2, 1, 1);
+  }
+}
+
+function drawPxGlyphs(ctx: CanvasRenderingContext2D, text: string, cx: number, cy: number, color: string): void {
+  const chars = text.split('');
+  const totalW = chars.length * 4 - 1;
+  let ox = Math.round(cx - totalW / 2);
+  const oy = Math.round(cy - 2);
+  ctx.fillStyle = color;
+  for (const ch of chars) {
+    const g = PX_GLYPHS[ch] ?? PX_GLYPHS['!'];
+    for (let r = 0; r < g.length; r++) {
+      for (let c = 0; c < g[r].length; c++) {
+        if (g[r][c] === '1') ctx.fillRect(ox + c, oy + r, 1, 1);
+      }
+    }
+    ox += 4;
+  }
 }
 
 /**
- * Ensures the cached 256x256 high-contrast watercolor-ink CanvasTexture for `summary`
- * exists in Phaser's TextureManager and returns its texture key.
+ * Ensures the cached crisp 32x32 16-bit Pixel Art CanvasTexture for `summary`
+ * exists in Phaser's TextureManager (Nearest-Neighbor, Master Palette, 64x less VRAM than 256x256).
  */
 export function ensureIncubatorDialTexture(scene: Phaser.Scene, summary: IncubatorDialSummary): string {
   const key = summary.textureKey;
   if (scene.textures.exists(key)) return key;
 
-  const size = DIAL_CANVAS_SIZE;
+  const P = THAI_COZY_PALETTE;
+  const size = 32;
   const tex = scene.textures.createCanvas(key, size, size);
   if (!tex) return key;
   const ctx = tex.getContext();
+  ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, size, size);
 
-  const ink = '#341b0c';
-  const cx = 120;
-  const cy = 128;
-  const outerR = 88;
-  const innerR = 72;
+  const cx = 15;
+  const cy = 16;
 
-  // 1. Soft warm shadow grounding the dial onto the copper dome
-  ctx.save();
-  ctx.fillStyle = 'rgba(42, 20, 8, 0.34)';
-  ctx.beginPath();
-  ctx.ellipse(cx + 2, cy + 79, 72, 18, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  // 1. Grounding shadow & top brass ring
+  ctx.fillStyle = P.inkDeep;
+  ctx.fillRect(9, 27, 13, 2);
+  ctx.fillStyle = P.inkWood;
+  ctx.fillRect(13, 2, 5, 3);
+  ctx.fillStyle = P.brassLight;
+  ctx.fillRect(14, 3, 3, 1);
 
-  // 2. Top brass hanging loop
-  ctx.save();
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 12.5;
-  ctx.beginPath();
-  ctx.arc(cx, cy - outerR - 7, 15, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = '#ebb85f';
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.arc(cx, cy - outerR - 7, 15, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
+  // 2. Brass outer bezel + warm parchment inner face
+  drawPxCircle(ctx, cx, cy, 10, P.brassMid, P.inkWood);
+  ctx.fillStyle = P.goldShine;
+  ctx.fillRect(9, 8, 3, 1);
+  ctx.fillRect(8, 9, 1, 2);
+  drawPxCircle(ctx, cx, cy, 8, P.parchment, P.inkWood);
 
-  // 3. Brass mounting brackets clasping the dome (bottom-left & bottom-right)
-  ctx.save();
-  for (const side of [-1, 1]) {
-    ctx.save();
-    ctx.translate(cx + side * 66, cy + 62);
-    ctx.rotate(side * 0.55);
-    ctx.fillStyle = '#bd7b34';
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.roundRect(-11, -8, 22, 23, 6);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
+  // 3. Stepped pixel progress ticks along upper dial arc (7 segments)
+  const segCount = 7;
+  const litSegs = Math.round(summary.progress * segCount);
+  for (let i = 0; i < segCount; i++) {
+    const a = Math.PI * 0.9 + (i / (segCount - 1)) * Math.PI * 1.2;
+    const tx = Math.round(cx + Math.cos(a) * 6.5);
+    const ty = Math.round(cy + Math.sin(a) * 6.5);
+    ctx.fillStyle = i < litSegs ? P.marigold : P.parchmentShade;
+    ctx.fillRect(tx, ty, 1, 1);
   }
-  ctx.restore();
 
-  // 4. Outer hand-painted brass bezel
-  ctx.save();
-  const brassGrad = ctx.createLinearGradient(cx - outerR, cy - outerR, cx + outerR, cy + outerR);
-  brassGrad.addColorStop(0, '#f8da92');
-  brassGrad.addColorStop(0.45, '#d99842');
-  brassGrad.addColorStop(0.85, '#995d24');
-  brassGrad.addColorStop(1, '#c88738');
-  ctx.fillStyle = brassGrad;
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 6.5;
-  ctx.beginPath();
-  ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  // 4. Pixel straw nest + eggs (1..3 slots)
+  ctx.fillStyle = P.teakLight;
+  ctx.fillRect(10, 20, 11, 2);
+  ctx.fillStyle = P.thatchWarm;
+  ctx.fillRect(11, 19, 9, 2);
 
-  ctx.strokeStyle = 'rgba(255, 250, 226, 0.65)';
-  ctx.lineWidth = 3.8;
-  ctx.beginPath();
-  ctx.arc(cx, cy, outerR - 6, Math.PI * 1.12, Math.PI * 1.56);
-  ctx.stroke();
-  ctx.restore();
-
-  // 5. Crisp warm parchment-cream dial face
-  ctx.save();
-  const faceGrad = ctx.createRadialGradient(cx - 12, cy - 18, 10, cx, cy, innerR);
-  faceGrad.addColorStop(0, '#fffef8');
-  faceGrad.addColorStop(0.76, '#faecd0');
-  faceGrad.addColorStop(1, '#e8cda0');
-  ctx.fillStyle = faceGrad;
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 4.8;
-  ctx.beginPath();
-  ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-
-  // 6. Curved amber progress arc around the nest
-  const arcR = 57;
-  const startAng = Math.PI * 0.85;
-  const sweep = Math.PI * 1.30;
-  const endAng = startAng + sweep;
-
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = '#653f1e';
-  ctx.lineWidth = 13.5;
-  ctx.beginPath();
-  ctx.arc(cx, cy, arcR, startAng, endAng);
-  ctx.stroke();
-
-  ctx.strokeStyle = '#eedcb7';
-  ctx.lineWidth = 8.5;
-  ctx.beginPath();
-  ctx.arc(cx, cy, arcR, startAng, endAng);
-  ctx.stroke();
-
-  if (summary.progress > 0) {
-    const progGrad = ctx.createLinearGradient(cx - arcR, cy, cx + arcR, cy - arcR);
-    progGrad.addColorStop(0, '#ffd04f');
-    progGrad.addColorStop(1, '#df7c1e');
-    ctx.strokeStyle = progGrad;
-    ctx.lineWidth = 8.5;
-    ctx.beginPath();
-    ctx.arc(cx, cy, arcR, startAng, startAng + sweep * summary.progress);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // 7. Cozy straw nest in center
-  ctx.save();
-  const nestY = cy + 12;
-  ctx.fillStyle = '#c88732';
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 4.6;
-  ctx.beginPath();
-  ctx.ellipse(cx, nestY, 39, 15.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  const wisps: Array<[number, number, number, number, string]> = [
-    [-32, -2, -10, 7, '#f4cc74'],
-    [-20, 5, 8, 10, '#9d601e'],
-    [-8, -3, 22, 5, '#f4cc74'],
-    [10, 4, 32, -3, '#9d601e'],
-    [-26, 8, 4, 2, '#e4ac4e'],
-    [2, 9, 28, 3, '#f4cc74'],
-  ];
-  ctx.lineCap = 'round';
-  for (const [x1, y1, x2, y2, col] of wisps) {
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 3.8;
-    ctx.beginPath();
-    ctx.moveTo(cx + x1, nestY + y1);
-    ctx.lineTo(cx + x2, nestY + y2);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // 8. Center shaded watercolor egg (gold or warm ivory-cream)
-  ctx.save();
-  const eggCy = cy - 10;
-  const eggGrad = ctx.createRadialGradient(cx - 10, eggCy - 14, 5, cx, eggCy, 36);
-  if (summary.hasGolden) {
-    eggGrad.addColorStop(0, '#fff8c4');
-    eggGrad.addColorStop(0.55, '#f7c43e');
-    eggGrad.addColorStop(1, '#bf7714');
+  if (summary.slots === 1) {
+    drawPxEgg(ctx, cx, cy + 1, summary.slotStates[0] ?? 'empty');
+  } else if (summary.slots === 2) {
+    drawPxEgg(ctx, cx - 3, cy + 1, summary.slotStates[0] ?? 'empty');
+    drawPxEgg(ctx, cx + 3, cy + 1, summary.slotStates[1] ?? 'empty');
   } else {
-    eggGrad.addColorStop(0, '#ffffff');
-    eggGrad.addColorStop(0.65, '#f7e6ca');
-    eggGrad.addColorStop(1, '#d3ad7e');
+    drawPxEgg(ctx, cx - 4, cy + 2, summary.slotStates[0] ?? 'empty');
+    drawPxEgg(ctx, cx, cy, summary.slotStates[1] ?? 'empty');
+    drawPxEgg(ctx, cx + 4, cy + 2, summary.slotStates[2] ?? 'empty');
   }
-  traceEggPath(ctx, cx, eggCy, 24, 31);
-  ctx.fillStyle = eggGrad;
-  ctx.fill();
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 5;
-  ctx.stroke();
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.80)';
-  ctx.beginPath();
-  ctx.ellipse(cx - 7.5, eggCy - 11, 5.2, 9.2, -0.35, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  // 9. High-contrast lower egg-slot cradle (1–3 slots: filled egg vs. crisp dashed hollow outline)
-  ctx.save();
-  const trayY = cy + 63;
-  const trayW = summary.slots === 1 ? 58 : summary.slots === 2 ? 86 : 112;
-  const trayH = 38;
-  ctx.fillStyle = '#fff6e0';
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 4.8;
-  ctx.beginPath();
-  ctx.roundRect(cx - trayW / 2, trayY - trayH / 2, trayW, trayH, 19);
-  ctx.fill();
-  ctx.stroke();
-
-  const spacing = 30;
-  const startX = cx - ((summary.slots - 1) * spacing) / 2;
-  for (let i = 0; i < summary.slots; i++) {
-    const sx = startX + i * spacing;
-    const st = summary.slotStates[i];
-    ctx.save();
-    traceEggPath(ctx, sx, trayY, 9.5, 12.2);
-    if (st === 'empty') {
-      ctx.fillStyle = 'rgba(198, 164, 114, 0.24)';
-      ctx.fill();
-      ctx.setLineDash([5, 3.5]);
-      ctx.strokeStyle = '#6d4724';
-      ctx.lineWidth = 3.2;
-      ctx.stroke();
-    } else {
-      const pipGrad = ctx.createRadialGradient(sx - 3, trayY - 4, 1, sx, trayY, 13);
-      if (st === 'golden') {
-        pipGrad.addColorStop(0, '#fff8bb');
-        pipGrad.addColorStop(0.58, '#f5ba29');
-        pipGrad.addColorStop(1, '#b56d0f');
-      } else {
-        pipGrad.addColorStop(0, '#ffffff');
-        pipGrad.addColorStop(0.62, '#f8d694');
-        pipGrad.addColorStop(1, '#cc9145');
-      }
-      ctx.fillStyle = pipGrad;
-      ctx.fill();
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 3.6;
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-  ctx.restore();
-
-  // 10. High-contrast top-right mini brass stopwatch (`3d`, `2d`, `1d`, or `!` when daysLeft === 0!)
+  // 5. Crisp pixel stopwatch countdown badge at top-right when incubating
   if (summary.filled > 0) {
-    const wx = SW_CX;
-    const wy = SW_CY;
-    const wr = SW_R;
-
-    ctx.save();
-    // Stopwatch crown stem
-    ctx.fillStyle = '#cf8d3b';
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 4.8;
-    ctx.beginPath();
-    ctx.roundRect(wx - 8, wy - wr - 13, 16, 14, 4.5);
-    ctx.fill();
-    ctx.stroke();
-
-    // Brass stopwatch bezel
-    const swGrad = ctx.createLinearGradient(wx - wr, wy - wr, wx + wr, wy + wr);
-    swGrad.addColorStop(0, '#f9da8f');
-    swGrad.addColorStop(0.6, '#d3903b');
-    swGrad.addColorStop(1, '#92541d');
-    ctx.fillStyle = swGrad;
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.arc(wx, wy, wr, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Bright crisp cream-white face for maximum numeral contrast
-    ctx.fillStyle = '#fffef8';
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(wx, wy, wr - 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Ultra-legible bold countdown text (`3d`, `2d`, `1d`, or `!` when ready/coop full)
-    const label = summary.minDays > 0 ? `${summary.minDays}d` : '!';
-    ctx.font = '900 39px "Arial Black", "Mitr", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#fffdf8';
-    ctx.lineWidth = 3.5;
-    ctx.strokeText(label, wx, wy + 2);
-    ctx.fillStyle = '#1f0e04';
-    ctx.fillText(label, wx, wy + 2);
-    ctx.restore();
+    const wx = 24;
+    const wy = 8;
+    drawPxCircle(ctx, wx, wy, 5, P.brassLight, P.inkWood);
+    drawPxCircle(ctx, wx, wy, 4, P.creamSun);
+    const lbl = summary.minDays > 0 ? `${Math.min(4, summary.minDays)}d` : '!';
+    drawPxGlyphs(ctx, lbl, wx, wy, P.inkWood);
   }
 
   tex.refresh();
+  tex.setFilter(FILTER_NEAREST);
   return key;
 }

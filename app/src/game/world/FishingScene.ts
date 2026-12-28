@@ -1,15 +1,9 @@
-/* First-Person Action-RPG Deep-Sea Fishing Scene (Phase 5.2.2 — Fishing Strike Spec).
- * - First-person view looking out across a sparkling 2.5D ocean toward AI watercolor islands.
- * - Procedural Quadratic Bezier fishing rod at bottom-right bending by tension & tracking (fishX, fishY) live.
- * - Live taut fishing line from flexing rod tip to fish/splash; 2.5D distance scaling; airborne parabola jump
- *   yOffset = -4 * jumpHeight * t * (1 - t) with pitch rotation & 2-stage splash particles (takeoff + landing).
- * - Fishing Strike UI layout:
- *     Top-Left: compact player stamina + spirit energy + collapsible DBG panel (HP/Tension/Distance/Behavior/timeScale)
- *     Top-Center: Fish HP bar (name/tier) + Horizontal Tension Gauge (<15% low, 25-75% safe, >80% danger)
- *     Top-Right: compact game clock + Island Switch + Exit
- *     Center (on fish): floating status ring + directional arrows (◀ / ▶ / ▼) during thrash/jump/stun
- *     Bottom-Left: 3 framed spirit/angler skill slots with 0-100% charge bars underneath (keys 1/2/3)
- *     Bottom-Right: giant glowing Hold-and-Drag circular Reel Button (hold = reel, drag without lifting = Swipe Counter) */
+/* First-Person 16-bit Pixel Art Deep-Sea Fishing Scene (Phase 5.5.0).
+ * - 3-Layer 16-bit Pixel Parallax: stepped sky + drifting pixel clouds, Thai limestone karst
+ *   islands (เกาะหินปูน), stepped pixel ocean waves, and a 16-bit wooden Thai longtail boat bow.
+ * - Stepped 16-bit pixel fishing rod at bottom-right bending dynamically by tension & tracking fish.
+ * - Owned Rice Spirits (hom/niao/berry) seated on the wooden boat bow bobbing & cheering live.
+ * - Teak-wood & parchment 16-bit HUD matching the main KidFarm UI. */
 import Phaser from 'phaser';
 import {
   BALANCE,
@@ -45,7 +39,14 @@ import {
   type SwipeDir,
 } from '../../core';
 import { getAssetBaseUrl, itemIconSrc, staticIconUrl } from '../../assets';
+import { THAI_COZY_PALETTE } from '../../assets/palette';
 import { itemName, t } from '../../i18n';
+import {
+  BOAT_BOW_TEX_KEY,
+  KARST_TEX_PREFIX,
+  ensureBoatBowTexture,
+  ensureKarstParallaxTexture,
+} from './fishingPixelArt';
 
 export interface FishingQualityOpts {
   waterLayers: number;
@@ -96,9 +97,9 @@ interface OceanPalette {
 }
 
 const OCEAN_PALETTE: Readonly<Record<IslandId, OceanPalette>> = {
-  coral_bay: { horizon: 0x3ec0d8, mid: 0x1e84a8, near: 0x104a6e, glint: 0xd8ffff },
-  deep_trench: { horizon: 0x387db8, mid: 0x1a5388, near: 0x0b294d, glint: 0xcbe8ff },
-  emerald_abyss: { horizon: 0x2fb39a, mid: 0x15766c, near: 0x093c42, glint: 0xc8ffeb },
+  coral_bay: { horizon: 0x4e8ec4, mid: 0x247496, near: 0x13324c, glint: 0xd9f4f2 },
+  deep_trench: { horizon: 0x3b6e9e, mid: 0x1c4c78, near: 0x132642, glint: 0xc9e6ef },
+  emerald_abyss: { horizon: 0x368c82, mid: 0x1e6060, near: 0x13324c, glint: 0xd9f4f2 },
 };
 
 interface RodPalette {
@@ -110,41 +111,41 @@ interface RodPalette {
   eyelet: number;
 }
 
-/** Procedural rod color palette scaled by s.tools.rod upgrade level (0=Bamboo, 1=Copper, 2=Silver, 3+=Gold). */
+/** Procedural 16-bit rod palette scaled by s.tools.rod upgrade level (0=Bamboo, 1=Copper, 2=Silver, 3+=Gold). */
 const ROD_PALETTES: readonly RodPalette[] = [
-  // Lv 0: Natural Bamboo / Wood
-  { handle: 0x543924, cork: 0xc2935a, blank: 0x996d3c, tip: 0xd9b86c, highlight: 0xf7e8c1, eyelet: 0x362418 },
+  // Lv 0: Natural Bamboo / Teak Wood
+  { handle: 0x5a351d, cork: 0xcfa25c, blank: 0xa66d3f, tip: 0xd9b470, highlight: 0xfcf4e2, eyelet: 0x3a2214 },
   // Lv 1: Brushed Copper Rod
-  { handle: 0x482a1e, cork: 0xa45b38, blank: 0xc76f40, tip: 0xe69f68, highlight: 0xf8dcc0, eyelet: 0x3b2218 },
+  { handle: 0x4f301e, cork: 0xb46234, blank: 0xcf6a3c, tip: 0xf2a86b, highlight: 0xfffaf0, eyelet: 0x3a2214 },
   // Lv 2: Satin Silver Rod
-  { handle: 0x2a3648, cork: 0x627792, blank: 0x9db6cf, tip: 0xd9e8f5, highlight: 0xf7fbff, eyelet: 0x263344 },
-  // Lv 3+: Warm Brushed Gold Rod (natural anodized gold, zero neon yellow-green)
-  { handle: 0x274738, cork: 0x9e792c, blank: 0xd9a432, tip: 0xedd174, highlight: 0xfbf0c2, eyelet: 0x382a16 },
+  { handle: 0x241936, cork: 0x6e8c9e, blank: 0xb9beca, tip: 0xd9f4f2, highlight: 0xfffaf0, eyelet: 0x241936 },
+  // Lv 3+: Warm Brushed Gold Rod
+  { handle: 0x2d4c36, cork: 0xd49538, blank: 0xf0c456, tip: 0xfff0a8, highlight: 0xfffaf0, eyelet: 0x3a2214 },
 ];
 
-// Two-layer Apple Minimal Rotary Reel Mechanism: stationary glass dial + visibly spinning crank arm & knob!
+// Two-layer 16-bit Brass & Teak Rotary Winch Dial: stationary brass plate + spinning wooden crank!
 const SVG_REEL_DIAL =
-  '<svg id="fReelDial" viewBox="0 0 64 64" width="60" height="60" aria-hidden="true" style="position:absolute;pointer-events:none;" fill="none">' +
-  '<circle cx="32" cy="32" r="24" stroke="rgba(255,255,255,0.34)" stroke-width="1.4" stroke-dasharray="2.5 5.5"/>' +
-  '<circle cx="32" cy="32" r="14.5" stroke="rgba(255,255,255,0.52)" stroke-width="1.35"/>' +
-  '<circle cx="32" cy="32" r="4.2" fill="rgba(255,255,255,0.92)" stroke="rgba(12,30,48,0.36)" stroke-width="1"/>' +
+  '<svg id="fReelDial" viewBox="0 0 64 64" width="58" height="58" aria-hidden="true" style="position:absolute;pointer-events:none;shape-rendering:crispEdges;" fill="none">' +
+  '<circle cx="32" cy="32" r="24" stroke="#cfa25c" stroke-opacity="0.72" stroke-width="2" stroke-dasharray="4 4"/>' +
+  '<circle cx="32" cy="32" r="14" stroke="#e8d4ad" stroke-opacity="0.82" stroke-width="2"/>' +
+  '<rect x="28" y="28" width="8" height="8" fill="#f0c456" stroke="#3a2214" stroke-width="2"/>' +
   '</svg>';
 
 const SVG_REEL_CRANK =
-  '<svg id="fReelCrank" viewBox="0 0 64 64" width="60" height="60" aria-hidden="true" style="position:absolute;pointer-events:none;will-change:transform;" fill="none">' +
-  '<line x1="32" y1="32" x2="50" y2="32" stroke="rgba(12,30,48,0.42)" stroke-width="6.2" stroke-linecap="round"/>' +
-  '<line x1="32" y1="32" x2="50" y2="32" stroke="rgba(255,255,255,0.96)" stroke-width="3.6" stroke-linecap="round"/>' +
-  '<circle cx="51" cy="32" r="6.2" fill="rgba(12,30,48,0.36)"/>' +
-  '<circle cx="51" cy="32" r="4.8" fill="#ffffff" stroke="rgba(200,234,255,0.95)" stroke-width="1.2"/>' +
+  '<svg id="fReelCrank" viewBox="0 0 64 64" width="58" height="58" aria-hidden="true" style="position:absolute;pointer-events:none;will-change:transform;shape-rendering:crispEdges;" fill="none">' +
+  '<line x1="32" y1="32" x2="50" y2="32" stroke="#3a2214" stroke-width="7"/>' +
+  '<line x1="32" y1="32" x2="50" y2="32" stroke="#fcf4e2" stroke-width="3.5"/>' +
+  '<rect x="46" y="26" width="11" height="12" rx="2" fill="#cfa25c" stroke="#3a2214" stroke-width="2"/>' +
+  '<rect x="48" y="28" width="4" height="4" fill="#fff0a8"/>' +
   '</svg>';
 
 const SVG_CAST_ARC =
-  '<svg id="fCastIcon" viewBox="0 0 56 56" width="46" height="46" aria-hidden="true" style="position:absolute;pointer-events:none;transition:opacity 0.14s;" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
-  '<path d="M16 40 Q22 18 42 15" stroke="rgba(12,30,48,0.38)" stroke-width="4.4"/>' +
-  '<path d="M16 40 Q22 18 42 15" stroke="#ffffff" stroke-width="2.2"/>' +
-  '<path d="M35 11 L43 15 L37 22" stroke="rgba(12,30,48,0.38)" stroke-width="4.2"/>' +
-  '<path d="M35 11 L43 15 L37 22" stroke="#ffffff" stroke-width="2.1"/>' +
-  '<circle cx="15" cy="41" r="2.6" fill="#ffffff"/>' +
+  '<svg id="fCastIcon" viewBox="0 0 56 56" width="46" height="46" aria-hidden="true" style="position:absolute;pointer-events:none;transition:opacity 0.14s;" fill="none" stroke-linecap="square" stroke-linejoin="miter">' +
+  '<path d="M16 40 Q22 18 42 15" stroke="#3a2214" stroke-width="5.5"/>' +
+  '<path d="M16 40 Q22 18 42 15" stroke="#fff0a8" stroke-width="2.6"/>' +
+  '<path d="M35 11 L43 15 L37 22" stroke="#3a2214" stroke-width="5.2"/>' +
+  '<path d="M35 11 L43 15 L37 22" stroke="#fff0a8" stroke-width="2.4"/>' +
+  '<rect x="12" y="38" width="6" height="6" fill="#fcf4e2" stroke="#3a2214" stroke-width="1.6"/>' +
   '</svg>';
 
 const TENSION_RING_R = 47;
@@ -167,10 +168,14 @@ export class FishingScene extends Phaser.Scene {
   private quality: FishingQualityOpts = { waterLayers: 6, particleScale: 1, sunbeams: true };
 
   private bgGfx: Phaser.GameObjects.Graphics | null = null;
+  private cloudGfx: Phaser.GameObjects.Graphics | null = null;
   private waterFxGfx: Phaser.GameObjects.Graphics | null = null;
   private rodGfx: Phaser.GameObjects.Graphics | null = null;
   private slashGfx: Phaser.GameObjects.Graphics | null = null;
   private horizonImg: Phaser.GameObjects.Image | null = null;
+  private boatBowImg: Phaser.GameObjects.Image | null = null;
+  private boatSpiritSprites: Array<{ sp: Phaser.GameObjects.Image; slot: number; type: string }> = [];
+  private spiritCheerTimer = 0;
   private fishImg: Phaser.GameObjects.Image | null = null;
   private bobberImg: Phaser.GameObjects.Image | null = null;
   private caughtFishImg: Phaser.GameObjects.Image | null = null;
@@ -255,6 +260,7 @@ export class FishingScene extends Phaser.Scene {
     this.lastLandingSeq = 0;
     this.reelSpinDeg = -35;
     this.reelSpinVel = 0;
+    this.spiritCheerTimer = 0;
   }
 
   private mountTopActionsEarly(): void {
@@ -373,9 +379,11 @@ export class FishingScene extends Phaser.Scene {
       for (let i = 0; i < this.sim.activeSkillCount; i++) this.sim.skillCharges[i] = 100;
     } else if (action === 'companions0') {
       this.sim.setCompanionSpirits([]);
+      this.rebuildBoatSpirits([]);
     } else if (action === 'companions1') {
       this.sim.setCompanionSpirits([{ id: 1, type: 'berry', stage: 1 }]);
       this.sim.skillCharges[0] = 100;
+      this.rebuildBoatSpirits(['berry']);
     } else if (action === 'companions3') {
       this.sim.setCompanionSpirits([
         { id: 1, type: 'berry', stage: 0 },
@@ -383,6 +391,7 @@ export class FishingScene extends Phaser.Scene {
         { id: 3, type: 'berry', stage: 2 },
       ]);
       this.sim.skillCharges = [100, 100, 100];
+      this.rebuildBoatSpirits(['berry', 'hom', 'niao']);
     }
     this.refreshHudMeta();
   }
@@ -401,6 +410,77 @@ export class FishingScene extends Phaser.Scene {
     return 'none';
   }
 
+  /**
+   * Seat up to 3 of the player's owned Rice Spirits (berry, hom, niao) on the wooden
+   * boat bow thwart bench using already-loaded world_entities frames (+0 B extra VRAM!).
+   */
+  private rebuildBoatSpirits(overrideTypes?: readonly string[]): void {
+    for (const item of this.boatSpiritSprites) item.sp.destroy();
+    this.boatSpiritSprites = [];
+
+    const types: string[] = [];
+    if (overrideTypes) {
+      for (const tp of overrideTypes.slice(0, 3)) types.push(tp);
+    } else {
+      const comps = this.initData.companionSpirits ?? [];
+      for (const c of comps) {
+        if (types.length < 3) types.push(c.type);
+      }
+      const s = this.initData.getState();
+      if (s && types.length < 3) {
+        for (const sp of s.spirits) {
+          if (types.length >= 3) break;
+          // Prioritize unique spirit kinds if not already represented, then any extra owned spirits
+          if (!types.includes(sp.type)) types.push(sp.type);
+        }
+        for (const sp of s.spirits) {
+          if (types.length >= 3) break;
+          if (types.length < s.spirits.length) types.push(sp.type);
+        }
+      }
+    }
+
+    const hasWorldAtlas = this.textures.exists('world_entities');
+    if (!hasWorldAtlas) return;
+    const atlasTex = this.textures.get('world_entities');
+
+    for (let i = 0; i < types.length; i++) {
+      const tp = types[i];
+      const frameName = atlasTex.has(`sp_${tp}_walk_0`)
+        ? `sp_${tp}_walk_0`
+        : atlasTex.has(`sp_${tp}`)
+          ? `sp_${tp}`
+          : null;
+      if (!frameName) continue;
+      const sp = this.add.image(0, 0, 'world_entities', frameName).setOrigin(0.5, 1).setDepth(34);
+      this.boatSpiritSprites.push({ sp, slot: i, type: tp });
+    }
+    this.positionBoatAndSpirits();
+  }
+
+  private positionBoatAndSpirits(bobY = 0): void {
+    if (!this.boatBowImg) return;
+    const { width, height } = this.scale;
+    const land = width >= height;
+    const scale = Math.max(2, Math.min(4, Math.round(Math.min((width * (land ? 0.36 : 0.66)) / 160, (height * 0.24) / 56))));
+    const bx = -Math.round(scale * 4);
+    const by = Math.round(height + scale * 2 + bobY);
+    this.boatBowImg.setScale(scale).setPosition(bx, by);
+
+    // Seat spirits evenly along the wooden thwart bench (x=54, 84, 114 in 160x56 boat coords; bench top y=37 -> 19px above bottom)
+    const benchSlots = [56, 86, 114];
+    const cheer = this.spiritCheerTimer;
+    for (const item of this.boatSpiritSprites) {
+      const localX = benchSlots[item.slot] ?? 86;
+      const sx = Math.round(bx + localX * scale);
+      const hop = cheer > 0 ? -Math.round(Math.abs(Math.sin(cheer * 16 + item.slot * 1.1)) * (scale * 4)) : 0;
+      const idleBob = Math.round(Math.sin(this.wavePhase * 2.2 + item.slot * 1.4) * 1.2);
+      const sy = Math.round(by - 17 * scale + hop + idleBob);
+      const spScale = Math.max(0.55, Math.min(1.15, scale * 0.30));
+      item.sp.setScale(spScale).setPosition(sx, sy);
+    }
+  }
+
   private setupScene(): void {
     const s = this.initData.getState();
     const ownedSpirits = s ? Array.from(new Set(s.spirits.map(sp => sp.type))) : [];
@@ -414,8 +494,9 @@ export class FishingScene extends Phaser.Scene {
     });
 
     this.bgGfx = this.add.graphics().setDepth(0);
-    const isl = DEEP_SEA_ISLANDS[this.sim.island];
-    this.horizonImg = this.add.image(0, 0, 'fishing_25d', isl.horizonFrame).setOrigin(0.5, 1).setDepth(5);
+    this.cloudGfx = this.add.graphics().setDepth(2);
+    const karstKey = ensureKarstParallaxTexture(this, this.sim.island);
+    this.horizonImg = this.add.image(0, 0, karstKey).setOrigin(0.5, 1).setDepth(5);
     this.waterFxGfx = this.add.graphics().setDepth(12);
 
     this.splashRings = [];
@@ -431,6 +512,8 @@ export class FishingScene extends Phaser.Scene {
 
     this.bobberImg = this.add.image(0, 0, 'fishing_25d', 'bobber').setDepth(20).setVisible(false);
     this.fishImg = this.add.image(0, 0, 'fishing_25d', 'fish_snapper_red').setDepth(24).setVisible(false);
+    this.boatBowImg = this.add.image(0, 0, ensureBoatBowTexture(this)).setOrigin(0, 1).setDepth(32);
+    this.rebuildBoatSpirits();
     this.rodGfx = this.add.graphics().setDepth(40);
     this.nightTint = this.add.rectangle(0, 0, 100, 100, 0x16123b, 0).setOrigin(0).setDepth(44);
     this.slashGfx = this.add.graphics().setDepth(46);
@@ -494,6 +577,7 @@ export class FishingScene extends Phaser.Scene {
     }
     this.cameras.main.setViewport(0, 0, iw, ih);
     this.cameras.main.setSize(iw, ih);
+    this.cameras.main.setRoundPixels(true);
     this.lastViewW = iw;
     this.lastViewH = ih;
     this.layout();
@@ -510,6 +594,7 @@ export class FishingScene extends Phaser.Scene {
     return `${this.sim?.island ?? this.initData.island}:${tod}:${wx}`;
   }
 
+  /** Layer 1 & Layer 3 base: Crisp 16-bit stepped pixel sky + pixel sun/moon + stepped ocean bands. */
   private drawBackdrop(): void {
     if (!this.bgGfx) return;
     const { width, height } = this.scale;
@@ -533,90 +618,114 @@ export class FishingScene extends Phaser.Scene {
     let oMid = pal.mid;
     let oNear = pal.near;
     if (isNight) {
-      skyTop = lerpColor(skyTop, 0x0d1838, 0.72);
-      skyBot = lerpColor(skyBot, 0x1e2c54, 0.68);
-      oHoriz = lerpColor(oHoriz, 0x142648, 0.62);
-      oMid = lerpColor(oMid, 0x0e1d3b, 0.65);
-      oNear = lerpColor(oNear, 0x09142b, 0.68);
+      skyTop = lerpColor(skyTop, 0x132242, 0.78);
+      skyBot = lerpColor(skyBot, 0x243458, 0.72);
+      oHoriz = lerpColor(oHoriz, 0x13324c, 0.68);
+      oMid = lerpColor(oMid, 0x10223a, 0.72);
+      oNear = lerpColor(oNear, 0x0b172a, 0.76);
     } else if (isDusk) {
-      skyTop = lerpColor(skyTop, 0x5d4c86, 0.42);
-      skyBot = lerpColor(skyBot, 0xf29f6d, 0.56);
-      oHoriz = lerpColor(oHoriz, 0xd48b6a, 0.36);
-      oMid = lerpColor(oMid, 0x3b5878, 0.32);
+      skyTop = lerpColor(skyTop, 0x643d78, 0.45);
+      skyBot = lerpColor(skyBot, 0xf2a86b, 0.62);
+      oHoriz = lerpColor(oHoriz, 0xd49538, 0.34);
+      oMid = lerpColor(oMid, 0x3b5878, 0.34);
     } else if (isDawn) {
-      skyTop = lerpColor(skyTop, 0x86a8d8, 0.32);
-      skyBot = lerpColor(skyBot, 0xf7cfa8, 0.38);
-      oHoriz = lerpColor(oHoriz, 0xb8cfd6, 0.25);
+      skyTop = lerpColor(skyTop, 0x7bb8de, 0.35);
+      skyBot = lerpColor(skyBot, 0xf6c99e, 0.42);
+      oHoriz = lerpColor(oHoriz, 0xc9e6ef, 0.25);
     }
     if (isOvercast) {
       const ov = wx === 'storm' ? 0.52 : 0.34;
-      skyTop = lerpColor(skyTop, 0x4c5d72, ov);
-      skyBot = lerpColor(skyBot, 0x7b8c9e, ov);
-      oHoriz = lerpColor(oHoriz, 0x526b80, ov * 0.85);
-      oMid = lerpColor(oMid, 0x385268, ov * 0.85);
-      oNear = lerpColor(oNear, 0x263c52, ov * 0.85);
+      skyTop = lerpColor(skyTop, 0x4b4c63, ov);
+      skyBot = lerpColor(skyBot, 0x6e8c9e, ov);
+      oHoriz = lerpColor(oHoriz, 0x4f6d7d, ov * 0.85);
+      oMid = lerpColor(oMid, 0x355066, ov * 0.85);
+      oNear = lerpColor(oNear, 0x24384c, ov * 0.85);
     }
 
     const g = this.bgGfx;
     g.clear();
 
-    // Smooth 24-strip sky gradient (0 .. horizonY — zero banding steps!)
-    const skySteps = 24;
-    const skyH = (horizonY + 2) / skySteps;
-    for (let i = 0; i < skySteps; i++) {
-      g.fillStyle(lerpColor(skyTop, skyBot, i / (skySteps - 1)), 1);
-      g.fillRect(0, Math.floor(i * skyH), width, Math.ceil(skyH) + 1);
+    // 1. Crisp 8-band stepped 16-bit Pixel Sky (authentic retro horizon banding!)
+    const skyBands = 8;
+    const bandH = Math.ceil((horizonY + 2) / skyBands);
+    for (let i = 0; i < skyBands; i++) {
+      g.fillStyle(lerpColor(skyTop, skyBot, i / (skyBands - 1)), 1);
+      g.fillRect(0, i * bandH, width, bandH + 1);
     }
 
-    // Soft organic watercolor cloud wisps (varied asymmetrical silhouettes, tinted by time/weather)
-    const cloudCol = isNight ? 0x5e7098 : isOvercast ? 0xc2ced8 : isDusk ? 0xffdfc4 : 0xfffdf8;
-    const cloudAlphaScale = isOvercast ? 1.35 : isNight ? 0.65 : 1.0;
-    const clouds: Array<[number, number, number, number, number]> = [
-      [0.14, 0.24, 118, 22, 0.22],
-      [0.19, 0.20, 74, 18, 0.18],
-      [0.44, 0.18, 102, 16, 0.17],
-      [0.77, 0.26, 134, 24, 0.21],
-      [0.83, 0.21, 78, 17, 0.16],
-    ];
-    for (const [fx, fy, cw, ch, ca] of clouds) {
-      g.fillStyle(cloudCol, Math.min(0.42, ca * cloudAlphaScale));
-      g.fillEllipse(width * fx, horizonY * fy, cw, ch);
+    // 2. Crisp 16-bit Pixel Sun or Crescent Moon + Twinkling Pixel Stars at night
+    const px = 4;
+    if (isNight) {
+      // Twinkling pixel stars
+      g.fillStyle(0xfff0a8, 0.85);
+      for (let i = 0; i < 18; i++) {
+        const sx = Math.round((((i * 193 + 47) % 100) / 100) * width / px) * px;
+        const sy = Math.round((((i * 71 + 19) % 72) / 100) * horizonY / px) * px;
+        g.fillRect(sx, sy, px, px);
+      }
+      // Pixel Moon (upper right)
+      const mx = Math.round((width * 0.78) / px) * px;
+      const my = Math.round((horizonY * 0.32) / px) * px;
+      g.fillStyle(0xfff0a8, 1);
+      g.fillRect(mx - px * 2, my - px * 3, px * 5, px * 6);
+      g.fillRect(mx - px * 3, my - px * 2, px * 7, px * 4);
+      g.fillStyle(skyTop, 1);
+      g.fillRect(mx, my - px * 2, px * 3, px * 4);
+    } else if (!isOvercast) {
+      // Warm 16-bit Pixel Sun hovering gently above limestone karsts
+      const sx = Math.round((width * (isDusk ? 0.56 : 0.76)) / px) * px;
+      const sy = Math.round((horizonY * (isDusk ? 0.72 : 0.34)) / px) * px;
+      g.fillStyle(isDusk ? 0xf2a86b : 0xfff0a8, 0.42);
+      g.fillRect(sx - px * 4, sy - px * 3, px * 8, px * 6);
+      g.fillRect(sx - px * 3, sy - px * 4, px * 6, px * 8);
+      g.fillStyle(isDusk ? 0xf0c456 : 0xfffaf0, 1);
+      g.fillRect(sx - px * 2, sy - px * 3, px * 4, px * 6);
+      g.fillRect(sx - px * 3, sy - px * 2, px * 6, px * 4);
     }
 
-    // Smooth 32-strip natural 2.5D Ocean depth gradient filling 100% down to height (no harsh bands!)
-    const oceanSteps = 32;
+    // 3. Crisp 10-band stepped 16-bit Pixel Ocean (deepens toward boat bow!)
+    const oceanBands = 10;
     const oceanH = height - horizonY;
-    const oStepH = oceanH / oceanSteps;
-    for (let i = 0; i < oceanSteps; i++) {
-      const tVal = i / (oceanSteps - 1);
-      const ease = Math.pow(tVal, 0.86);
-      const col = ease < 0.46 ? lerpColor(oHoriz, oMid, ease / 0.46) : lerpColor(oMid, oNear, (ease - 0.46) / 0.54);
+    for (let i = 0; i < oceanBands; i++) {
+      const t0 = Math.pow(i / oceanBands, 1.35);
+      const t1 = Math.pow((i + 1) / oceanBands, 1.35);
+      const y0 = Math.floor(horizonY + t0 * oceanH);
+      const y1 = Math.ceil(horizonY + t1 * oceanH) + 1;
+      const u = i / (oceanBands - 1);
+      const col = u < 0.45 ? lerpColor(oHoriz, oMid, u / 0.45) : lerpColor(oMid, oNear, (u - 0.45) / 0.55);
       g.fillStyle(col, 1);
-      g.fillRect(0, Math.floor(horizonY + i * oStepH), width, Math.ceil(oStepH) + 1);
+      g.fillRect(0, y0, width, y1 - y0);
     }
 
-    // Gentle sunlit atmospheric horizon mist (seamless horizontal blend — zero hard oval shapes!)
-    g.fillStyle(isDusk ? 0xffcba0 : isNight ? 0x6280aa : 0xf6f9f4, isNight ? 0.1 : 0.14);
-    g.fillRect(0, horizonY - 2, width, 4);
+    // 4. Crisp 2px pixel horizon glint line
+    g.fillStyle(isDusk ? 0xf2a86b : isNight ? 0x6e8c9e : 0xd9f4f2, isNight ? 0.25 : 0.55);
+    g.fillRect(0, horizonY, width, 2);
+
+    // Subtle karst tint harmonized with time of day / overcast
+    if (this.horizonImg) {
+      if (isNight) this.horizonImg.setTint(0x6e82b4);
+      else if (isDusk) this.horizonImg.setTint(0xf5bfa0);
+      else if (isOvercast) this.horizonImg.setTint(0xb6c6d2);
+      else this.horizonImg.clearTint();
+    }
   }
 
   private layout(): void {
     const { width, height } = this.scale;
     const horizonY = Math.round(height * 0.34);
-    const land = width >= height;
     this.drawBackdrop();
     this.nightTint?.setSize(width, height);
 
     if (this.horizonImg) {
-      this.horizonImg.setPosition(width * 0.5, horizonY + 3);
-      // R4-P2-01 fix: strictly cap island display height below y=8 so tall cliffs (deep_trench/emerald_abyss) never clip at y=0!
-      const frameW = Math.max(1, this.horizonImg.frame?.cutWidth || this.horizonImg.width || 512);
-      const frameH = Math.max(1, this.horizonImg.frame?.cutHeight || this.horizonImg.height || 160);
-      const maxH = Math.max(52, horizonY - 8);
-      const fitW = (width * (land ? 0.96 : 1.08)) / frameW;
-      const fitH = maxH / frameH;
-      this.horizonImg.setScale(Math.max(0.35, Math.min(fitW, fitH)));
+      // Scale 320x72 16-bit karst panorama by crisp integer multiplier so it fills horizon with parallax margin!
+      const intScaleX = Math.max(2, Math.ceil((width * 1.14) / 320));
+      const maxScaleY = Math.max(1, Math.floor((horizonY - 10) / 72));
+      const kScale = Math.max(2, Math.min(intScaleX, Math.max(2, maxScaleY)));
+      this.horizonImg.setScale(Math.max(intScaleX, kScale), kScale);
+      this.horizonImg.setPosition(Math.round(width * 0.5), horizonY + 2);
     }
+
+    this.positionBoatAndSpirits();
     this.refreshHudMeta();
   }
 
@@ -660,9 +769,8 @@ export class FishingScene extends Phaser.Scene {
     if (!s || !isIslandUnlocked(s, next)) return;
     this.dismissCatchCard(false);
     this.sim.setIsland(next);
-    const isl = DEEP_SEA_ISLANDS[this.sim.island];
-    this.horizonImg?.setTexture('fishing_25d', isl.horizonFrame);
-    // R4-P2-01 fix: recompute horizonImg scale & backdrop for newly selected island!
+    const karstKey = ensureKarstParallaxTexture(this, this.sim.island);
+    this.horizonImg?.setTexture(karstKey);
     this.layout();
     this.initData.onSfx('boat_horn');
     this.refreshHudMeta();
@@ -691,9 +799,9 @@ export class FishingScene extends Phaser.Scene {
     const def = FISH[data.fishId];
     const tier = def?.tier ?? 1;
     const tierColors: Readonly<Record<1 | 2 | 3, { bg: string; border: string; text: string }>> = {
-      1: { bg: 'rgba(158, 197, 222, 0.22)', border: 'rgba(196, 228, 248, 0.58)', text: '#d8f0ff' },
-      2: { bg: 'rgba(104, 198, 232, 0.26)', border: 'rgba(148, 228, 255, 0.72)', text: '#aef0ff' },
-      3: { bg: 'rgba(242, 194, 88, 0.28)', border: 'rgba(255, 224, 138, 0.85)', text: '#ffe89e' },
+      1: { bg: '#d9f4f2', border: '#247496', text: '#13324c' },
+      2: { bg: '#c9e6ef', border: '#4e8ec4', text: '#13324c' },
+      3: { bg: '#fff0a8', border: '#d49538', text: '#3a2214' },
     };
     const tc = tierColors[tier];
 
@@ -711,9 +819,9 @@ export class FishingScene extends Phaser.Scene {
       if (data.castGrade === 'perfect' || data.castGrade === 'great') {
         castBadge.style.display = 'inline-flex';
         castBadge.textContent = t(data.castGrade === 'perfect' ? 'deep_sea.cast_perfect_badge' : 'deep_sea.cast_great_badge');
-        castBadge.style.background = data.castGrade === 'perfect' ? 'rgba(242, 194, 88, 0.26)' : 'rgba(120, 207, 168, 0.24)';
-        castBadge.style.borderColor = data.castGrade === 'perfect' ? 'rgba(255, 224, 138, 0.78)' : 'rgba(154, 232, 196, 0.72)';
-        castBadge.style.color = data.castGrade === 'perfect' ? '#ffebaa' : '#c6f8e0';
+        castBadge.style.background = data.castGrade === 'perfect' ? '#f0c456' : '#6ec485';
+        castBadge.style.borderColor = '#3a2214';
+        castBadge.style.color = '#3a2214';
       } else {
         castBadge.style.display = 'none';
       }
@@ -771,7 +879,7 @@ export class FishingScene extends Phaser.Scene {
     const hintEl = el.querySelector<HTMLElement>('#fCatchHint');
     if (hintEl) hintEl.textContent = t('deep_sea.catch_tap_hint');
 
-    // Render crisp fish artwork from already-loaded fishing_25d atlas (+0 B extra VRAM!) with icon fallback
+    // Render crisp pixel fish artwork from already-loaded fishing_25d atlas (+0 B extra VRAM!) with icon fallback
     const cvs = el.querySelector<HTMLCanvasElement>('#fCatchArt');
     const fallbackImg = el.querySelector<HTMLImageElement>('#fCatchArtImg');
     let drewCanvas = false;
@@ -788,17 +896,17 @@ export class FishingScene extends Phaser.Scene {
             (cvs.width - pad * 2) / Math.max(1, frame.cutWidth),
             (cvs.height - pad * 2) / Math.max(1, frame.cutHeight)
           );
-          const dw = frame.cutWidth * sc;
-          const dh = frame.cutHeight * sc;
-          ctx.imageSmoothingEnabled = true;
+          const dw = Math.round(frame.cutWidth * sc);
+          const dh = Math.round(frame.cutHeight * sc);
+          ctx.imageSmoothingEnabled = false;
           ctx.drawImage(
             srcImg,
             frame.cutX,
             frame.cutY,
             frame.cutWidth,
             frame.cutHeight,
-            (cvs.width - dw) * 0.5,
-            (cvs.height - dh) * 0.5,
+            Math.round((cvs.width - dw) * 0.5),
+            Math.round((cvs.height - dh) * 0.5),
             dw,
             dh
           );
@@ -864,6 +972,7 @@ export class FishingScene extends Phaser.Scene {
     const ok = this.sim.swipeCounter(dir);
     if (ok) {
       this.dragFlashTimer = 0.28;
+      this.spiritCheerTimer = Math.max(this.spiritCheerTimer, 0.9);
       this.initData.onSfx('win');
       // R4-P3-22 fix: always show jump counter feedback even when the counter hit finishes the fish (lastEvent === 'win')
       this.initData.onToast(t('deep_sea.jump_counter_ok'), 'good');
@@ -873,6 +982,7 @@ export class FishingScene extends Phaser.Scene {
   private handleSkill(slot: ActiveSkillId): void {
     if (!this.sim) return;
     if (this.sim.triggerSkill(slot)) {
+      this.spiritCheerTimer = Math.max(this.spiritCheerTimer, 1.2);
       this.initData.onSfx('spirit_skill');
       this.initData.onToast(t(`deep_sea.skill_${slot}_toast`), 'good');
       this.refreshHudMeta();
@@ -882,6 +992,7 @@ export class FishingScene extends Phaser.Scene {
   private handleWin(fishId: FishId): void {
     const s = this.initData.getState();
     if (!s) return;
+    this.spiritCheerTimer = 1.6;
     const curIsland = this.sim?.island ?? this.initData.island;
     const prevIslandIdx = ISLAND_IDS.indexOf(curIsland);
     const wasComplete = prevIslandIdx >= 0 ? islandProgress(s, ISLAND_IDS[prevIslandIdx]).complete : false;
@@ -906,7 +1017,7 @@ export class FishingScene extends Phaser.Scene {
             : '';
         if (bonusTxt) {
           this.initData.onToast(
-            `✨ ${bonusTxt}`,
+            bonusTxt,
             'good',
             bonus.money ? itemIconSrc('coin') || undefined : bonus.key ? itemIconSrc(bonus.key) || undefined : undefined
           );
@@ -1043,17 +1154,17 @@ export class FishingScene extends Phaser.Scene {
     el.style.cssText =
       "position:fixed;inset:0;pointer-events:none;z-index:25;font-family:'Chakra Petch',Mitr,sans-serif;box-sizing:border-box;user-select:none;-webkit-user-select:none;";
 
-    // Only real fishing-capable Riceberry ('berry') companions render at bottom-left (0..3 iOS 26 Liquid Glass circles, 0 blur!)
+    // 16-bit Teak Wood & Parchment Berry Spirit Skill Slots (0..3, unified 8px radius, crisp pixel sprite!)
     const berryIcon = staticIconUrl('sp_berry_walk_0') || staticIconUrl('sp_berry_0') || '';
     const skSlotsHtml = ([1, 2, 3] as const)
       .map(slot => {
         return `
-          <div id="fSkillSlot${slot}" style="display:none;flex-direction:column;align-items:center;gap:5px;">
-            <button type="button" id="fSkill${slot}" data-slot="${slot}" aria-label="skill-${slot}" style="position:relative;width:50px;height:50px;padding:3px;border-radius:50%;border:1.5px solid rgba(255,255,255,0.72);background:linear-gradient(155deg,rgba(255,255,255,0.34) 0%,rgba(255,255,255,0.09) 48%,rgba(190,228,255,0.18) 100%);box-shadow:inset 0 1.5px 1px rgba(255,255,255,0.78),inset 0 -1.5px 2px rgba(10,30,52,0.22),0 3px 10px rgba(8,22,38,0.22);cursor:pointer;display:flex;align-items:center;justify-content:center;touch-action:none;transition:transform 0.1s,opacity 0.15s,border-color 0.15s,background 0.15s;">
-              ${berryIcon ? `<img src="${berryIcon}" alt="" style="width:36px;height:36px;object-fit:contain;pointer-events:none;">` : ''}
+          <div id="fSkillSlot${slot}" style="display:none;flex-direction:column;align-items:center;gap:4px;">
+            <button type="button" id="fSkill${slot}" data-slot="${slot}" aria-label="skill-${slot}" style="position:relative;width:50px;height:50px;padding:3px;border-radius:8px;border:2px solid #3a2214;background:linear-gradient(180deg,#fcf4e2 0%,#e8d4ad 100%);box-shadow:inset 0 2px 0 #fffaf0,inset 0 -2px 0 #cfa25c,0 3px 0 #3a2214;cursor:pointer;display:flex;align-items:center;justify-content:center;touch-action:none;transition:transform 0.1s,opacity 0.15s,border-color 0.15s,background 0.15s;">
+              ${berryIcon ? `<img src="${berryIcon}" alt="" style="width:36px;height:36px;object-fit:contain;image-rendering:pixelated;pointer-events:none;">` : ''}
             </button>
-            <div style="width:42px;height:4px;border-radius:999px;background:rgba(12,24,38,0.28);border:1px solid rgba(255,255,255,0.26);overflow:hidden;">
-              <div id="fSkillBar${slot}" style="height:100%;width:0%;background:linear-gradient(180deg,#8ac8ff,#4b92e0);border-radius:999px;"></div>
+            <div style="width:46px;height:6px;border-radius:4px;background:#3a2214;border:1.5px solid #cfa25c;overflow:hidden;box-sizing:border-box;">
+              <div id="fSkillBar${slot}" style="height:100%;width:0%;background:linear-gradient(180deg,#6db4ea,#247496);"></div>
             </div>
           </div>`;
       })
@@ -1068,96 +1179,96 @@ export class FishingScene extends Phaser.Scene {
 
     el.innerHTML = `
       <!-- Debug Telemetry Overlay (hidden by default; toggle with F9 or SHOW_DEBUG = true) -->
-      <div id="fDbgPanel" style="display:none;position:fixed;top:calc(max(8px,env(safe-area-inset-top)) + 74px);left:max(8px,env(safe-area-inset-left));background:rgba(8,14,26,0.82);color:#b8f4ff;border:1px solid rgba(126,226,255,0.45);border-radius:8px;padding:4px 7px;font-family:ui-monospace,Consolas,monospace;font-size:10px;line-height:1.35;white-space:pre;pointer-events:none;"></div>
+      <div id="fDbgPanel" style="display:none;position:fixed;top:calc(max(8px,env(safe-area-inset-top)) + 74px);left:max(8px,env(safe-area-inset-left));background:rgba(36,25,54,0.88);color:#fcf4e2;border:2px solid #cfa25c;border-radius:8px;padding:4px 7px;font-family:ui-monospace,Consolas,monospace;font-size:10px;line-height:1.35;white-space:pre;pointer-events:none;"></div>
 
       <!-- Portrait rotate suggestion pill (only on tall screens while idle, nowrap & clear of HUD/toasts) -->
-      <div id="fRotatePill" style="display:none;position:fixed;top:calc(max(8px,env(safe-area-inset-top)) + 104px);left:50%;transform:translateX(-50%);align-items:center;gap:6px;background:rgba(255,244,204,0.94);color:#3a2214;padding:4px 10px;border-radius:999px;border:2px solid #3a2214;font-size:11px;font-weight:600;max-width:calc(100vw - 24px);pointer-events:auto;z-index:26;">
+      <div id="fRotatePill" style="display:none;position:fixed;top:calc(max(8px,env(safe-area-inset-top)) + 104px);left:50%;transform:translateX(-50%);align-items:center;gap:6px;background:#fcf4e2;color:#3a2214;padding:4px 10px;border-radius:8px;border:2px solid #3a2214;box-shadow:0 3px 0 #3a2214;font-size:11px;font-weight:600;max-width:calc(100vw - 24px);pointer-events:auto;z-index:26;">
         <span id="fRotateTxt" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
         <button type="button" class="btn small" id="fRotateDismiss" style="padding:2px 8px;min-height:24px;font-size:10.5px;white-space:nowrap;flex:0 0 auto;"></button>
       </div>
 
-      <!-- Right-Edge Tall Vertical Dynamic Reel Gauge (Liquid Glass track; contracts IN to vertical center while reeling, color synced to reel tension ring!) -->
-      <div id="fReelLine" style="display:none;${rightGaugePos}width:11px;border-radius:999px;background:linear-gradient(90deg,rgba(10,24,42,0.42) 0%,rgba(16,36,58,0.28) 62%,rgba(255,255,255,0.14) 100%);border:1px solid rgba(255,255,255,0.52);box-shadow:inset 1px 0 1px rgba(255,255,255,0.34),0 2px 10px rgba(8,22,38,0.30);align-items:center;justify-content:center;padding:3px 0;box-sizing:border-box;transition:border-color 0.16s;">
-        <div style="position:absolute;left:2px;right:2px;top:50%;height:1px;background:rgba(255,255,255,0.30);pointer-events:none;"></div>
-        <div id="fReelFill" style="width:5.5px;height:55%;border-radius:999px;background:#78cfa8;box-shadow:inset 1.5px 0 1px rgba(255,255,255,0.52),0 0 6px rgba(120,207,168,0.48);transition:background-color 0.14s,box-shadow 0.14s;will-change:height;"></div>
+      <!-- Right-Edge Tall Vertical Teak-Framed Dynamic Reel Gauge -->
+      <div id="fReelLine" style="display:none;${rightGaugePos}width:14px;border-radius:6px;background:#3a2214;border:2px solid #cfa25c;box-shadow:0 2px 0 #241936;align-items:center;justify-content:center;padding:3px 0;box-sizing:border-box;transition:border-color 0.16s;">
+        <div style="position:absolute;left:2px;right:2px;top:50%;height:2px;background:#e8d4ad;opacity:0.45;pointer-events:none;"></div>
+        <div id="fReelFill" style="width:6px;height:55%;border-radius:3px;background:#6ec485;transition:background-color 0.14s;will-change:height;"></div>
       </div>
 
-      <!-- Right-Edge Tall Vertical Liquid Glass Cast Radar (shares slot; bottom=0% -> top=100%, ONLY visible while aiming cast!) -->
-      <div id="fCastRadar" style="display:none;${rightGaugePos}width:13px;border-radius:999px;background:linear-gradient(90deg,rgba(10,24,42,0.46) 0%,rgba(16,36,58,0.32) 64%,rgba(255,255,255,0.14) 100%);border:1px solid rgba(255,255,255,0.58);box-shadow:inset 1px 0 1px rgba(255,255,255,0.38),0 2px 10px rgba(8,22,38,0.34);overflow:hidden;">
-        <div style="position:absolute;left:0;right:0;bottom:${gBottom}%;height:${gHeight}%;background:rgba(120,207,168,0.58);"></div>
-        <div style="position:absolute;left:0;right:0;bottom:${pBottom}%;height:${pHeight}%;background:linear-gradient(180deg,rgba(252,222,130,0.95),rgba(232,184,84,0.92));box-shadow:inset 0 1px 0 rgba(255,255,255,0.68);"></div>
-        <div id="fCastFill" style="position:absolute;left:0;right:0;bottom:0;height:0%;background:rgba(255,255,255,0.18);pointer-events:none;"></div>
-        <div id="fCastNeedle" style="position:absolute;left:-1px;right:-1px;bottom:0%;height:3.5px;margin-bottom:-1.75px;background:#ffffff;border-radius:999px;box-shadow:0 0 4px rgba(8,22,38,0.72);"></div>
+      <!-- Right-Edge Tall Vertical Teak-Framed Cast Radar (ONLY visible while aiming cast!) -->
+      <div id="fCastRadar" style="display:none;${rightGaugePos}width:16px;border-radius:6px;background:#3a2214;border:2px solid #cfa25c;box-shadow:0 2px 0 #241936;overflow:hidden;box-sizing:border-box;">
+        <div style="position:absolute;left:0;right:0;bottom:${gBottom}%;height:${gHeight}%;background:#6ec485;"></div>
+        <div style="position:absolute;left:0;right:0;bottom:${pBottom}%;height:${pHeight}%;background:#f0c456;"></div>
+        <div id="fCastFill" style="position:absolute;left:0;right:0;bottom:0;height:0%;background:rgba(252,244,226,0.22);pointer-events:none;"></div>
+        <div id="fCastNeedle" style="position:absolute;left:-1px;right:-1px;bottom:0%;height:4px;margin-bottom:-2px;background:#fffaf0;border:1px solid #3a2214;box-sizing:border-box;"></div>
       </div>
 
-      <!-- Compact iOS 26 Liquid Glass 3-Chevron Airborne Jump-Only 8-Way Slash Arrow (ZERO blur, clear sky ONLY!) -->
+      <!-- Compact Airborne Jump-Only 8-Way Slash Arrow -->
       <div id="fSwipeGuide" style="position:fixed;left:0;top:0;display:none;align-items:center;justify-content:center;pointer-events:none;will-change:transform;"></div>
 
-      <!-- Detailed iOS 26 Liquid Glass Catch Card (ZERO backdrop-filter blur; tap card, Continue button, Reel, or Space to cast again!) -->
-      <div id="fCatchWrap" style="display:none;position:fixed;inset:0;z-index:28;align-items:center;justify-content:center;padding:12px 16px;background:rgba(6,18,32,0.34);pointer-events:auto;">
-        <div id="fCatchCard" style="width:min(368px,calc(100vw - 32px));max-height:calc(100vh - 28px);overflow:hidden;border-radius:20px;border:1.5px solid rgba(255,255,255,0.62);background:linear-gradient(155deg,rgba(20,52,84,0.90) 0%,rgba(11,32,56,0.92) 55%,rgba(18,54,84,0.90) 100%);box-shadow:inset 0 1.5px 1px rgba(255,255,255,0.56),inset 0 -2px 5px rgba(4,12,24,0.46),0 14px 36px rgba(4,12,24,0.48);padding:12px 14px 11px;color:#f4fbff;display:flex;flex-direction:column;gap:9px;cursor:pointer;box-sizing:border-box;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+      <!-- 16-bit Teak Wood & Parchment Catch Card (ZERO blur; tap card, Continue button, Reel, or Space to cast again!) -->
+      <div id="fCatchWrap" style="display:none;position:fixed;inset:0;z-index:28;align-items:center;justify-content:center;padding:12px 16px;background:rgba(36,25,54,0.48);pointer-events:auto;">
+        <div id="fCatchCard" style="width:min(368px,calc(100vw - 32px));max-height:calc(100vh - 28px);overflow:hidden;border-radius:10px;border:3px solid #3a2214;background:linear-gradient(180deg,#fffaf0 0%,#fcf4e2 68%,#e8d4ad 100%);box-shadow:inset 0 2px 0 #fffaf0,inset 0 -3px 0 #cfa25c,0 5px 0 #3a2214;padding:12px 14px 12px;color:#3a2214;display:flex;flex-direction:column;gap:9px;cursor:pointer;box-sizing:border-box;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding-bottom:6px;border-bottom:2px solid #cfa25c;">
             <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-              <span id="fCatchTitle" style="font-size:11.5px;font-weight:700;letter-spacing:0.3px;color:#bfeaff;text-transform:uppercase;"></span>
-              <span id="fCatchNewBadge" style="display:none;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;background:linear-gradient(180deg,#ffe07d,#f0b13a);color:#3a2006;box-shadow:0 1px 4px rgba(0,0,0,0.28);"></span>
-              <span id="fCatchCastBadge" style="display:none;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;border:1px solid rgba(255,224,138,0.75);"></span>
+              <span id="fCatchTitle" style="font-size:12px;font-weight:700;letter-spacing:0.3px;color:#5a351d;"></span>
+              <span id="fCatchNewBadge" style="display:none;padding:1px 7px;border-radius:6px;border:1.5px solid #3a2214;font-size:10px;font-weight:700;background:#f0c456;color:#3a2214;"></span>
+              <span id="fCatchCastBadge" style="display:none;padding:1px 7px;border-radius:6px;font-size:10px;font-weight:700;border:1.5px solid #3a2214;"></span>
             </div>
-            <span id="fCatchTier" style="padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid rgba(255,255,255,0.5);"></span>
+            <span id="fCatchTier" style="padding:2px 9px;border-radius:6px;font-size:11px;font-weight:700;border:1.5px solid #3a2214;"></span>
           </div>
 
           <div style="display:flex;align-items:center;gap:12px;">
-            <div style="position:relative;flex:0 0 132px;height:78px;border-radius:14px;border:1px solid rgba(255,255,255,0.34);background:radial-gradient(ellipse at 50% 45%,rgba(168,230,255,0.28) 0%,rgba(16,46,74,0.44) 72%,rgba(8,24,42,0.56) 100%);box-shadow:inset 0 1px 1px rgba(255,255,255,0.40);display:flex;align-items:center;justify-content:center;overflow:hidden;">
-              <canvas id="fCatchArt" width="132" height="78" style="width:132px;height:78px;display:block;"></canvas>
-              <img id="fCatchArtImg" alt="" style="display:none;max-width:86%;max-height:86%;object-fit:contain;">
+            <div style="position:relative;flex:0 0 132px;height:78px;border-radius:8px;border:2px solid #3a2214;background:linear-gradient(180deg,#4e8ec4 0%,#247496 65%,#13324c 100%);box-shadow:inset 0 2px 0 rgba(217,244,242,0.45);display:flex;align-items:center;justify-content:center;overflow:hidden;">
+              <canvas id="fCatchArt" width="132" height="78" style="width:132px;height:78px;display:block;image-rendering:pixelated;"></canvas>
+              <img id="fCatchArtImg" alt="" style="display:none;max-width:86%;max-height:86%;object-fit:contain;image-rendering:pixelated;">
             </div>
             <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;">
-              <div id="fCatchName" style="font-size:17px;font-weight:700;line-height:1.2;color:#ffffff;text-shadow:0 1px 3px rgba(4,12,24,0.55);word-break:break-word;"></div>
+              <div id="fCatchName" style="font-size:17px;font-weight:700;line-height:1.2;color:#3a2214;word-break:break-word;"></div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span id="fCatchPrice" style="display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:12.5px;font-weight:700;background:rgba(246,198,86,0.22);border:1px solid rgba(255,222,126,0.68);color:#ffe799;"></span>
+                <span id="fCatchPrice" style="display:inline-flex;align-items:center;padding:2px 9px;border-radius:6px;font-size:12.5px;font-weight:700;background:#fff0a8;border:1.5px solid #7d4d2c;color:#3a2214;"></span>
               </div>
-              <div id="fCatchOwned" style="font-size:11.5px;color:rgba(216,240,255,0.84);"></div>
+              <div id="fCatchOwned" style="font-size:11.5px;color:#5a351d;"></div>
             </div>
           </div>
 
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <div style="border-radius:12px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);padding:6px 9px;display:flex;flex-direction:column;gap:2px;">
-              <span id="fCatchIslandLbl" style="font-size:10px;color:rgba(194,228,248,0.78);"></span>
-              <span id="fCatchIslandVal" style="font-size:12px;font-weight:600;color:#ffffff;line-height:1.2;"></span>
-              <span id="fCatchIslandProg" style="font-size:10.5px;color:#9ee8cb;font-weight:600;"></span>
+            <div style="border-radius:8px;border:1.5px solid #a66d3f;background:#fffaf0;padding:6px 9px;display:flex;flex-direction:column;gap:2px;">
+              <span id="fCatchIslandLbl" style="font-size:10px;color:#7d4d2c;"></span>
+              <span id="fCatchIslandVal" style="font-size:12px;font-weight:700;color:#3a2214;line-height:1.2;"></span>
+              <span id="fCatchIslandProg" style="font-size:10.5px;color:#355c3c;font-weight:700;"></span>
             </div>
-            <div style="border-radius:12px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);padding:6px 9px;display:flex;flex-direction:column;gap:2px;justify-content:center;">
-              <span id="fCatchStoreLbl" style="font-size:10px;color:rgba(194,228,248,0.78);"></span>
-              <span id="fCatchStoreVal" style="font-size:12.5px;font-weight:600;color:#ffffff;line-height:1.25;"></span>
+            <div style="border-radius:8px;border:1.5px solid #a66d3f;background:#fffaf0;padding:6px 9px;display:flex;flex-direction:column;gap:2px;justify-content:center;">
+              <span id="fCatchStoreLbl" style="font-size:10px;color:#7d4d2c;"></span>
+              <span id="fCatchStoreVal" style="font-size:12.5px;font-weight:700;color:#3a2214;line-height:1.25;"></span>
             </div>
           </div>
 
-          <div id="fCatchUnlockBar" style="display:none;border-radius:10px;border:1px solid rgba(255,224,132,0.72);background:rgba(246,198,86,0.22);color:#ffecaa;font-size:11.5px;font-weight:700;text-align:center;padding:4px 8px;"></div>
+          <div id="fCatchUnlockBar" style="display:none;border-radius:8px;border:1.5px solid #3a2214;background:#f0c456;color:#3a2214;font-size:11.5px;font-weight:700;text-align:center;padding:4px 8px;"></div>
 
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:1px;">
-            <span id="fCatchHint" style="font-size:10.5px;color:rgba(204,234,252,0.76);"></span>
-            <button type="button" id="fCatchContinueBtn" style="flex:0 0 auto;padding:5px 16px;border-radius:999px;border:1.5px solid rgba(255,255,255,0.82);background:linear-gradient(155deg,rgba(255,255,255,0.36) 0%,rgba(148,220,255,0.24) 100%);box-shadow:inset 0 1px 1px rgba(255,255,255,0.76),0 2px 8px rgba(4,12,24,0.30);color:#ffffff;font-family:'Chakra Petch',Mitr,sans-serif;font-size:12.5px;font-weight:700;cursor:pointer;"></button>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:2px;">
+            <span id="fCatchHint" style="font-size:10.5px;color:#7d4d2c;"></span>
+            <button type="button" class="btn small mint" id="fCatchContinueBtn" style="flex:0 0 auto;padding:5px 16px;border-radius:8px;font-size:12.5px;font-weight:700;cursor:pointer;"></button>
           </div>
         </div>
       </div>
 
-      <!-- Bottom-Left: 0..3 Real Berry Spirit Skill Slots (iOS 26 Liquid Glass circles, 0 blur!) -->
-      <div id="fSkillsWrap" style="position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));display:none;align-items:flex-end;gap:10px;pointer-events:auto;">
+      <!-- Bottom-Left: 0..3 Real Berry Spirit Skill Slots (16-bit Teak-Framed!) -->
+      <div id="fSkillsWrap" style="position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));display:none;align-items:flex-end;gap:8px;pointer-events:auto;">
         ${skSlotsHtml}
       </div>
 
-      <!-- Bottom-Right: High-Contrast iOS 26 Liquid Glass Spinning Rotary Reel Button + Tension Ring (z-index 32 so pressing Reel dismisses catch card & casts immediately!) -->
+      <!-- Bottom-Right: 16-bit Brass & Teak Rotary Winch Reel Button + Tension Ring -->
       <div id="fReelWrap" style="position:fixed;z-index:32;right:max(18px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));width:104px;height:104px;display:flex;align-items:center;justify-content:center;pointer-events:none;">
         <svg id="fTensionSvg" viewBox="0 0 104 104" width="104" height="104" aria-hidden="true" style="position:absolute;inset:0;opacity:0;transition:opacity 0.16s;pointer-events:none;overflow:visible;">
-          <circle cx="52" cy="52" r="${TENSION_RING_R}" fill="none" stroke="rgba(10,24,42,0.36)" stroke-width="5.2"/>
-          <circle cx="52" cy="52" r="${TENSION_RING_R}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="3.4"/>
-          <circle id="fTensionArc" cx="52" cy="52" r="${TENSION_RING_R}" fill="none" stroke="#78cfa8" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="${TENSION_RING_CIRC.toFixed(2)}" stroke-dashoffset="${TENSION_RING_CIRC.toFixed(2)}" transform="rotate(-90 52 52)"/>
-          <line id="fGuardTick" x1="12.8" y1="64.8" x2="4.2" y2="67.5" stroke="#a2dce8" stroke-width="2.6" stroke-linecap="round" style="display:none;"/>
+          <circle cx="52" cy="52" r="${TENSION_RING_R}" fill="none" stroke="#3a2214" stroke-width="6.5"/>
+          <circle cx="52" cy="52" r="${TENSION_RING_R}" fill="none" stroke="#7d4d2c" stroke-width="3.6"/>
+          <circle id="fTensionArc" cx="52" cy="52" r="${TENSION_RING_R}" fill="none" stroke="#6ec485" stroke-width="4.2" stroke-linecap="butt" stroke-dasharray="${TENSION_RING_CIRC.toFixed(2)}" stroke-dashoffset="${TENSION_RING_CIRC.toFixed(2)}" transform="rotate(-90 52 52)"/>
+          <line id="fGuardTick" x1="12.8" y1="64.8" x2="4.2" y2="67.5" stroke="#6db4ea" stroke-width="3" stroke-linecap="square" style="display:none;"/>
         </svg>
-        <button type="button" id="fReelBtn" aria-label="reel" style="position:relative;width:84px;height:84px;border-radius:50%;border:2px solid rgba(255,255,255,0.88);background:linear-gradient(155deg,rgba(255,255,255,0.40) 0%,rgba(255,255,255,0.14) 48%,rgba(185,228,255,0.24) 100%);box-shadow:0 0 0 1px rgba(10,28,46,0.34),inset 0 1.5px 1px rgba(255,255,255,0.88),inset 0 -2px 3px rgba(10,30,52,0.26),0 4px 14px rgba(8,24,42,0.28);display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;padding:0;pointer-events:auto;transition:background 0.12s,border-color 0.12s,transform 0.08s;">
+        <button type="button" id="fReelBtn" aria-label="reel" style="position:relative;width:84px;height:84px;border-radius:50%;border:3px solid #3a2214;background:radial-gradient(circle at 38% 32%,#a66d3f 0%,#7d4d2c 55%,#5a351d 100%);box-shadow:inset 0 2px 0 #cfa25c,inset 0 -3px 0 #3a2214,0 4px 0 #241936;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;padding:0;pointer-events:auto;transition:background 0.12s,border-color 0.12s,transform 0.08s;">
           ${SVG_REEL_DIAL}
           ${SVG_REEL_CRANK}
           ${SVG_CAST_ARC}
-          <span id="fDragKnob" style="position:absolute;right:0;bottom:4px;width:11px;height:11px;border-radius:50%;background:linear-gradient(180deg,#ffffff,#d8ecfa);box-shadow:0 0 0 1px rgba(10,28,46,0.35),0 1px 4px rgba(8,22,38,0.32);pointer-events:none;transition:transform 0.06s;"></span>
+          <span id="fDragKnob" style="position:absolute;right:0;bottom:4px;width:12px;height:12px;border-radius:4px;background:#f0c456;border:2px solid #3a2214;pointer-events:none;transition:transform 0.06s;box-sizing:border-box;"></span>
         </button>
       </div>
     `;
@@ -1195,7 +1306,7 @@ export class FishingScene extends Phaser.Scene {
         this.dragKnobY = Math.max(-22, Math.min(22, dy * 0.45));
 
         if (this.sim.state === 'FIGHT' && this.sim.fishBehavior === 'JUMPING' && Math.hypot(dx, dy) >= 12) {
-          this.pushSlashPoint(e.clientX, e.clientY, 0xffffff);
+          this.pushSlashPoint(e.clientX, e.clientY, 0xfff0a8);
         }
         if (this.sim.state === 'FIGHT' && this.sim.fishBehavior === 'JUMPING' && Math.hypot(dx, dy) >= 24) {
           const dir = classifySwipeVector(dx, dy, this.sim.jumpSlashDir, 38);
@@ -1240,14 +1351,14 @@ export class FishingScene extends Phaser.Scene {
     const danger = fighting && snap.tension > GAME_CONFIG.FIGHT.DANGER_MIN;
     const guarded = fighting && snap.lineGuardTimer > 0;
     const ringCol = guarded
-      ? '#a2dce8'
+      ? THAI_COZY_PALETTE.skyAccent
       : danger
-        ? '#d9534f'
+        ? THAI_COZY_PALETTE.chiliRed
         : snap.tension < GAME_CONFIG.FIGHT.LOW_TENSION_WARN
-          ? '#9ec5de'
+          ? THAI_COZY_PALETTE.skyMid
           : snap.tension > 64
-            ? '#e2b666'
-            : '#78cfa8';
+            ? THAI_COZY_PALETTE.brassLight
+            : THAI_COZY_PALETTE.mintAccent;
 
     // 1. Right-Edge Tall Vertical Cast Radar (bottom 0% -> top 100%, ONLY while holding reel to aim)
     const castRadar = el.querySelector<HTMLDivElement>('#fCastRadar');
@@ -1263,7 +1374,7 @@ export class FishingScene extends Phaser.Scene {
       }
     }
 
-    // 2. Right-Edge Tall Vertical Dynamic Reel Gauge (contracts IN toward vertical center while reeling, color synced to reel tension ring!)
+    // 2. Right-Edge Tall Vertical Teak Dynamic Reel Gauge (contracts IN toward vertical center while reeling)
     const reelLine = el.querySelector<HTMLDivElement>('#fReelLine');
     const reelFill = el.querySelector<HTMLDivElement>('#fReelFill');
     if (reelLine && reelFill) {
@@ -1274,22 +1385,18 @@ export class FishingScene extends Phaser.Scene {
       if (showLine) {
         const spanPct = (10 + this.reelLineSpan * 86).toFixed(1);
         reelFill.style.height = `${spanPct}%`;
-        const barCol = fighting ? ringCol : 'rgba(255, 255, 255, 0.90)';
-        reelFill.style.background = barCol;
-        reelFill.style.boxShadow = fighting
-          ? `inset 1.5px 0 1px rgba(255,255,255,0.52), 0 0 7px ${ringCol}88`
-          : 'inset 1.5px 0 1px rgba(255,255,255,0.60), 0 0 5px rgba(255,255,255,0.34)';
+        reelFill.style.background = fighting ? ringCol : '#fcf4e2';
         const farDanger = fighting && snap.distance >= snap.maxDistance * 0.80;
         reelLine.style.borderColor =
           danger || farDanger
-            ? 'rgba(236, 128, 122, 0.88)'
+            ? THAI_COZY_PALETTE.chiliRed
             : guarded
-              ? 'rgba(162, 220, 232, 0.86)'
-              : 'rgba(255, 255, 255, 0.52)';
+              ? THAI_COZY_PALETTE.skyAccent
+              : THAI_COZY_PALETTE.bambooGold;
       }
     }
 
-    // 3. Apple Minimal Airborne Jump-Only 8-Way Slash Arrow (NEVER overlaps ocean surface during THRASH_SIDE!)
+    // 3. Crisp 16-bit Gold-Outline Airborne Jump-Only 8-Way Slash Arrow
     const guide = el.querySelector<HTMLDivElement>('#fSwipeGuide');
     if (guide) {
       const showGuide = fighting && (snap.fishBehavior === 'JUMPING' || snap.fishBehavior === 'JUMP_TELEGRAPH');
@@ -1299,46 +1406,31 @@ export class FishingScene extends Phaser.Scene {
           this.lastSwipeMode = mode;
           if (snap.fishBehavior === 'JUMPING') {
             const deg = SWIPE_DIR_ANGLE_DEG[snap.jumpSlashDir];
-            // Compact 3-chevron iOS 26 Liquid Glass row (>>>) — outer static <g> locks spacing so CSS animation never collapses!
             const mkChev = (tx: number, cls: string) => `
               <g transform="translate(${tx}, 0)">
                 <g class="${cls}">
-                  <path d="M4 6 L15 16 L4 26" fill="none" stroke="rgba(6,20,38,0.64)" stroke-width="8.4" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M4 6 L15 16 L4 26" fill="none" stroke="url(#fLgFill)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M4 6 L15 16 L4 26" fill="none" stroke="url(#fLgRim)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M4.6 5.8 L13.8 14.3" fill="none" stroke="rgba(255,255,255,0.96)" stroke-width="1.2" stroke-linecap="round"/>
+                  <path d="M4 6 L15 16 L4 26" fill="none" stroke="#3a2214" stroke-width="8.5" stroke-linecap="square" stroke-linejoin="miter"/>
+                  <path d="M4 6 L15 16 L4 26" fill="none" stroke="#f0c456" stroke-width="4.8" stroke-linecap="square" stroke-linejoin="miter"/>
+                  <path d="M4.5 6.5 L13.8 15" fill="none" stroke="#fffaf0" stroke-width="1.6" stroke-linecap="square"/>
                 </g>
               </g>`;
-            const svgLg = `<svg viewBox="0 0 92 32" width="96" height="34" aria-hidden="true" style="overflow:visible;">
-                <defs>
-                  <linearGradient id="fLgFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#ffffff" stop-opacity="0.90"/>
-                    <stop offset="48%" stop-color="#dff4ff" stop-opacity="0.54"/>
-                    <stop offset="100%" stop-color="#ffffff" stop-opacity="0.78"/>
-                  </linearGradient>
-                  <linearGradient id="fLgRim" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stop-color="#ffffff" stop-opacity="1"/>
-                    <stop offset="55%" stop-color="#e4f4ff" stop-opacity="0.88"/>
-                    <stop offset="100%" stop-color="#ffffff" stop-opacity="0.98"/>
-                  </linearGradient>
-                </defs>
+            const svgPx = `<svg viewBox="0 0 92 32" width="96" height="34" aria-hidden="true" style="overflow:visible;shape-rendering:crispEdges;">
                 ${mkChev(10, 'f-lg-chev-1')}
                 ${mkChev(34, 'f-lg-chev-2')}
                 ${mkChev(58, 'f-lg-chev-3')}
               </svg>`;
             guide.innerHTML = `
               <div style="position:relative;width:96px;height:34px;display:flex;align-items:center;justify-content:center;transform:rotate(${deg}deg);">
-                ${svgLg}
+                ${svgPx}
               </div>`;
           } else {
             guide.innerHTML =
-              '<div class="f-timing-ring" style="width:42px;height:42px;border-radius:50%;border:2px solid rgba(255,255,255,0.85);box-shadow:0 0 0 2px rgba(8,22,40,0.35);"></div>';
+              '<div class="f-timing-ring" style="width:42px;height:42px;border-radius:8px;border:3px solid #f0c456;box-shadow:0 0 0 2px #3a2214;"></div>';
           }
         }
         const halfW = snap.fishBehavior === 'JUMPING' ? 48 : 21;
         const halfH = snap.fishBehavior === 'JUMPING' ? 17 : 21;
         const horizonY = Math.round(this.scale.height * 0.34);
-        // Keep 3-chevron arrow strictly inside unobstructed sky safe-zone and clearly above jumping fish silhouette!
         const minCx = Math.min(this.scale.width * 0.36, 138);
         const maxCx = Math.max(this.scale.width * 0.64, this.scale.width - 210);
         const cx = Math.max(minCx, Math.min(maxCx, fishScreenX));
@@ -1351,7 +1443,7 @@ export class FishingScene extends Phaser.Scene {
       }
     }
 
-    // 4. Real Fishing-Capable Berry Spirit Skill Slots (0..3 Apple Minimal Matte Glass, ZERO neon glow!)
+    // 4. Real Fishing-Capable Berry Spirit Skill Slots (16-bit Teak & Parchment!)
     const skillsWrap = el.querySelector<HTMLDivElement>('#fSkillsWrap');
     if (skillsWrap) {
       skillsWrap.style.display = snap.activeSkillCount > 0 ? 'flex' : 'none';
@@ -1368,16 +1460,16 @@ export class FishingScene extends Phaser.Scene {
       if (bar) bar.style.width = `${pct}%`;
       if (btn) {
         const ready = fighting && pct >= 100;
-        btn.style.opacity = ready ? '1' : '0.8';
-        btn.style.transform = ready ? 'scale(1.04)' : 'scale(1)';
-        btn.style.borderColor = ready ? 'rgba(255,255,255,0.96)' : 'rgba(255,255,255,0.66)';
+        btn.style.opacity = ready ? '1' : '0.84';
+        btn.style.transform = ready ? 'translateY(-2px)' : 'none';
+        btn.style.borderColor = ready ? '#f0c456' : '#3a2214';
         btn.style.background = ready
-          ? 'linear-gradient(155deg,rgba(255,255,255,0.44) 0%,rgba(255,255,255,0.16) 50%,rgba(190,232,255,0.28) 100%)'
-          : 'linear-gradient(155deg,rgba(255,255,255,0.28) 0%,rgba(255,255,255,0.08) 50%,rgba(190,228,255,0.14) 100%)';
+          ? 'linear-gradient(180deg,#fff0a8 0%,#f0c456 100%)'
+          : 'linear-gradient(180deg,#fcf4e2 0%,#e8d4ad 100%)';
       }
     }
 
-    // 5. Apple Minimal Matte Glass Reel Button + Thin Matte Circular Tension Ring (ZERO neon drop-shadow!)
+    // 5. 16-bit Brass & Teak Rotary Winch Reel Button + Tension Ring
     const reelWrap = el.querySelector<HTMLDivElement>('#fReelWrap');
     const tenSvg = el.querySelector<SVGSVGElement>('#fTensionSvg');
     const tenArc = el.querySelector<SVGCircleElement>('#fTensionArc');
@@ -1395,9 +1487,9 @@ export class FishingScene extends Phaser.Scene {
     const reelCrank = el.querySelector<SVGElement>('#fReelCrank');
     const castIcon = el.querySelector<SVGElement>('#fCastIcon');
     if (castIcon) castIcon.style.opacity = castIdleOrAim ? '0.96' : '0';
-    if (reelDial) reelDial.style.opacity = castIdleOrAim ? '0.26' : '0.92';
+    if (reelDial) reelDial.style.opacity = castIdleOrAim ? '0.26' : '0.95';
     if (reelCrank) {
-      reelCrank.style.opacity = castIdleOrAim ? '0.18' : '0.98';
+      reelCrank.style.opacity = castIdleOrAim ? '0.18' : '1';
       reelCrank.style.transform = `rotate(${this.reelSpinDeg.toFixed(1)}deg)`;
     }
 
@@ -1414,17 +1506,17 @@ export class FishingScene extends Phaser.Scene {
       const aiming = snap.state === 'CAST' && snap.castSubPhase === 'AIM';
       reelBtn.style.transform = aiming || snap.reeling ? 'scale(0.95)' : 'scale(1)';
       reelBtn.style.background = danger
-        ? 'linear-gradient(155deg,rgba(242,132,126,0.38) 0%,rgba(217,83,79,0.22) 52%,rgba(255,190,186,0.26) 100%)'
+        ? 'radial-gradient(circle at 38% 32%,#cf5248 0%,#8c2d4c 70%,#4f1a28 100%)'
         : guarded
-          ? 'linear-gradient(155deg,rgba(204,244,255,0.42) 0%,rgba(162,220,232,0.22) 52%,rgba(220,248,255,0.28) 100%)'
+          ? 'radial-gradient(circle at 38% 32%,#6db4ea 0%,#247496 68%,#13324c 100%)'
           : snap.reeling || aiming
-            ? 'linear-gradient(155deg,rgba(255,255,255,0.50) 0%,rgba(255,255,255,0.20) 50%,rgba(196,232,255,0.30) 100%)'
-            : 'linear-gradient(155deg,rgba(255,255,255,0.40) 0%,rgba(255,255,255,0.14) 48%,rgba(185,228,255,0.24) 100%)';
+            ? 'radial-gradient(circle at 38% 32%,#cfa25c 0%,#a66d3f 56%,#5a351d 100%)'
+            : 'radial-gradient(circle at 38% 32%,#a66d3f 0%,#7d4d2c 55%,#5a351d 100%)';
       reelBtn.style.borderColor = danger
-        ? 'rgba(236, 128, 122, 0.96)'
+        ? '#f6a8c0'
         : guarded
-          ? 'rgba(186, 236, 246, 0.94)'
-          : 'rgba(255, 255, 255, 0.9)';
+          ? '#d9f4f2'
+          : '#3a2214';
     }
 
     // 6. Debug Panel (hidden by default; toggle with F9 or SHOW_DEBUG = true)
@@ -1484,84 +1576,137 @@ export class FishingScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const horizonY = Math.round(height * 0.34);
     const pal = OCEAN_PALETTE[snap.island];
+    const s = this.initData.getState();
+    const min = s ? ((s.time.min % 1440) + 1440) % 1440 : 660;
+    const hr = min / 60;
+    const wx = s?.weather?.today ?? 'sun';
+    const isNight = hr >= 19.2 || hr < 5.5;
+    const isDusk = hr >= 16.5 && hr < 19.2;
+    const isOvercast = wx === 'rain' || wx === 'storm';
 
-    // 1. Sparkling 2.5D Ocean Waves, Fish Wake & Splash Droplets
+    // Layer 1b: Drifting 16-bit Stepped Pixel Clouds (4px pixel grid, parallax 0.08x!)
+    if (this.cloudGfx) {
+      const cg = this.cloudGfx;
+      cg.clear();
+      const px = 4;
+      const cHi = isNight ? 0x6e8c9e : isOvercast ? 0xb9beca : isDusk ? 0xfff0a8 : 0xfffaf0;
+      const cMid = isNight ? 0x4b4c63 : isOvercast ? 0x6e8c9e : isDusk ? 0xf2a86b : 0xe8d4ad;
+      const cAlpha = isNight ? 0.55 : isOvercast ? 0.85 : 0.92;
+      const cloudDefs: Array<[number, number, number, number]> = [
+        [0.10, 0.22, 16, 4],
+        [0.38, 0.16, 12, 3],
+        [0.64, 0.26, 18, 4],
+        [0.88, 0.18, 14, 3],
+      ];
+      const span = width + 140;
+      for (let i = 0; i < cloudDefs.length; i++) {
+        const [fx, fy, cols, rows] = cloudDefs[i];
+        const rawX = ((fx * span + this.wavePhase * (3.2 + (i % 2) * 1.4)) % span + span) % span - 70;
+        const cx = Math.round(rawX / px) * px;
+        const cy = Math.round((horizonY * fy) / px) * px;
+        const cw = cols * px;
+        // Stepped 16-bit cumulus silhouette (flat bottom, puffy stepped top)
+        cg.fillStyle(cMid, cAlpha);
+        cg.fillRect(cx, cy + px, cw, (rows - 1) * px);
+        cg.fillStyle(cHi, cAlpha);
+        cg.fillRect(cx + px * 2, cy, cw - px * 4, (rows - 1) * px);
+        cg.fillRect(cx + px * 4, cy - px, Math.max(px * 4, cw - px * 9), px * 2);
+      }
+    }
+
+    // Layer 2 Parallax Sway: Thai Limestone Karsts gently shift opposite fish pull & wave swell
+    if (this.horizonImg) {
+      const swayX = -snap.fishX * 16 + Math.sin(this.wavePhase * 0.42) * 4;
+      this.horizonImg.setX(Math.round(width * 0.5 + swayX));
+    }
+
+    // Layer 3: Crisp 16-bit Pixel Ocean Wave Bars, Pixel Seafoam Wake & Square Pixel Spray Droplets
     if (this.waterFxGfx) {
       const wg = this.waterFxGfx;
       wg.clear();
 
-      // Natural organic scattered sea-ripple glints (irregular tapered shimmer ovals — zero robotic ruler lines!)
+      // Stepped 16-bit horizontal pixel wave glint bars snapped to 2px/4px grid
       const rippleCount = Math.max(18, Math.round(34 * Math.max(0.5, this.quality.waterLayers / 6)));
       for (let i = 0; i < rippleCount; i++) {
-        // Golden-ratio quasi-random depth & horizontal scatter so ripples NEVER form repetitive grid rows
-        const zNorm = ((i * 0.6180339887) % 1);
+        const zNorm = (i * 0.6180339887) % 1;
         const z = 1.2 + zNorm * 5.6;
         const p = project25D(z, horizonY + 8, height - 12);
         const drift = (6 + (1 - zNorm) * 14) * (i % 2 === 0 ? 1 : -1);
-        const baseX = ((i * 239.3 + this.wavePhase * drift) % (width + 90) + (width + 90)) % (width + 90) - 45;
-        const rx = (10 + (1 - zNorm) * 28) * (0.75 + ((i * 19) % 7) * 0.08);
-        const ry = Math.max(0.8, (1 - zNorm) * 2.1);
-        const yOff = Math.sin(this.wavePhase * 1.1 + i * 1.7) * (0.8 + (1 - zNorm) * 1.4);
-        const shimmer = 0.55 + 0.45 * Math.sin(this.wavePhase * 1.6 + i * 2.3);
-        const nearSun = 1 - Math.min(1, Math.abs(baseX / Math.max(1, width) - 0.52) * 2.1);
-        wg.fillStyle(pal.glint, (0.09 + (1 - zNorm) * 0.11 + nearSun * 0.08) * shimmer);
-        wg.fillEllipse(baseX, p.y + yOff, rx, ry);
+        const rawX = (((i * 239.3 + this.wavePhase * drift) % (width + 90)) + (width + 90)) % (width + 90) - 45;
+        const pxStep = zNorm > 0.55 ? 2 : 4;
+        const bx = Math.round(rawX / pxStep) * pxStep;
+        const bw = Math.max(pxStep * 2, Math.round(((12 + (1 - zNorm) * 30) * (0.75 + ((i * 19) % 7) * 0.08)) / pxStep) * pxStep);
+        const bh = zNorm > 0.5 ? 2 : 4;
+        const yOff = Math.sin(this.wavePhase * 1.1 + i * 1.7) * (0.8 + (1 - zNorm) * 1.5);
+        const by = Math.round((p.y + yOff) / 2) * 2;
+        const shimmer = 0.5 + 0.5 * Math.sin(this.wavePhase * 1.8 + i * 2.3);
+        const nearSun = 1 - Math.min(1, Math.abs(bx / Math.max(1, width) - 0.58) * 2.1);
+        const alpha = (0.14 + (1 - zNorm) * 0.16 + nearSun * 0.12) * shimmer;
+        wg.fillStyle(pal.glint, alpha);
+        wg.fillRect(bx - Math.round(bw * 0.5), by, bw, bh);
+        if (bh >= 4 && shimmer > 0.65) {
+          wg.fillStyle(0xfffaf0, alpha * 0.8);
+          wg.fillRect(bx - Math.round(bw * 0.25), by, Math.max(4, Math.round(bw * 0.4)), 2);
+        }
       }
 
-      // Painterly seafoam wake & wispy spray plumes around fighting fish (zero extra textures/VRAM!)
+      // 16-bit Pixel Seafoam Wake & Stepped Ripples around fighting fish
       if (snap.state === 'FIGHT') {
         const activeThrash = snap.fishBehavior === 'THRASH_SIDE' ? 1.25 : 1.0;
-        const wakeRx = (40 + Math.sin(this.wavePhase * 7.5) * 6) * (0.68 + perspScale * 0.72) * activeThrash;
-        const wakeRy = wakeRx * 0.27;
-        // Soft painterly seafoam core & outer mist
-        wg.fillStyle(0xf8fdfd, snap.fishBehavior === 'JUMPING' ? 0.16 : 0.34);
-        wg.fillEllipse(fishScreenX, waterSurfaceY, wakeRx * 1.15, wakeRy * 1.22);
-        wg.fillStyle(0xd8f4f4, snap.fishBehavior === 'JUMPING' ? 0.12 : 0.24);
-        wg.fillEllipse(fishScreenX, waterSurfaceY + 2, wakeRx * 1.65, wakeRy * 1.42);
-        // Subtle twin white expanding water ripples
-        wg.lineStyle(2.2, 0xffffff, snap.fishBehavior === 'JUMPING' ? 0.38 : 0.72);
-        wg.strokeEllipse(fishScreenX, waterSurfaceY, wakeRx * 1.95, wakeRy * 1.95);
-        wg.lineStyle(1.2, 0xe2f8f8, 0.42);
-        wg.strokeEllipse(fishScreenX, waterSurfaceY, wakeRx * 2.75, wakeRy * 2.75);
-        // Varied organic white crest plumes along surface while thrashing/fighting
+        const wakeRx = Math.round((38 + Math.sin(this.wavePhase * 7.5) * 6) * (0.68 + perspScale * 0.72) * activeThrash);
+        const wakeRy = Math.max(6, Math.round(wakeRx * 0.24));
+        const fx = Math.round(fishScreenX / 2) * 2;
+        const fy = Math.round(waterSurfaceY / 2) * 2;
+
+        // Stepped pixel foam bed (3 concentric pixel rectangles — crisp 16-bit silhouette!)
+        const fAlpha = snap.fishBehavior === 'JUMPING' ? 0.22 : 0.45;
+        wg.fillStyle(0xd9f4f2, fAlpha);
+        wg.fillRect(fx - wakeRx, fy - Math.round(wakeRy * 0.5), wakeRx * 2, wakeRy);
+        wg.fillStyle(0xfffaf0, fAlpha + 0.2);
+        wg.fillRect(fx - Math.round(wakeRx * 0.7), fy - Math.round(wakeRy * 0.35), Math.round(wakeRx * 1.4), Math.max(4, Math.round(wakeRy * 0.7)));
+        // Expanding pixel foam side crests
+        const ringW = Math.round(wakeRx * 1.35);
+        wg.fillStyle(0xfffaf0, snap.fishBehavior === 'JUMPING' ? 0.35 : 0.75);
+        wg.fillRect(fx - ringW, fy - 2, 10, 4);
+        wg.fillRect(fx + ringW - 10, fy - 2, 10, 4);
+        wg.fillRect(fx - Math.round(ringW * 0.55), fy + wakeRy, Math.round(ringW * 1.1), 2);
+
+        // Pixel spray blocks kicking up while thrashing on water surface
         if (snap.fishBehavior !== 'JUMPING') {
           for (let k = -2; k <= 2; k++) {
             const ph = this.wavePhase * 8.5 + k * 1.9;
             const lift = Math.abs(Math.sin(ph));
-            const px = fishScreenX + k * wakeRx * 0.30 + Math.sin(ph * 0.8) * 3.5;
-            const py = waterSurfaceY - lift * (8 + activeThrash * 7);
-            const rw = (3.0 + (2 - Math.abs(k)) * 1.1) * (0.72 + perspScale * 0.42);
-            wg.fillStyle(0xfafefe, 0.58 + lift * 0.24);
-            wg.fillEllipse(px, py, rw * 1.35, rw * 0.85);
+            const px = Math.round((fx + k * wakeRx * 0.34 + Math.sin(ph * 0.8) * 4) / 2) * 2;
+            const py = Math.round((fy - lift * (10 + activeThrash * 8)) / 2) * 2;
+            const sz = Math.max(4, Math.round((4 + (2 - Math.abs(k))) * (0.75 + perspScale * 0.35) / 2) * 2);
+            wg.fillStyle(0xfffaf0, 0.65 + lift * 0.28);
+            wg.fillRect(px - sz * 0.5, py - sz * 0.5, sz, sz);
           }
         }
       }
 
-      // Draw organic tapered water spray droplets (subtle soft outer mist + crisp white droplet streaks)
+      // Square 16-bit Pixel Water Spray Droplets (crisp blocks, zero blurred circles!)
       for (const d of this.droplets) {
         if (!d.active) continue;
-        const alpha = Math.max(0, Math.min(0.88, d.life / d.maxLife));
-        const sp = Math.hypot(d.vx, d.vy);
-        if (sp > 55) {
-          const nx = d.vx / sp;
-          const ny = d.vy / sp;
-          const tail = Math.min(8, sp * 0.032);
-          wg.lineStyle(Math.max(1.2, d.r * 0.72), 0xf4fbfc, alpha * 0.65);
-          wg.lineBetween(d.x - nx * tail, d.y - ny * tail, d.x, d.y);
-        }
-        wg.fillStyle(0xffffff, alpha);
-        wg.fillEllipse(d.x, d.y, d.r * 1.15, d.r * 0.85);
+        const alpha = Math.max(0, Math.min(0.92, d.life / d.maxLife));
+        const sz = d.r >= 3.4 ? 6 : 4;
+        const dx = Math.round(d.x / 2) * 2;
+        const dy = Math.round(d.y / 2) * 2;
+        wg.fillStyle(0xd9f4f2, alpha * 0.75);
+        wg.fillRect(dx - sz * 0.5, dy - sz * 0.5, sz, sz);
+        wg.fillStyle(0xfffaf0, alpha);
+        wg.fillRect(dx - sz * 0.5, dy - sz * 0.5, Math.max(2, sz - 2), Math.max(2, sz - 2));
       }
     }
 
-    // 2. Procedural First-Person Fishing Rod (Quadratic Bezier Curve) + Live Fishing Line (Colored by Rod Lv!)
+    // 2. Stepped 16-bit Pixel Fishing Rod + Quantized Pixel Line (Colored by Rod Lv!)
     if (this.rodGfx) {
       const rg = this.rodGfx;
       rg.clear();
 
       const rodPal = ROD_PALETTES[Math.max(0, Math.min(ROD_PALETTES.length - 1, snap.rodLevel))];
 
-      // Anchor rod handle at bottom-right directly behind the translucent circular reel button (like the reference GIF!)
+      // Anchor rod handle at bottom-right directly behind rotary winch button
       const p0x = Math.min(width - 54, Math.max(width * 0.78, width - 78));
       const p0y = height + 24;
 
@@ -1572,9 +1717,8 @@ export class FishingScene extends Phaser.Scene {
       const straightMidY = (p0y + restTipY) * 0.5;
 
       const tenNorm = snap.state === 'FIGHT' ? Math.max(0, Math.min(1, snap.tension / 100)) : 0;
-      // Dramatic sweeping GIF-style arch as soon as fish is hooked (stays 0° straight when idle!)
       const flex = snap.state === 'FIGHT' ? Math.min(1, 0.36 + Math.pow(tenNorm, 0.72) * 0.74) : 0;
-      const shakeX = tenNorm > 0.8 ? Math.sin(this.wavePhase * 46) * 3.8 : 0;
+      const shakeX = tenNorm > 0.8 ? Math.sin(this.wavePhase * 46) * 4 : 0;
 
       let p1x = straightMidX;
       let p1y = straightMidY;
@@ -1582,14 +1726,12 @@ export class FishingScene extends Phaser.Scene {
       let p2y = restTipY;
 
       if (snap.state === 'CAST' && snap.castSubPhase === 'AIM') {
-        // Wind-up backswing animation while holding button to charge cast!
         const charge = Math.max(0, Math.min(1, snap.castPower));
         p2x = restTipX + charge * 48;
         p2y = restTipY - charge * 26;
         p1x = straightMidX + charge * 32;
         p1y = straightMidY + charge * 20;
       } else if (snap.state === 'CAST' && snap.castSubPhase === 'FLYING') {
-        // Energetic forward whip-cast throw + elastic tip rebound!
         const u = Math.max(0, Math.min(1, snap.castFlyProgress));
         const whip = Math.sin(Math.min(1, u * 2.4) * Math.PI) * (1 - u * 0.55);
         const settle = Math.sin(u * Math.PI * 3.2) * (1 - u) * 0.35;
@@ -1598,7 +1740,6 @@ export class FishingScene extends Phaser.Scene {
         p1x = straightMidX - whip * 24;
         p1y = straightMidY - whip * 42;
       } else if (flex > 0.001) {
-        // Tip sweeps dramatically across toward (fishX, fishY) with lively whip-tip droop!
         const targetPullX = restTipX + (fishScreenX - restTipX) * (0.42 + flex * 0.42) + shakeX;
         const targetPullY =
           restTipY +
@@ -1607,68 +1748,71 @@ export class FishingScene extends Phaser.Scene {
           (snap.fishBehavior === 'JUMPING' ? -38 : 0);
         p2x = restTipX + (targetPullX - restTipX) * Math.min(1, 0.52 + flex * 0.48);
         p2y = Math.max(horizonY * 0.42, Math.min(height * 0.74, restTipY + (targetPullY - restTipY) * Math.min(1, 0.52 + flex * 0.48)));
-
-        // High arched Bezier shoulder creates the signature Fishing Strike curved fishing rod silhouette!
         p1x = straightMidX + flex * 56;
         p1y = straightMidY - flex * 96;
       }
 
-      // Helper evaluating Quadratic Bezier at u in [0..1]
+      // Quantized 3px-grid CONTINUOUS pixel-stepped rod spine (dense adaptive sampling so zero gaps at any viewport height!)
+      const grid = 3;
       const bez = (u: number): [number, number] => {
         const omt = 1 - u;
         return [
-          omt * omt * p0x + 2 * omt * u * p1x + u * u * p2x,
-          omt * omt * p0y + 2 * omt * u * p1y + u * u * p2y,
+          Math.round((omt * omt * p0x + 2 * omt * u * p1x + u * u * p2x) / grid) * grid,
+          Math.round((omt * omt * p0y + 2 * omt * u * p1y + u * u * p2y) / grid) * grid,
         ];
       };
 
-      // Draw tapered procedural rod across 20 smooth segments using Lv-based RodPalette!
-      const segs = 20;
-      let [prevX, prevY] = bez(0);
-      for (let i = 1; i <= segs; i++) {
-        const u = i / segs;
-        const [nx, ny] = bez(u);
-        const thick = Math.max(2.6, 13.5 * (1 - u * 0.80));
-        const col = u < 0.2 ? rodPal.handle : u < 0.32 ? rodPal.cork : u > 0.8 ? rodPal.tip : rodPal.blank;
-        // Subtle dark optical backing along upper tapered tip so thin tip never blends into bright sky/island!
-        if (u > 0.58) {
-          rg.lineStyle(thick + 2.0, 0x102436, 0.32);
-          rg.lineBetween(prevX, prevY, nx, ny);
-        }
-        rg.lineStyle(thick, col, 1);
-        rg.lineBetween(prevX, prevY, nx, ny);
-        // Glossy specular highlight ridge along upper rod
-        rg.lineStyle(Math.max(1.1, thick * 0.28), rodPal.highlight, 0.78);
-        rg.lineBetween(prevX - 1, prevY - 1, nx - 1, ny - 1);
-        prevX = nx;
-        prevY = ny;
+      const estLen = Math.hypot(p1x - p0x, p1y - p0y) + Math.hypot(p2x - p1x, p2y - p1y);
+      const steps = Math.max(140, Math.min(360, Math.ceil(estLen / 1.8)));
+      // Pass 1: Continuous dark teak/plum pixel outline silhouette around entire rod
+      rg.fillStyle(0x241936, 0.96);
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const [bx, by] = bez(u);
+        const sz = Math.max(grid * 2, Math.round((15 * (1 - u * 0.65)) / grid) * grid);
+        const half = Math.floor(sz / 2);
+        rg.fillRect(bx - half - grid, by - half - grid, sz + grid * 2, sz + grid * 2);
       }
 
-      // Draw 5 sleek integrated metallic rod guide brackets hugging the Bezier spine
+      // Pass 2: Continuous stepped 16-bit rod body blocks + top-left specular pixel highlight
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const [bx, by] = bez(u);
+        const sz = Math.max(grid * 2, Math.round((15 * (1 - u * 0.65)) / grid) * grid);
+        const half = Math.floor(sz / 2);
+        const col = u < 0.2 ? rodPal.handle : u < 0.34 ? rodPal.cork : u > 0.8 ? rodPal.tip : rodPal.blank;
+        rg.fillStyle(col, 1);
+        rg.fillRect(bx - half, by - half, sz, sz);
+        // Crisp 1-step highlight pixel on upper-left edge
+        rg.fillStyle(rodPal.highlight, 0.82);
+        rg.fillRect(bx - half, by - half, Math.max(grid, Math.floor(sz * 0.35)), grid);
+      }
+
+      // Pass 3: 5 Square 16-bit Pixel Guide Eyelets along rod spine
       for (const u of [0.38, 0.54, 0.69, 0.83, 0.96]) {
         const [gx, gy] = bez(u);
-        const [gx2, gy2] = bez(Math.min(1, u + 0.02));
+        const [gx2, gy2] = bez(Math.min(1, u + 0.03));
         const tx = gx2 - gx;
         const ty = gy2 - gy;
         const tl = Math.hypot(tx, ty) || 1;
-        const nx = ty / tl;
-        const ny = -tx / tl;
-        const gr = 3.2 * (1 - u * 0.48);
-        rg.fillStyle(rodPal.eyelet, 0.9);
-        rg.fillCircle(gx, gy, Math.max(1.2, gr * 0.65));
-        rg.lineStyle(1.3, rodPal.eyelet, 0.92);
-        rg.strokeCircle(gx + nx * (gr + 0.8), gy + ny * (gr + 0.8), gr);
+        const nx = Math.round((ty / tl) * grid * 2);
+        const ny = Math.round((-tx / tl) * grid * 2);
+        rg.fillStyle(rodPal.eyelet, 1);
+        rg.fillRect(gx + nx - grid, gy + ny - grid, grid * 2, grid * 2);
+        rg.fillStyle(0xfcf4e2, 0.9);
+        rg.fillRect(gx + nx - 1, gy + ny - 1, grid, grid);
       }
 
-      // Minimal High-Contrast Rod-Tip Sight Bead (clean white-gold ferrule clearly visible on sky, rocks & sea!)
-      rg.fillStyle(0x102436, 0.44);
-      rg.fillCircle(p2x, p2y, 4.4);
-      rg.fillStyle(0xffffff, 0.96);
-      rg.fillCircle(p2x, p2y, 2.8);
+      // Crisp Pixel Rod-Tip Ferrule Sight Bead
+      const [tipX, tipY] = bez(1);
+      rg.fillStyle(0x241936, 1);
+      rg.fillRect(tipX - grid * 2, tipY - grid * 2, grid * 4, grid * 4);
+      rg.fillStyle(0xfffaf0, 1);
+      rg.fillRect(tipX - grid, tipY - grid, grid * 2, grid * 2);
       rg.fillStyle(rodPal.tip, 1);
-      rg.fillCircle(p2x, p2y, 1.45);
+      rg.fillRect(tipX - 1, tipY - 1, grid, grid);
 
-      // Compute active lure/line tip position (handles dangling AIM lure, parabolic FLYING cast, bobbing WAIT, and FIGHT!)
+      // Quantized Pixel Fishing Line + Pixel Bobber during CAST / FIGHT
       const isAiming = snap.state === 'CAST' && snap.castSubPhase === 'AIM';
       const isFlying = snap.state === 'CAST' && snap.castSubPhase === 'FLYING';
       const isWaiting = snap.state === 'CAST' && snap.castSubPhase === 'WAITING_BITE';
@@ -1676,23 +1820,23 @@ export class FishingScene extends Phaser.Scene {
         let lx = fishScreenX;
         let ly = snap.state === 'FIGHT' ? fishScreenY : waterSurfaceY;
         if (isAiming) {
-          lx = p2x + Math.sin(this.wavePhase * 4.5) * 4;
-          ly = p2y + 24;
+          lx = tipX + Math.sin(this.wavePhase * 4.5) * 4;
+          ly = tipY + 24;
         } else if (isFlying) {
           const u = Math.max(0, Math.min(1, snap.castFlyProgress));
           const easeU = 1 - Math.pow(1 - u, 1.35);
-          lx = p2x + (fishScreenX - p2x) * easeU;
-          ly = p2y + (waterSurfaceY - p2y) * easeU - 4 * 124 * u * (1 - u);
+          lx = tipX + (fishScreenX - tipX) * easeU;
+          ly = tipY + (waterSurfaceY - tipY) * easeU - 4 * 124 * u * (1 - u);
         } else if (isWaiting) {
           ly = waterSurfaceY + Math.sin(this.wavePhase * 4) * 2.5;
         }
 
         const lineCol =
           snap.lineGuardTimer > 0
-            ? 0xa6dce8
+            ? 0x6db4ea
             : snap.tension > GAME_CONFIG.FIGHT.DANGER_MIN
-              ? 0xd9534f
-              : 0xf4f7f5;
+              ? 0xcf5248
+              : 0xfcf4e2;
         const slack =
           snap.state === 'FIGHT'
             ? (snap.reeling ? 3.5 : Math.max(9, (100 - snap.tension) * 0.36))
@@ -1701,71 +1845,65 @@ export class FishingScene extends Phaser.Scene {
               : isFlying
                 ? 18
                 : 12;
-        const midX = (p2x + lx) * 0.5;
-        const midY = (p2y + ly) * 0.5 + slack;
+        const midX = (tipX + lx) * 0.5;
+        const midY = (tipY + ly) * 0.5 + slack;
 
-        // Subtle dark contrast shadow under line so thin monofilament stays readable over sunlit sea & sky
-        rg.lineStyle(snap.state === 'FIGHT' ? 3.2 : 2.5, 0x0e2236, 0.28);
-        rg.beginPath();
-        rg.moveTo(p2x, p2y);
-        const lSegs = 10;
-        for (let i = 1; i <= lSegs; i++) {
-          const u = i / lSegs;
+        // Quantized 2px continuous pixel-stepped fishing line (dense adaptive dots so zero gaps!)
+        const lineLen = Math.hypot(midX - tipX, midY - tipY) + Math.hypot(lx - midX, ly - midY);
+        const lineDots = Math.max(48, Math.min(240, Math.ceil(lineLen / 1.6)));
+        for (let i = 0; i <= lineDots; i++) {
+          const u = i / lineDots;
           const omt = 1 - u;
-          rg.lineTo(omt * omt * p2x + 2 * omt * u * midX + u * u * lx, omt * omt * p2y + 2 * omt * u * midY + u * u * ly);
+          const px = Math.round((omt * omt * tipX + 2 * omt * u * midX + u * u * lx) / 2) * 2;
+          const py = Math.round((omt * omt * tipY + 2 * omt * u * midY + u * u * ly) / 2) * 2;
+          rg.fillStyle(0x241936, 0.42);
+          rg.fillRect(px, py + 2, 2, 2);
+          rg.fillStyle(lineCol, 0.94);
+          rg.fillRect(px, py, 2, 2);
         }
-        rg.strokePath();
 
-        rg.lineStyle(snap.state === 'FIGHT' ? 1.75 : 1.4, lineCol, snap.tension > GAME_CONFIG.FIGHT.DANGER_MIN ? 0.94 : 0.84);
-        rg.beginPath();
-        rg.moveTo(p2x, p2y);
-        for (let i = 1; i <= lSegs; i++) {
-          const u = i / lSegs;
-          const omt = 1 - u;
-          rg.lineTo(omt * omt * p2x + 2 * omt * u * midX + u * u * lx, omt * omt * p2y + 2 * omt * u * midY + u * u * ly);
-        }
-        rg.strokePath();
-
-        // Crisp Minimal Red-Ivory Bobber/Lure Marker during CAST (AIM / FLYING / WAITING_BITE) so the cast arc & landing pop clearly!
+        // Crisp 16-bit Pixel Red-Cream Bobber during CAST
         if (isAiming || isFlying || isWaiting) {
+          const bx = Math.round(lx / 2) * 2;
+          const by = Math.round(ly / 2) * 2;
           if (isWaiting) {
-            const rip = 10 + ((this.wavePhase * 14) % 16);
-            const ripAlpha = Math.max(0, 1 - (rip - 10) / 16) * 0.62;
-            rg.lineStyle(1.4, 0xffffff, ripAlpha);
-            rg.strokeEllipse(lx, waterSurfaceY + 1, rip * 2.1, rip * 0.65);
+            const rip = Math.round((10 + ((this.wavePhase * 14) % 16)) / 2) * 2;
+            const ripAlpha = Math.max(0, 1 - (rip - 10) / 16) * 0.72;
+            rg.fillStyle(0xd9f4f2, ripAlpha);
+            rg.fillRect(bx - rip, Math.round(waterSurfaceY) + 2, rip * 2, 2);
           }
-          const br = isFlying ? 4.6 : 4.2;
-          rg.fillStyle(0x102436, 0.42);
-          rg.fillCircle(lx, ly, br + 1.5);
-          rg.fillStyle(0xffffff, 0.98);
-          rg.fillCircle(lx, ly + 0.6, br);
-          rg.fillStyle(0xe0584f, 1);
-          rg.fillCircle(lx, ly - 1.0, br * 0.78);
+          rg.fillStyle(0x241936, 1);
+          rg.fillRect(bx - 6, by - 6, 12, 12);
+          rg.fillStyle(0xcf5248, 1);
+          rg.fillRect(bx - 4, by - 4, 8, 4);
+          rg.fillStyle(0xfffaf0, 1);
+          rg.fillRect(bx - 4, by, 8, 4);
+          rg.fillStyle(0xfff0a8, 1);
+          rg.fillRect(bx - 2, by - 4, 2, 2);
         }
       }
     }
 
-    // 3. Lightweight zero-alloc weather overlay (rain/storm streaks or snow flakes, scaled by particleScale, +0 B VRAM)
-    const wx = this.initData.getState()?.weather?.today ?? 'sun';
+    // 3. Lightweight zero-alloc 16-bit pixel weather overlay (rain/storm streaks or pixel snow)
     if (this.waterFxGfx && this.quality.particleScale > 0 && (wx === 'rain' || wx === 'storm' || wx === 'snow')) {
       const wg = this.waterFxGfx;
       const baseN = wx === 'storm' ? 42 : wx === 'rain' ? 28 : 24;
       const count = Math.max(8, Math.round(baseN * Math.min(1, this.quality.particleScale)));
       if (wx === 'snow') {
-        wg.fillStyle(0xf4fbff, 0.72);
+        wg.fillStyle(0xfffaf0, 0.8);
         for (let i = 0; i < count; i++) {
-          const sx = ((i * 197.3 + this.wavePhase * 18 + Math.sin(this.wavePhase + i) * 14) % (width + 40) + (width + 40)) % (width + 40) - 20;
-          const sy = ((i * 93.7 + this.wavePhase * (42 + (i % 5) * 9)) % (height + 20) + (height + 20)) % (height + 20) - 10;
-          wg.fillCircle(sx, sy, 1.4 + (i % 3) * 0.6);
+          const sx = Math.round(((((i * 197.3 + this.wavePhase * 18 + Math.sin(this.wavePhase + i) * 14) % (width + 40)) + (width + 40)) % (width + 40) - 20) / 2) * 2;
+          const sy = Math.round(((((i * 93.7 + this.wavePhase * (42 + (i % 5) * 9)) % (height + 20)) + (height + 20)) % (height + 20) - 10) / 2) * 2;
+          wg.fillRect(sx, sy, 4, 4);
         }
       } else {
-        const slant = wx === 'storm' ? -11 : -5;
-        const len = wx === 'storm' ? 20 : 14;
+        const slant = wx === 'storm' ? -8 : -4;
+        const len = wx === 'storm' ? 16 : 12;
         const speed = wx === 'storm' ? 320 : 220;
-        wg.lineStyle(wx === 'storm' ? 1.4 : 1.1, 0xd8f0ff, wx === 'storm' ? 0.54 : 0.42);
+        wg.lineStyle(2, 0xd9f4f2, wx === 'storm' ? 0.56 : 0.44);
         for (let i = 0; i < count; i++) {
-          const rx = ((i * 173.1 + this.wavePhase * slant * 16) % (width + 60) + (width + 60)) % (width + 60) - 30;
-          const ry = ((i * 89.3 + this.wavePhase * speed) % (height + 40) + (height + 40)) % (height + 40) - 20;
+          const rx = Math.round(((((i * 173.1 + this.wavePhase * slant * 16) % (width + 60)) + (width + 60)) % (width + 60) - 30) / 2) * 2;
+          const ry = Math.round(((((i * 89.3 + this.wavePhase * speed) % (height + 40)) + (height + 40)) % (height + 40) - 20) / 2) * 2;
           wg.lineBetween(rx, ry, rx + slant, ry + len);
         }
       }
@@ -1799,6 +1937,7 @@ export class FishingScene extends Phaser.Scene {
     const visDt = blocked ? 0 : dtSec * snap.timeScale;
     this.wavePhase += visDt * 1.9 * choppyMult;
     if (this.dragFlashTimer > 0) this.dragFlashTimer = Math.max(0, this.dragFlashTimer - dtSec);
+    if (this.spiritCheerTimer > 0) this.spiritCheerTimer = Math.max(0, this.spiritCheerTimer - dtSec);
 
     // Smooth rotary reel crank velocity (spins briskly when reeling, coasts naturally on release!)
     const targetSpin = snap.state === 'FIGHT' && snap.reeling ? 460 + snap.tension * 2.2 : snap.state === 'CAST' && snap.castSubPhase === 'FLYING' ? -320 : 0;
@@ -1809,7 +1948,14 @@ export class FishingScene extends Phaser.Scene {
     const horizonY = Math.round(height * 0.34);
     const land = width >= height;
 
-    // 2.5D Fish Projection & Unified iOS-Home Reel-Line Span (expands OUT on cast/thrash/run, contracts IN while reeling!)
+    // Gentle wave bobbing for the wooden Thai longtail boat bow & seated Rice Spirits
+    const boatBobY = Math.round(Math.sin(this.wavePhase * 1.35) * 2.5);
+    this.positionBoatAndSpirits(boatBobY);
+    for (const item of this.boatSpiritSprites) {
+      item.sp.setFlipX(snap.fishX < -0.15);
+    }
+
+    // 2.5D Fish Projection & Unified Reel-Line Span
     const distNorm = Math.max(
       0,
       Math.min(1, (snap.distance - GAME_CONFIG.FIGHT.MIN_DISTANCE) / Math.max(1, snap.maxDistance - GAME_CONFIG.FIGHT.MIN_DISTANCE))
@@ -1879,8 +2025,10 @@ export class FishingScene extends Phaser.Scene {
       if (snap.lastEvent === 'cast_splash') {
         this.initData.onSfx('splash');
       } else if (snap.lastEvent === 'fight_start') {
+        this.spiritCheerTimer = Math.max(this.spiritCheerTimer, 0.7);
         this.initData.onSfx('bite');
       } else if (snap.lastEvent === 'jump_takeoff') {
+        this.spiritCheerTimer = Math.max(this.spiritCheerTimer, 0.8);
         this.initData.onSfx('fish_jump');
       } else if (snap.lastEvent === 'jump_fail') {
         this.initData.onSfx('error');
@@ -1942,7 +2090,7 @@ export class FishingScene extends Phaser.Scene {
       }
     }
 
-    // Atlas bobber sprite hidden during procedural minimal bobber rendering (zero duplicate bobbers!)
+    // Atlas bobber sprite hidden during procedural pixel bobber rendering (zero duplicate bobbers!)
     if (this.bobberImg) {
       this.bobberImg.setVisible(false);
     }
@@ -1956,7 +2104,6 @@ export class FishingScene extends Phaser.Scene {
         if (this.fishImg.frame?.name !== fKey && this.textures.get('fishing_25d')?.has(fKey)) {
           this.fishImg.setTexture('fishing_25d', fKey);
         }
-        // Sleeker 2.5D fish scaling synchronized with visualDist (grows visibly nearer while reeling in!)
         const fScale = (0.38 + (1 - visualDist) * 0.54) * (land ? 1.0 : 0.86);
         const wiggle =
           snap.fishBehavior === 'THRASH_SIDE'
@@ -1966,12 +2113,12 @@ export class FishingScene extends Phaser.Scene {
               : 0;
         const rot = snap.fishBehavior === 'JUMPING' ? snap.jumpPitch : wiggle;
         this.fishImg
-          .setPosition(fishScreenX, fishScreenY)
+          .setPosition(Math.round(fishScreenX), Math.round(fishScreenY))
           .setScale(fScale)
           .setFlipX(snap.fishFacing < 0)
           .setRotation(rot)
           .setAlpha(snap.fishBehavior === 'JUMPING' ? 1.0 : 0.95);
-        if (snap.fishBehavior === 'STUNNED') this.fishImg.setTint(0xfff4a8);
+        if (snap.fishBehavior === 'STUNNED') this.fishImg.setTint(0xfff0a8);
         else this.fishImg.clearTint();
       }
     }
@@ -1986,7 +2133,7 @@ export class FishingScene extends Phaser.Scene {
 
     this.drawOceanFxAndRod(snap, fishScreenX, fishScreenY, waterSurfaceY, perspScale);
 
-    // Draw sleek minimal pure-white swipe blade trace (zero neon bloom)
+    // Draw crisp gold-cream pixel swipe blade trace
     if (this.slashGfx) {
       const sg = this.slashGfx;
       sg.clear();
@@ -2000,7 +2147,7 @@ export class FishingScene extends Phaser.Scene {
           const a = this.slashPts[i - 1];
           const b = this.slashPts[i];
           const frac = (i / (n - 1)) * Math.max(0, b.life / b.maxLife);
-          sg.lineStyle(Math.max(1, 3.2 * frac), 0xffffff, 0.88 * frac);
+          sg.lineStyle(Math.max(2, Math.round(4 * frac)), 0xfff0a8, 0.92 * frac);
           sg.lineBetween(a.x, a.y, b.x, b.y);
         }
       }
@@ -2035,6 +2182,7 @@ export class FishingScene extends Phaser.Scene {
     this.topActionsEl = null;
     this.sim = null;
     this.bgGfx = null;
+    this.cloudGfx = null;
     this.waterFxGfx = null;
     this.rodGfx = null;
     this.slashGfx = null;
@@ -2044,6 +2192,9 @@ export class FishingScene extends Phaser.Scene {
     this.swipePointerId = null;
     this.lastSwipeMode = '';
     this.horizonImg = null;
+    this.boatBowImg = null;
+    this.boatSpiritSprites = [];
+    this.spiritCheerTimer = 0;
     this.fishImg = null;
     this.bobberImg = null;
     this.caughtFishImg = null;
@@ -2055,6 +2206,13 @@ export class FishingScene extends Phaser.Scene {
     this.lastViewH = 0;
     if (this.textures.exists('fishing_25d')) {
       this.textures.remove('fishing_25d');
+    }
+    if (this.textures.exists(BOAT_BOW_TEX_KEY)) {
+      this.textures.remove(BOAT_BOW_TEX_KEY);
+    }
+    for (const isl of ISLAND_IDS) {
+      const k = `${KARST_TEX_PREFIX}${isl}`;
+      if (this.textures.exists(k)) this.textures.remove(k);
     }
   }
 }

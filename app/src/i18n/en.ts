@@ -2668,6 +2668,7 @@ export const EN: WidenedTranslationDict = {
     "sign_field_title": "Mae Ploy's Field",
     "sign_orchard_title": "Farm Orchard",
     "coop_sign_title": "Coop Board",
-    "egg_item": "Egg"
+    "egg_item": "Egg",
+    "pet_hearts_toast": "Petted {name} · {h}/10 Hearts"
   }
 };

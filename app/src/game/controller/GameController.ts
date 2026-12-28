@@ -1005,7 +1005,7 @@ export class GameController {
         this.game = new Phaser.Game({
           type: /[?&]canvas\b/.test(window.location.search) ? Phaser.CANVAS : Phaser.AUTO,
           parent: 'game',
-          pixelArt: false,
+          pixelArt: true,
           antialias: false,
           roundPixels: true,
           backgroundColor: '#2b2140',

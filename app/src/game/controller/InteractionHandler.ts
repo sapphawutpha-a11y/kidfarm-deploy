@@ -424,8 +424,7 @@ export class InteractionHandler {
     this.h.audio.sfx('cluck');
     if (pr.ok) {
       scene.fx.spawnHeart(cp.x, cp.y - 12);
-      scene.fx.spawnFloatingText(cp.x, cp.y - 16, `${hearts(c)}/10`, '#ff9ec4');
-      this.h.ui.toast(`${c.name} (${hearts(c)}/10)`, 'good', ckIc);
+      this.h.ui.toast(t('act.pet_hearts_toast', { name: c.name, h: hearts(c) }), 'good', ckIc);
     } else {
       scene.fx.fxBurst('fx_sparkle', cp.x, cp.y - 10, 4, 0.16);
       this.h.ui.toast(t('act.chicken_happy', { name: c.name, h: hearts(c) }), '', ckIc);
@@ -458,7 +457,6 @@ export class InteractionHandler {
       this.h.audio.sfx('till');
       if (r.ok) {
         scene.fx.spawnHeart(ap.x, ap.y - 18);
-        scene.fx.spawnFloatingText(ap.x, ap.y - 20, `${animalHearts(a)}/10`, '#8ef5a8');
         this.h.ui.toast(t('act.animal_brushed', { name: a.name, h: animalHearts(a) }), 'good', itemIconSrc('tool_brush') || anIc);
       } else {
         this.h.ui.toast(t('act.animal_brushed_done', { name: a.name }), '', itemIconSrc('tool_brush') || anIc);
@@ -484,8 +482,7 @@ export class InteractionHandler {
       scene.playToolAnim('pet', tgt.tx, tgt.ty);
       scene.fx.spawnHeart(ap.x, ap.y - 16);
       this.h.audio.sfx('cluck');
-      scene.fx.spawnFloatingText(ap.x, ap.y - 20, `${animalHearts(a)}/10`, '#ff9ec4');
-      this.h.ui.toast(`${a.name} (${animalHearts(a)}/10)`, 'good', anIc);
+      this.h.ui.toast(t('act.pet_hearts_toast', { name: a.name, h: animalHearts(a) }), 'good', anIc);
       return this.h.after(false);
     }
     if (s.ranch.tools.brush && !a.brushedToday) {

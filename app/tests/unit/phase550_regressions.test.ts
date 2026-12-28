@@ -1,0 +1,87 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { APP_VERSION } from '../../src/ui';
+import { THAI_COZY_PALETTE, MASTER_PALETTE_HEX, hexToInt } from '../../src/assets/palette';
+import { TH } from '../../src/i18n/th';
+import { EN } from '../../src/i18n/en';
+import { KARST_TEX_PREFIX, BOAT_BOW_TEX_KEY } from '../../src/game/world/fishingPixelArt';
+
+const ROOT = path.resolve(process.cwd());
+
+describe('v5.5.0 Phase 3 Regressions — 16-bit Pixel Unification, UI Fixes & 3-Layer Fishing Parallax', () => {
+  it('1. APP_VERSION is v5.5.0 and UI fixes prevent giant NPC hearts, mixed buttons & unclear pet toast', () => {
+    expect(APP_VERSION).toBe('v5.5.0');
+
+    const modalsCss = fs.readFileSync(path.join(ROOT, 'src/styles/modals.css'), 'utf-8');
+    // Must restrict portrait rule strictly to direct child `.npc-head > img` so pixel hearts never scale to 72x72!
+    expect(modalsCss).toContain('.npc-head > img');
+    expect(modalsCss).not.toMatch(/\.npc-head\s+img\s*\{/);
+    expect(modalsCss).toContain('img.px-ic');
+    expect(modalsCss).toContain('width: 14px !important');
+
+    const baseCss = fs.readFileSync(path.join(ROOT, 'src/styles/base.css'), 'utf-8');
+    expect(baseCss).toContain('image-rendering: pixelated');
+    // Unified 8px button radius across base.css & modals.css (no mixed 6px vs 10px radii!)
+    expect(baseCss).toContain('border-radius: 8px;');
+    expect(modalsCss).toContain('border-radius: 8px;');
+
+    // Clear pet heart toast in both TH and EN
+    expect(TH.act.pet_hearts_toast).toContain('ความสนิท');
+    expect(TH.act.pet_hearts_toast).toContain('{h}/10');
+    expect(EN.act.pet_hearts_toast).toContain('{h}/10');
+
+    const handlerSrc = fs.readFileSync(path.join(ROOT, 'src/game/controller/InteractionHandler.ts'), 'utf-8');
+    expect(handlerSrc).toContain("t('act.pet_hearts_toast'");
+  });
+
+  it('2. Defines 48-color Hue-Shifted Thai Cozy Master Palette & pixelize_assets.py cleanup pipeline', () => {
+    expect(MASTER_PALETTE_HEX.length).toBe(48);
+    expect(Object.keys(THAI_COZY_PALETTE).length).toBe(48);
+    expect(hexToInt(THAI_COZY_PALETTE.inkWood)).toBe(0x3a2214);
+    expect(hexToInt(THAI_COZY_PALETTE.inkDeep)).toBe(0x241936);
+
+    const scriptPath = path.join(ROOT, 'tools/pixelize_assets.py');
+    expect(fs.existsSync(scriptPath)).toBe(true);
+    const scriptSrc = fs.readFileSync(scriptPath, 'utf-8');
+    expect(scriptSrc).toContain('--clean-alpha');
+    expect(scriptSrc).toContain('alpha_quality=100');
+  });
+
+  it('3. Enables Phaser pixelArt: true, Integer Zoom, setRoundPixels(true), and unified 1:1 indoor/outdoor scale', () => {
+    const gcSrc = fs.readFileSync(path.join(ROOT, 'src/game/controller/GameController.ts'), 'utf-8');
+    expect(gcSrc).toMatch(/pixelArt:\s*true/);
+
+    const wsSrc = fs.readFileSync(path.join(ROOT, 'src/game/world/WorldScene.ts'), 'utf-8');
+    expect(wsSrc).toContain('setRoundPixels(true)');
+    // PLAYER_BASE_SCALE matches INV_S (1:1 ratio with NPCs) and roomPlayerScale() returns 1.0
+    expect(wsSrc).toMatch(/const PLAYER_BASE_SCALE\s*=\s*INV_S/);
+    expect(wsSrc).toMatch(/roomPlayerScale\(\): number\s*\{\s*return 1\.0;\s*\}/);
+  });
+
+  it('4. Renders Coop Incubator Dial as crisp 32x32 Nearest-Neighbor 16-bit pixel art (zero 256px vector bloat)', () => {
+    const dialSrc = fs.readFileSync(path.join(ROOT, 'src/game/world/incubatorDial.ts'), 'utf-8');
+    expect(dialSrc).toContain('THAI_COZY_PALETTE');
+    expect(dialSrc).toContain('FILTER_NEAREST');
+    expect(dialSrc).toContain('const size = 32');
+    expect(dialSrc).not.toContain('const size = 256');
+  });
+
+  it('5. Upgrades FishingScene to 3-layer 16-bit Pixel Parallax, stepped pixel rod, teak HUD & boat-bow Rice Spirits', () => {
+    expect(KARST_TEX_PREFIX).toBe('kf_px_karst_');
+    expect(BOAT_BOW_TEX_KEY).toBe('kf_px_boat_bow');
+
+    const fishSrc = fs.readFileSync(path.join(ROOT, 'src/game/world/FishingScene.ts'), 'utf-8');
+    expect(fishSrc).toContain('ensureKarstParallaxTexture');
+    expect(fishSrc).toContain('ensureBoatBowTexture');
+    expect(fishSrc).toContain('rebuildBoatSpirits');
+    expect(fishSrc).toContain('positionBoatAndSpirits');
+    expect(fishSrc).toContain('boatSpiritSprites');
+    expect(fishSrc).toContain('setRoundPixels(true)');
+    // Never renders mismatched AI watercolor island frame anymore
+    expect(fishSrc).not.toContain("setTexture('fishing_25d', isl.horizonFrame)");
+    expect(fishSrc).not.toContain("add.image(0, 0, 'fishing_25d', isl.horizonFrame)");
+    // Cleanly disposes procedural fishing textures on shutdown
+    expect(fishSrc).toContain('this.textures.remove(BOAT_BOW_TEX_KEY)');
+  });
+});

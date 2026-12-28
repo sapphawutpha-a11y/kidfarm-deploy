@@ -8,8 +8,8 @@ const APP_ROOT = resolve(__dirname, '../..');
 const readApp = (rel: string): string => readFileSync(resolve(APP_ROOT, rel), 'utf8');
 
 describe('v5.4.2 Phase 2 Regressions — 9-Slice Teak UI, Offline Thai Pixel Font, Diegetic UI & Game Feel', () => {
-  it('1. APP_VERSION is v5.4.2 and OFL Chakra Petch font + 9-Slice wood frame + pixel icons are bundled', () => {
-    expect(APP_VERSION).toBe('v5.4.2');
+  it('1. APP_VERSION is v5.x and OFL Chakra Petch font + 9-Slice wood frame + pixel icons are bundled', () => {
+    expect(APP_VERSION).toMatch(/^v5\.\d+\.\d+$/);
     expect(existsSync(resolve(APP_ROOT, 'public/assets/fonts/ChakraPetch-SemiBold.ttf'))).toBe(true);
     expect(existsSync(resolve(APP_ROOT, 'public/assets/fonts/ChakraPetch-Bold.ttf'))).toBe(true);
     expect(existsSync(resolve(APP_ROOT, 'public/assets/fonts/OFL-ChakraPetch.txt'))).toBe(true);

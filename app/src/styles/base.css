@@ -18,7 +18,7 @@ body {
   -webkit-user-select: none;
 }
 #game { position: fixed; inset: 0; z-index: var(--z-game); touch-action: none; }
-#game canvas { display: block; touch-action: none; }
+#game canvas { display: block; touch-action: none; image-rendering: pixelated; }
 #ui { position: fixed; inset: 0; pointer-events: none; touch-action: manipulation; z-index: var(--z-hud); }
 body.modal-open #ui, #ui:has(#modal:not(.hidden)) { z-index: var(--z-modal); }
 #ui > * { pointer-events: auto; }
@@ -27,11 +27,11 @@ button, a { font: inherit; color: inherit; cursor: pointer; touch-action: manipu
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #6aa9ff; outline-offset: 2px; }
 input, select, textarea { font-size: 16px; touch-action: manipulation; } /* iOS auto-zoom guard */
 
-/* Tactile wood/parchment game buttons (Phase 5.4.0 — crisp stepped pixel shadows, zero SaaS pill sheen) */
+/* Tactile wood/parchment game buttons (Phase 5.5.0 — unified 8px cozy pixel corners, crisp stepped shadows) */
 .btn {
   border: 2.5px solid var(--ink);
   background: #f5e5c4;
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 8px 16px;
   font-size: 15px;
   font-weight: 700;
@@ -45,15 +45,15 @@ input, select, textarea { font-size: 16px; touch-action: manipulation; } /* iOS 
 .btn.sky { background: #6db4ea; color: #1b1714; box-shadow: inset 0 2px 0 #abd8fb, inset 0 -2px 0 #4b8bc0, 0 3px 0 #3a2214; }
 .btn.gold { background: #e8b848; color: #2b1a0c; box-shadow: inset 0 2px 0 #fce08c, inset 0 -2px 0 #ba8b24, 0 3px 0 #3a2214; }
 .btn.danger { background: #cf5248; color: #fff; box-shadow: inset 0 2px 0 #ee8a81, inset 0 -2px 0 #9a332b, 0 3px 0 #3a2214; }
-.btn.small { padding: 3px 10px; font-size: 12.5px; line-height: 1.25; min-height: 26px; border-width: 2px; border-radius: 5px; }
-.btn.big { font-size: 20px; padding: 12px 36px; }
+.btn.small { padding: 3px 10px; font-size: 12.5px; line-height: 1.25; min-height: 26px; border-width: 2px; border-radius: 8px; }
+.btn.big { font-size: 20px; padding: 12px 36px; border-radius: 8px; }
 .btn:disabled { opacity: 0.48; cursor: not-allowed; }
 .btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
 
 .card {
   background: var(--parchment);
   border: 2.5px solid var(--ink);
-  border-radius: 6px;
+  border-radius: 8px;
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.65), 0 3px 0 #3a2214;
 }
 

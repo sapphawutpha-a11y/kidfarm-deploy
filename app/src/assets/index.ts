@@ -303,4 +303,5 @@ export function itemIconSrc(id: string): string {
 
 export * from './artRegistry';
 export * from './frameResolver';
+export * from './palette';
 export { STATIC_ICONS } from './iconManifest';

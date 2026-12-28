@@ -2657,7 +2657,8 @@ export const TH = {
     "sign_field_title": "แปลงผักแม่พลอย",
     "sign_orchard_title": "สวนผลไม้ท้ายไร่",
     "coop_sign_title": "ป้ายเล้าไก่",
-    "egg_item": "ไข่ไก่"
+    "egg_item": "ไข่ไก่",
+    "pet_hearts_toast": "ลูบ {name} แล้ว · ความสนิท {h}/10 หัวใจ"
   }
 };
 

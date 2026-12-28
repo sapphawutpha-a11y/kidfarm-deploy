@@ -276,29 +276,26 @@ html.skin42-ready #modal .panel > header [data-close] {
   z-index: 5;
 }
 html.skin42-ready #modal .btn:not(.pink):not(.mint):not(.sky):not(.gold):not(.danger):not(.on) {
-  border: 2px solid #5a381d;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #f6e1bc 0%, #dfbc87 100%);
-  color: #3a2214;
-  box-shadow: inset 0 1.5px 0 rgba(255, 250, 236, 0.72), 0 2px 0 #4f2f18;
-  padding: 3px 10px;
-  min-height: 26px;
-  line-height: 1.2;
+  border: 2.5px solid var(--ink);
+  border-radius: 8px;
+  background: #f5e5c4;
+  color: var(--ink);
+  box-shadow: inset 0 2px 0 #fff9ea, inset 0 -2px 0 #d5b887, 0 3px 0 #3a2214;
 }
 html.skin42-ready #modal .btn:not(.pink):not(.mint):not(.sky):not(.gold):not(.danger):not(.on):active {
-  transform: translateY(1px);
-  background: linear-gradient(180deg, #e5c48c 0%, #cfa468 100%);
-  box-shadow: 0 1px 0 #4f2f18;
+  transform: translateY(2px);
+  background: #e6cca0;
+  box-shadow: inset 0 2px 0 #d5b887, 0 1px 0 #3a2214;
 }
 html.skin42-ready #modal .tabs .btn:not(.on),
 html.skin42-ready .tab42:not(.on) {
-  border: 1.5px solid #7a4e2c;
-  border-radius: 9px;
-  background: linear-gradient(180deg, #fbf0d8 0%, #ebd2a4 100%);
+  border: 2px solid #7a4e2c;
+  border-radius: 8px;
+  background: #f5e5c4;
   color: #4a2e14;
-  box-shadow: 0 1.5px 0 rgba(58, 34, 20, 0.25);
+  box-shadow: 0 2px 0 rgba(58, 34, 20, 0.28);
   padding: 3px 9px;
-  min-height: 24px;
+  min-height: 26px;
   font-size: 12px;
   line-height: 1.2;
 }
@@ -664,9 +661,9 @@ html.skin42-ready #modal .panel .body { padding: 6px 8px 10px; }
   display: flex; align-items: flex-start; gap: 11px;
   padding: 2px 0 9px; border-bottom: 1.5px solid #e2cfa9;
 }
-.npc-head img {
+.npc-head > img {
   width: 72px; height: 72px; object-fit: cover; flex: 0 0 72px;
-  border-radius: 13px; border: 3px solid var(--ink);
+  border-radius: 10px; border: 2.5px solid var(--ink);
   box-shadow: 0 3px 0 rgba(58, 34, 20, 0.28);
 }
 .npc-role-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 2px; }
@@ -776,14 +773,30 @@ html.skin42-ready #modal .panel .body { padding: 6px 8px 10px; }
 .sm-file-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .sm-file-row .btn { flex: 1 1 150px; }
 
-/* Phase 5.4.0 Crisp inline pixel micro-icons (replaces Unicode emojis) */
-.px-ic {
+/* Phase 5.5.0 Crisp inline pixel micro-icons (hardened against parent img rules like .npc-head/.petmenu) */
+img.px-ic {
   display: inline-block;
-  width: 14px;
-  height: 14px;
+  width: 14px !important;
+  height: 14px !important;
+  flex: 0 0 14px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  object-fit: contain;
   vertical-align: -2px;
   image-rendering: pixelated;
-  margin: 0 2px;
+  margin: 0 1px;
+}
+img.px-ic.sm {
+  width: 12px !important;
+  height: 12px !important;
+  flex: 0 0 12px !important;
+  vertical-align: -1px;
+}
+.hearts .off img.px-ic {
+  opacity: 0.24;
+  filter: grayscale(0.85);
 }
 
 /* Phase 5.4.0 Diegetic Wooden Sign Plate (upper-center, clear of HUD & mobile controls) */

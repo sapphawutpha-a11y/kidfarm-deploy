@@ -66,7 +66,7 @@
   .st45-card { padding: 5px 8px; margin-bottom: 5px; }
   .mr-row { padding: 4px 7px; font-size: 12px; }
   .settings-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
-  .settings-grid .btn { padding: 5px 8px; font-size: 12px; border-radius: 10px; }
+  .settings-grid .btn { padding: 5px 8px; font-size: 12px; border-radius: 8px; }
 
   /* R6-A01-01 + R4-P2-19 fix: ultra-compact single-band Arrange Mode bar on 844x390 landscape with safe scroll */
   #furnBar425 {
