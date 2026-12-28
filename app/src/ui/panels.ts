@@ -93,6 +93,8 @@ export interface PanelActions {
   isPauseOnBlur: () => boolean;
   onCloudChanged: () => void;
   onContinueFromTitle: () => Promise<void>;
+  getActiveSaveMode?: () => 'local' | 'cloud';
+  openSaveManager?: (refreshCloud?: boolean) => Promise<void>;
   getNpcPortrait?: (id: string) => string;
   getCurrentRoom?: () => string;
   isNpcAtWork?: (id: AllNpcId) => boolean;
@@ -187,6 +189,8 @@ export class PanelRenderer {
       isPauseOnBlur: () => this.act.isPauseOnBlur(),
       onCloudChanged: () => this.act.onCloudChanged(),
       onContinueFromTitle: () => this.act.onContinueFromTitle(),
+      getActiveSaveMode: () => this.act.getActiveSaveMode?.() ?? 'local',
+      openSaveManager: refreshCloud => this.act.openSaveManager?.(refreshCloud) ?? Promise.resolve(),
     });
   }
 

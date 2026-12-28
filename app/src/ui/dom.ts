@@ -1,5 +1,6 @@
 /* Shared DOM helpers & UI interfaces. */
-import type { GameState } from '../core';
+import type { GameState, SaveMode } from '../core';
+import type { SaveOverview } from './saveManagerModal';
 
 export function $(sel: string): HTMLElement | null {
   return document.querySelector(sel);
@@ -79,9 +80,14 @@ export interface UIHostCallbacks {
   onCycleSpirit: () => void;
   onToggleBike: () => void;
   onQuickSlot: () => void;
-  onStartNew: (opts: { name: string; gender: 'f' | 'm'; lang: 'th' | 'en' }) => void;
+  onStartNew: (opts: { name: string; gender: 'f' | 'm'; lang: 'th' | 'en'; target?: SaveMode }) => void;
   onResume: (state: GameState) => void;
   onContinueFromTitle: () => Promise<void>;
+  onContinueLocal?: () => Promise<void>;
+  onContinueCloud?: () => Promise<void>;
+  getSaveOverview?: (refreshCloud?: boolean) => Promise<SaveOverview>;
+  openSaveManager?: (refreshCloud?: boolean) => Promise<void>;
+  openNewGameTarget?: (onPicked: (target: SaveMode) => void) => Promise<void>;
   onImport: (cb: (state: GameState) => void) => void;
   onExitArrange: () => void;
   loadSave: () => Promise<GameState | null>;

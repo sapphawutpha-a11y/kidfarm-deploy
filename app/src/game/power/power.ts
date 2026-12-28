@@ -95,14 +95,14 @@ export class PowerManager {
   private onInput = (): void => {
     this.lastInput = performance.now();
     if (this.mode !== 'off' && !this.hidden) {
-      this.setFps(this.applyCap(this.isMobile ? 30 : 60));
+      this.setFps(this.applyCap(60));
     }
   };
 
   attach(host: PowerHost): void {
     this.host = host;
     if (this.timer) clearInterval(this.timer);
-    this.timer = setInterval(() => this.tick(), 250);
+    this.timer = setInterval(() => this.tick(), 500);
     this.tick();
   }
 
@@ -121,7 +121,7 @@ export class PowerManager {
     this.tick();
   }
 
-  /** Adaptive Quality override (e.g. Tier 1/0 caps FPS to 20 in World or 24-30 in Fishing). */
+  /** Adaptive Quality override (e.g. Low/Saver caps FPS to 30). */
   setMaxFpsOverride(cap: number | null): void {
     this.maxFpsOverride = cap && cap > 0 ? cap : null;
     this.tick();
@@ -148,17 +148,16 @@ export class PowerManager {
     return target;
   }
 
-  /** Pure target FPS decision exposed for unit testing. */
+  /** Pure target FPS decision exposed for unit testing.
+   * v5.2.10: Native 60 FPS on both mobile (iOS/Android) and desktop; no 2.5s idle 20 FPS stutter! */
   decide(): number {
     if (this.hidden) return 0;
     const fishing = !!this.host?.isFishingActive?.();
-    const activeCap = this.isMobile ? 30 : 60;
-    if (fishing) return this.applyCap(activeCap);
-    if (this.mode === 'off') return this.applyCap(activeCap);
-    if (this.host?.isTitleVisible()) return this.applyCap(15);
-    if (this.recentInput() || this.host?.isBusy()) return this.applyCap(activeCap);
-    if (this.host?.isBlockingUI()) return this.applyCap(20);
-    return this.applyCap(this.isMobile ? 20 : 30);
+    if (fishing) return this.applyCap(60);
+    if (this.mode === 'off') return this.applyCap(60);
+    if (this.host?.isTitleVisible()) return this.applyCap(30);
+    if (this.host?.isBlockingUI()) return this.applyCap(30);
+    return this.applyCap(60);
   }
 
   private setFps(n: number): void {
@@ -183,9 +182,15 @@ export class PowerManager {
 
     if (this.current === n) return;
     this.current = n;
-    // Tolerant fpsLimit prevents vsync miss dropping 30 FPS -> 20 FPS on 60/120Hz displays.
-    loop.fpsLimit = n === 60 ? 62 : n === 30 ? 31 : n;
-    loop._limitRate = RATE[n] ?? (1000 / (n + 1.5));
+    // v5.2.10 iOS Safari fix: when targeting 60 FPS, disable Phaser's _limitRate timer gate (0)
+    // so rAF rides native 60/120Hz vsync cleanly without 2-frame-skip judder!
+    if (n >= 60) {
+      loop.fpsLimit = 0;
+      loop._limitRate = 0;
+    } else {
+      loop.fpsLimit = n === 30 ? 31 : n;
+      loop._limitRate = RATE[n] ?? (1000 / (n + 1.5));
+    }
   }
 
   tick(): void {

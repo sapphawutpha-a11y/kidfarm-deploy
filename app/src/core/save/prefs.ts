@@ -7,6 +7,7 @@ export interface PrefsData {
   toasts: boolean;
   pauseOnBlur: boolean;
   quality?: 'auto' | 'high' | 'medium' | 'low' | 'saver';
+  activeSaveMode?: 'local' | 'cloud';
 }
 
 const PREFS_KEY = 'mae-ploy-chicken-v2:prefs';
@@ -16,6 +17,7 @@ const DEFAULTS: PrefsData = {
   toasts: true,
   pauseOnBlur: true,
   quality: 'auto',
+  activeSaveMode: 'local',
 };
 
 let cache: PrefsData | null = null;
@@ -37,6 +39,9 @@ function load(): PrefsData {
         if (typeof rec.pauseOnBlur === 'boolean') parsed.pauseOnBlur = rec.pauseOnBlur;
         if (rec.quality === 'auto' || rec.quality === 'high' || rec.quality === 'medium' || rec.quality === 'low' || rec.quality === 'saver') {
           parsed.quality = rec.quality;
+        }
+        if (rec.activeSaveMode === 'local' || rec.activeSaveMode === 'cloud') {
+          parsed.activeSaveMode = rec.activeSaveMode;
         }
       }
     }

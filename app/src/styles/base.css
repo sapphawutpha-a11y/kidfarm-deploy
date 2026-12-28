@@ -95,6 +95,11 @@ input, select, textarea { font-size: 16px; touch-action: manipulation; } /* iOS 
 }
 .title-card .sub { margin: 2px 0 14px; color: var(--ink2); font-size: 14px; }
 .title-card .col { display: flex; flex-direction: column; gap: 9px; }
+.title-slots { display: flex; flex-direction: column; gap: 7px; }
+.title-slot-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 12px; line-height: 1.25; }
+.title-slot-btn .ts-main { font-weight: 800; font-size: 15px; }
+.title-slot-btn .ts-sub { font-size: 11.5px; font-weight: 600; opacity: 0.88; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title-slot-btn:disabled { opacity: 0.56; cursor: not-allowed; }
 /* Low #11: prevent orphan "Esc" wrapping alone on line 3 */
 .title-foot {
   margin-top: 12px;

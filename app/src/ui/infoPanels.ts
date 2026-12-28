@@ -90,6 +90,8 @@ export interface InfoPanelDeps {
   isPauseOnBlur: () => boolean;
   onCloudChanged: () => void;
   onContinueFromTitle: () => Promise<void>;
+  getActiveSaveMode?: () => 'local' | 'cloud';
+  openSaveManager?: (refreshCloud?: boolean) => Promise<void>;
 }
 
 export class InfoPanels {
@@ -811,7 +813,13 @@ export class InfoPanels {
     const toastsOn = s.settings.toasts !== false;
     const batOn = this.d.isBatterySaver();
     const blurOn = this.d.isPauseOnBlur();
+    const activeMode = this.d.getActiveSaveMode?.() ?? 'local';
     const body = `
+      <div class="set42-row">
+        <div class="grow">${esc(t('save_mgr.mode_label'))}</div>
+        <span class="tag ${activeMode === 'cloud' ? 'sky' : 'mint'}">${esc(t(activeMode === 'cloud' ? 'save_mgr.mode_cloud' : 'save_mgr.mode_local'))}</span>
+        <button type="button" class="btn small mint" id="sSaveMgr">${esc(t('save_mgr.btn'))}</button>
+      </div>
       <div class="set42-row">
         <div class="grow">${esc(t('lang'))}</div>
         <button type="button" class="btn small${lang === 'th' ? ' on pink' : ''}" id="sLangTh">ไทย</button>
@@ -859,6 +867,7 @@ export class InfoPanels {
       </div>
     `;
     const p = this.d.ui.modal({ title: t('hub.menu'), body, hideMoney: true, wide: true });
+    p?.querySelector('#sSaveMgr')?.addEventListener('click', () => void this.d.openSaveManager?.(true));
     p?.querySelector('#sSave')?.addEventListener('click', () => void this.d.save(false));
     p?.querySelector('#sExport')?.addEventListener('click', () => this.d.exportSave());
     p?.querySelector('#sImport')?.addEventListener('click', () => this.d.importSave());
@@ -915,19 +924,18 @@ export class InfoPanels {
   openAccount(mode: 'login' | 'register' = 'login'): void {
     const th = isThai();
     if (Cloud.user) {
-      const onTitle = !this.d.getState();
       const lp = this.d.ui.modal({
         title: t('p34.acct_title'),
         body: `<p class="note">${esc(t('p34.acct_as', { u: Cloud.user }))}</p>
+          <p class="note">${esc(t('save_mgr.independent_note'))}</p>
           <div class="btnrow">
-            ${onTitle ? `<button type="button" class="btn pink" id="acPlay">${th ? 'เข้าเกมต่อ' : 'Continue Game'}</button>` : ''}
-            <button type="button" class="btn ${onTitle ? '' : 'small '}danger" id="acLogout">${esc(t('p34.acct_logout'))}</button>
+            <button type="button" class="btn small mint" id="acSaveMgr">${esc(t('save_mgr.btn'))}</button>
+            <button type="button" class="btn small danger" id="acLogout">${esc(t('p34.acct_logout'))}</button>
           </div>`,
         hideMoney: true,
       });
-      lp?.querySelector('#acPlay')?.addEventListener('click', () => {
-        this.d.ui.closeModal();
-        void this.d.onContinueFromTitle();
+      lp?.querySelector('#acSaveMgr')?.addEventListener('click', () => {
+        void this.d.openSaveManager?.(true);
       });
       lp?.querySelector('#acLogout')?.addEventListener('click', async () => { await Cloud.logout(); this.d.onCloudChanged(); this.d.ui.closeModal(); });
       return;
@@ -998,14 +1006,11 @@ export class InfoPanels {
         return;
       }
       this.d.ui.toast(`${u} ✓`, 'good');
-      const onTitle = !this.d.getState();
       if (mode === 'register' && r.recoveryCode) {
         this.d.onCloudChanged();
         showRecovery(r.recoveryCode);
-      } else if (onTitle && mode === 'login') {
-        this.d.ui.closeModal();
-        await this.d.onContinueFromTitle();
       } else {
+        // Phase 5.2.10: refresh Title screen to show both independent Local & Cloud buttons (never auto-merge!).
         this.d.onCloudChanged();
         this.d.ui.closeModal();
       }

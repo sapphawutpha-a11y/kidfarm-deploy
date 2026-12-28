@@ -613,8 +613,13 @@ export function buildWorldMap(): WorldMap {
 }
 
 export function roomAt(map: WorldMap, tx: number, ty: number): string {
-  for (const [id, r] of Object.entries(map.rooms)) {
-    if (id !== 'out' && tx >= r.x0 && tx <= r.x1 && ty >= r.y0 && ty <= r.y1) return id;
+  // Fast path: all outdoor world tiles live in y < 40 (avoids scanning indoor rects on 90% of calls!)
+  if (ty < 40) return 'out';
+  const rooms = map.rooms;
+  for (const id in rooms) {
+    if (id === 'out') continue;
+    const r = rooms[id];
+    if (tx >= r.x0 && tx <= r.x1 && ty >= r.y0 && ty <= r.y1) return id;
   }
   return 'out';
 }

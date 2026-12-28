@@ -188,6 +188,10 @@ export class WorldScene extends Phaser.Scene {
   private baseZoom = 3.25;
   private lastFitW: number | null = null;
   private lastFitH: number | null = null;
+  private arrangeBoxDrawn = false;
+  private chickenByIdScratch = new Map<number, ReturnType<typeof aliveChickens>[number]>();
+  private chickenVisScratch: Array<{ ent: CritterEnt; area: RoomRect }> = [];
+  private animalVisScratch: CritterEnt[] = [];
 
   constructor() {
     super({ key: 'World' });
@@ -2119,8 +2123,17 @@ export class WorldScene extends Phaser.Scene {
       this.fx.emitSprinklerSpray(dt, spx * TS, spy * TS, minOfDay < 10 * 60);
     }
 
-    // Save position in state (pos423 compatibility!)
-    s.player.pos423 = { room: this.room, x: Math.round(this.playerPos.x), y: Math.round(this.playerPos.y), day: s.time.day };
+    // Save position in state in-place (pos423 compatibility, zero per-frame object allocation!)
+    const rxPos = Math.round(this.playerPos.x);
+    const ryPos = Math.round(this.playerPos.y);
+    if (s.player.pos423) {
+      s.player.pos423.room = this.room;
+      s.player.pos423.x = rxPos;
+      s.player.pos423.y = ryPos;
+      s.player.pos423.day = s.time.day;
+    } else {
+      s.player.pos423 = { room: this.room, x: rxPos, y: ryPos, day: s.time.day };
+    }
 
     // Periodically check room upgrades (e.g. carpenter finishes job during play)
     if (time - this.lastLevelCheckMs > 1000) {
@@ -2241,20 +2254,23 @@ export class WorldScene extends Phaser.Scene {
     }
 
     // Tile cursor visible ONLY outdoors on fieldTiles when holding hoe/can/seed (v4.36 world.js:1074-1075)
-    const tgt = this.targetTile();
     const activeTool = this.hooks.getActiveTool?.() ?? '';
-    const showCursor =
-      !blocking &&
-      this.room === 'out' &&
-      (activeTool === 'hoe' || activeTool === 'can' || activeTool === 'seed') &&
-      this.map.fieldTiles.has(`${tgt.tx},${tgt.ty}`);
-    this.targetMarker.setPosition(tgt.tx * TS, tgt.ty * TS).setVisible(showCursor);
-
-    // Arrange Mode flashing gold selection box OR Outdoor Free Sprinkler Placement Ghost
-    this.arrangeBox.clear();
-    const arr = this.hooks.getArrangeState?.();
+    const needFieldCursor = !blocking && this.room === 'out' && (activeTool === 'hoe' || activeTool === 'can' || activeTool === 'seed');
     const placingSprinkler = !blocking && this.room === 'out' && !!this.hooks.isSprinklerMoveMode?.();
+    const tgtTx = Math.floor(this.playerPos.x / TS) + this.playerPos.faceX;
+    const tgtTy = Math.floor((this.playerPos.y - 3) / TS) + this.playerPos.faceY;
+    const showCursor = needFieldCursor && this.map.fieldTiles.has(`${tgtTx},${tgtTy}`);
+    if (showCursor) {
+      this.targetMarker.setPosition(tgtTx * TS, tgtTy * TS).setVisible(true);
+    } else if (this.targetMarker.visible) {
+      this.targetMarker.setVisible(false);
+    }
+
+    // Arrange Mode flashing gold selection box OR Outdoor Free Sprinkler Placement Ghost (dirty-guarded!)
+    const arr = this.hooks.getArrangeState?.();
     if (arr?.active && this.room === 'house') {
+      this.arrangeBox.clear();
+      this.arrangeBoxDrawn = true;
       const selSp = this.furniture.getSprite(arr.selected);
       if (selSp && selSp.visible) {
         const alpha = 0.55 + Math.abs(Math.sin(time / 220)) * 0.45;
@@ -2268,13 +2284,15 @@ export class WorldScene extends Phaser.Scene {
       }
       this.sprinklerGhost?.setVisible(false);
     } else if (placingSprinkler) {
+      this.arrangeBox.clear();
+      this.arrangeBoxDrawn = true;
       const [curSx, curSy] = getSprinklerTile(s);
-      const valid = canPlaceSprinklerAt(this.map, s, tgt.tx, tgt.ty, [Math.floor(curSx), Math.floor(curSy)]);
+      const valid = canPlaceSprinklerAt(this.map, s, tgtTx, tgtTy, [Math.floor(curSx), Math.floor(curSy)]);
       const col = valid ? 0x48c966 : 0xe05248;
       this.arrangeBox.fillStyle(col, 0.24);
-      this.arrangeBox.fillRect(tgt.tx * TS + 1, tgt.ty * TS + 1, TS - 2, TS - 2);
+      this.arrangeBox.fillRect(tgtTx * TS + 1, tgtTy * TS + 1, TS - 2, TS - 2);
       this.arrangeBox.lineStyle(1.4, col, 0.95);
-      this.arrangeBox.strokeRect(tgt.tx * TS + 0.5, tgt.ty * TS + 0.5, TS - 1, TS - 1);
+      this.arrangeBox.strokeRect(tgtTx * TS + 0.5, tgtTy * TS + 0.5, TS - 1, TS - 1);
       if (!this.sprinklerGhost && hasFrame(this, 'p_sprinkler')) {
         const src = getFrameSize(this, 'p_sprinkler');
         const sc = src && src.width > 0 ? (0.9 * TS) / src.width : INV_S;
@@ -2283,12 +2301,16 @@ export class WorldScene extends Phaser.Scene {
       if (this.sprinklerGhost) {
         this.sprinklerGhost
           .setVisible(true)
-          .setPosition((tgt.tx + 0.5) * TS, (tgt.ty + 0.9) * TS)
-          .setDepth((tgt.ty + 1) * TS + 50)
+          .setPosition((tgtTx + 0.5) * TS, (tgtTy + 0.9) * TS)
+          .setDepth((tgtTy + 1) * TS + 50)
           .setTint(valid ? 0xffffff : 0xff8a80);
       }
     } else {
-      this.sprinklerGhost?.setVisible(false);
+      if (this.arrangeBoxDrawn) {
+        this.arrangeBox.clear();
+        this.arrangeBoxDrawn = false;
+      }
+      if (this.sprinklerGhost?.visible) this.sprinklerGhost.setVisible(false);
     }
 
     // Update world entities & wandering critters
@@ -2326,65 +2348,78 @@ export class WorldScene extends Phaser.Scene {
     return ent && ent.img.visible ? { x: ent.img.x, y: ent.img.y } : null;
   }
 
-  /** Soft separation preventing the player from standing on top of NPCs, spirits, or livestock. */
+  /** Soft separation preventing the player from standing on top of NPCs, spirits, or livestock (zero-alloc!). */
   private resolvePlayerSeparation(dt: number): void {
     if (this.teleporting || this.warpCooldown > 0.25) return;
-    const blockers: Array<{ x: number; y: number; r: number }> = [];
-    for (const n of this.npcs.list) {
+    const px = this.playerPos.x;
+    const py = this.playerPos.y;
+    let pushX = 0;
+    let pushY = 0;
+    const accum = (bx: number, by: number, r: number) => {
+      const dx = px - bx;
+      const dy = py - by;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < r * r) {
+        const d = Math.sqrt(d2);
+        const nx = d > 0.1 ? dx / d : 0;
+        const ny = d > 0.1 ? dy / d : 1;
+        const overlap = r - d;
+        pushX += nx * overlap;
+        pushY += ny * overlap;
+      }
+    };
+    const npcs = this.npcs.list;
+    for (let i = 0; i < npcs.length; i++) {
+      const n = npcs[i];
       if (n.hidden || !n.img.visible) continue;
       if (roomAt(this.map, Math.floor(n.img.x / TS), Math.floor((n.img.y - 2) / TS)) !== this.room) continue;
-      blockers.push({ x: n.img.x, y: n.img.y, r: 11.5 });
+      accum(n.img.x, n.img.y, 11.5);
     }
     for (const e of this.spirits.ents.values()) {
       if (e.mode === 'fly' || !e.img.visible) continue;
       if (roomAt(this.map, Math.floor(e.img.x / TS), Math.floor((e.img.y - 2) / TS)) !== this.room) continue;
-      blockers.push({ x: e.img.x, y: e.img.y, r: 10.5 });
+      accum(e.img.x, e.img.y, 10.5);
     }
-    for (const v of this.spirits.getWildPositions()) {
-      if (this.room !== 'out') break;
-      blockers.push({ x: v.x, y: v.y, r: 11 });
+    if (this.room === 'out') {
+      const wilds = this.spirits.getWildPositions();
+      for (let i = 0; i < wilds.length; i++) {
+        accum(wilds[i].x, wilds[i].y, 11);
+      }
     }
     for (const ent of this.animalSprites.values()) {
       if (!ent.img.visible) continue;
-      blockers.push({ x: ent.img.x, y: ent.img.y, r: 13.5 });
-    }
-    let pushX = 0;
-    let pushY = 0;
-    for (const b of blockers) {
-      const dx = this.playerPos.x - b.x;
-      const dy = this.playerPos.y - b.y;
-      const d = Math.hypot(dx, dy);
-      if (d < b.r) {
-        const nx = d > 0.1 ? dx / d : 0;
-        const ny = d > 0.1 ? dy / d : 1;
-        const overlap = b.r - d;
-        pushX += nx * overlap;
-        pushY += ny * overlap;
-      }
+      accum(ent.img.x, ent.img.y, 13.5);
     }
     if (pushX !== 0 || pushY !== 0) {
       const step = Math.min(1, dt * 16);
-      const tx = this.playerPos.x + pushX * step;
-      const ty = this.playerPos.y + pushY * step;
+      const tx = px + pushX * step;
+      const ty = py + pushY * step;
       if (!this.blocked(tx, ty)) {
         this.playerPos.x = tx;
         this.playerPos.y = ty;
-      } else if (!this.blocked(tx, this.playerPos.y)) {
+      } else if (!this.blocked(tx, py)) {
         this.playerPos.x = tx;
-      } else if (!this.blocked(this.playerPos.x, ty)) {
+      } else if (!this.blocked(px, ty)) {
         this.playerPos.y = ty;
       }
     }
   }
 
   private updateChickens(dt: number, s: GameState): void {
-    const visibleList: Array<{ c: ReturnType<typeof aliveChickens>[number]; ent: CritterEnt; area: RoomRect }> = [];
+    if (!this.chickenSprites.size) return;
+    const byId = this.chickenByIdScratch;
+    byId.clear();
+    for (let i = 0; i < s.chickens.length; i++) {
+      byId.set(s.chickens[i].id, s.chickens[i]);
+    }
+    const visibleList = this.chickenVisScratch;
+    visibleList.length = 0;
     for (const [cid, ent] of this.chickenSprites) {
       if (!ent.img.visible) continue;
-      const c = s.chickens.find(x => x.id === cid);
+      const c = byId.get(cid);
       if (!c) continue;
       const area = c.place === 'out' || s.coop.doorOpen ? this.map.areas.pasture : this.map.areas.coopFloor;
-      visibleList.push({ c, ent, area });
+      visibleList.push({ ent, area });
       const curTx = Math.floor(ent.img.x / TS);
       const curTy = Math.floor((ent.img.y - 2) / TS);
       const curRoom = roomAt(this.map, curTx, curTy);
@@ -2440,8 +2475,9 @@ export class WorldScene extends Phaser.Scene {
         const b = visibleList[j].ent;
         const dx = b.img.x - a.img.x;
         const dy = b.img.y - a.img.y;
-        const d = Math.hypot(dx, dy);
-        if (d < 12) {
+        const d2 = dx * dx + dy * dy;
+        if (d2 < 144) {
+          const d = Math.sqrt(d2);
           const nx = d > 0.1 ? dx / d : 1;
           const ny = d > 0.1 ? dy / d : 0;
           const push = (12 - d) * Math.min(1, dt * 6) * 0.5;
@@ -2462,7 +2498,8 @@ export class WorldScene extends Phaser.Scene {
     if (!this.animalSprites.size) return;
     const area = s.ranch.doorOpen ? this.map.areas.pasture : this.map.areas.barnFloor;
     const nowSec = (this.time?.now ?? 0) / 1000;
-    const visibleList: CritterEnt[] = [];
+    const visibleList = this.animalVisScratch;
+    visibleList.length = 0;
     for (const ent of this.animalSprites.values()) {
       if (!ent.img.visible) continue;
       visibleList.push(ent);

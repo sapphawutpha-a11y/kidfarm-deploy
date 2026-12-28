@@ -65,7 +65,7 @@ describe('AdaptiveQualityController (Phase 5.2)', () => {
       expect(q.recordFrame(50, 8, 20, 10000).changed).toBe(false);
     }
     expect(q.getTier()).toBe(2);
-    expect(q.getProfile().worldFpsCap).toBe(30);
+    expect(q.getProfile().worldFpsCap).toBeNull();
   });
 
   it('respects manual quality preference overrides and locks active mobile FPS >= 30', () => {

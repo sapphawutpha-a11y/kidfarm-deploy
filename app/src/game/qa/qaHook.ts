@@ -1,7 +1,20 @@
 /* Opt-in ?qa=1 Inspector Hook (Phase 5.0).
  * ONLY mounted when URL contains `?qa` — zero overhead in production, zero window.MPG usage.
  * Powers 0-token visual/geometric/pathfinding/mobile QA in .agents/skills/kidfarm-qa/. */
-import { deserialize, spawnWild, type AllNpcId, type GameState, type WeatherType } from '../../core';
+import {
+  Cloud,
+  clearAutoBackups,
+  deserialize,
+  newGame,
+  pushAutoBackup,
+  saveCloudCacheRaw,
+  saveLocalRaw,
+  serialize,
+  spawnWild,
+  type AllNpcId,
+  type GameState,
+  type WeatherType,
+} from '../../core';
 import { setLang, type Lang } from '../../i18n';
 import { findPath, isSolid, isWater, roomAt, TS } from '../world/map';
 import type { GameController } from '../controller/GameController';
@@ -705,9 +718,41 @@ export function maybeInstallQaHook(ctl: GameController): void {
     mk('×', () => { bar.style.display = 'none'; });
     document.body.appendChild(bar);
 
+    const seedTwoSlotSaves = () => {
+      const localSt = newGame({ name: 'ไนค์', gender: 'm', lang: 'th' });
+      localSt.time.day = 42;
+      localSt.player.money = 12450;
+      const localJson = serialize(localSt);
+      saveLocalRaw(localJson);
+
+      const cloudSt = newGame({ name: 'พลอย', gender: 'f', lang: 'th' });
+      cloudSt.time.day = 88;
+      cloudSt.player.money = 54900;
+      const cloudJson = serialize(cloudSt);
+      Cloud.available = true;
+      Cloud.user = 'sapphawut_qa';
+      saveCloudCacheRaw('sapphawut_qa', cloudJson);
+
+      clearAutoBackups();
+      const bak1 = newGame({ name: 'ไนค์', gender: 'm', lang: 'th' });
+      bak1.time.day = 35;
+      bak1.player.money = 8200;
+      pushAutoBackup(serialize(bak1), 'local', 'new_game');
+      const bak2 = newGame({ name: 'พลอย', gender: 'f', lang: 'th' });
+      bak2.time.day = 80;
+      bak2.player.money = 47500;
+      pushAutoBackup(serialize(bak2), 'cloud', 'copy_to_cloud');
+
+      ctl.ui.closeModal(true);
+      void ctl.title.show();
+    };
+
     window.addEventListener('keydown', (e: KeyboardEvent) => {
       if (e.repeat) return;
-      if (e.code === 'F9') {
+      if (e.altKey && e.code === 'F9') {
+        e.preventDefault();
+        seedTwoSlotSaves();
+      } else if (e.code === 'F9') {
         bar.style.display = bar.style.display === 'none' ? 'flex' : 'none';
       } else if (e.altKey && e.code === 'F2') {
         e.preventDefault();

@@ -1872,40 +1872,6 @@ export class ActivityPanels {
     });
   }
 
-  // ---------- Cloud Save Conflict Reconcile ----------
-  openCloudConflict(localSave: GameState, cloudSave: GameState): Promise<GameState | null> {
-    const th = isThai();
-    const fmt = (st: GameState) => {
-      const cal = calendar(st.time.day);
-      return `${th ? `ปี ${cal.year} วันที่ ${cal.date}` : `Y${cal.year} D${cal.date}`} · ${st.player.money.toLocaleString()} ${th ? 'บาท' : 'THB'} · ${esc(st.player.name)}`;
-    };
-    const coin = itemIconSrc('coin');
-    return new Promise(resolve => {
-      let chosen = false;
-      const body = `
-        <p class="note">${th ? 'พบเซฟทั้งในเครื่องและบนคลาวด์ กรุณาเลือกชุดที่ต้องการเล่นต่อ' : 'Found both a local save and a cloud save. Choose which to load:'}</p>
-        <div class="row"><div class="info"><b>${th ? 'ในเครื่อง (Local)' : 'Local'}</b><small>${fmt(localSave)}</small></div><button type="button" class="btn small pink" id="ccLocal">${th ? 'ใช้ชุดนี้' : 'Use Local'}</button></div>
-        <div class="row"><div class="info"><b>${coin ? `<img src="${coin}" alt="" style="width:14px;height:14px;vertical-align:middle"> ` : ''}${th ? 'คลาวด์ (Cloud)' : 'Cloud'}</b><small>${fmt(cloudSave)}</small></div><button type="button" class="btn small sky" id="ccCloud">${th ? 'ใช้ชุดนี้' : 'Use Cloud'}</button></div>
-      `;
-      const p = this.ui.modal({
-        title: th ? 'เลือกเซฟ' : 'Save Conflict',
-        body,
-        hideMoney: true,
-        onClose: () => { if (!chosen) resolve(null); },
-      });
-      p?.querySelector('#ccLocal')?.addEventListener('click', () => {
-        chosen = true;
-        this.ui.closeModal(true);
-        resolve(localSave);
-      });
-      p?.querySelector('#ccCloud')?.addEventListener('click', () => {
-        chosen = true;
-        this.ui.closeModal(true);
-        resolve(cloudSave);
-      });
-    });
-  }
-
   // ---------- Phase 5.2 Deep-Sea Pier Boarding Modal ----------
   openPierModal(): void {
     const s = this.s();

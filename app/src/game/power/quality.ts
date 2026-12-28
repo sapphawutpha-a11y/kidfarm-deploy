@@ -39,9 +39,9 @@ export const QUALITY_PROFILES: Readonly<Record<QualityTier, QualityProfile>> = {
     name: 'medium',
     maxDprMobile: 1.25,
     maxDprDesktop: 1.5,
-    worldFpsCap: 30,
-    fishingFpsCap: 30,
-    waterLayers: 6,
+    worldFpsCap: null,
+    fishingFpsCap: null,
+    waterLayers: 5,
     particleScale: 0.6,
     sunbeams: true,
   },
@@ -105,7 +105,8 @@ export class AdaptiveQualityController {
   constructor(opts?: { isMobile?: boolean; pref?: QualityPref; initialTier?: QualityTier; nowMs?: number }) {
     const isMobile = opts?.isMobile ?? false;
     this.pref = opts?.pref ?? 'auto';
-    this.tier = opts?.initialTier ?? (this.pref === 'auto' ? (isMobile ? 2 : 3) : prefToTier(this.pref));
+    // v5.2.10: start both desktop & mobile at Tier 3 (native 60 FPS); degrade gracefully only on real sustained lag
+    this.tier = opts?.initialTier ?? (this.pref === 'auto' ? 3 : prefToTier(this.pref));
     const initProfile = QUALITY_PROFILES[this.tier];
     this.initialDprCap = isMobile ? initProfile.maxDprMobile : initProfile.maxDprDesktop;
     this.bootAtMs = opts?.nowMs ?? (typeof performance !== 'undefined' ? performance.now() : 0);
@@ -159,14 +160,14 @@ export class AdaptiveQualityController {
     for (const fn of this.listeners) fn(p);
   }
 
-  recordFrame(deltaMs: number, mainThreadMs = 0, targetFps = 30, nowMs?: number): QualitySampleResult {
+  recordFrame(deltaMs: number, mainThreadMs = 0, targetFps = 60, nowMs?: number): QualitySampleResult {
     const now = nowMs ?? (typeof performance !== 'undefined' ? performance.now() : 0);
     this.mainThreadWarn = mainThreadMs > 18;
 
     if (this.pref !== 'auto' || now - this.bootAtMs < WARMUP_MS) {
       return { changed: false, tier: this.tier, profile: this.getProfile() };
     }
-    // Never treat intentional 15-20 FPS idle/title power-saving frames as lag (fixes 20 FPS death spiral).
+    // Never treat intentional 15-20 FPS idle/title power-saving frames as lag.
     if (!Number.isFinite(targetFps) || targetFps < 28) {
       return { changed: false, tier: this.tier, profile: this.getProfile() };
     }
@@ -186,12 +187,12 @@ export class AdaptiveQualityController {
     const sorted = this.samples.slice().sort((a, b) => a - b);
     const p90 = sorted[Math.floor(sorted.length * 0.9)];
 
-    // Dynamic frame-budget thresholds (e.g. 33.3ms budget at 30 FPS -> downAvg 41.7ms, downP90 55ms)
+    // Dynamic frame-budget thresholds (tolerant against transient GC/modal bumps)
     const budgetMs = 1000 / Math.max(28, targetFps);
-    const downAvg = budgetMs * 1.25;
-    const downP90 = budgetMs * 1.65;
-    const upAvg = budgetMs * 1.08;
-    const upP90 = budgetMs * 1.20;
+    const downAvg = budgetMs * 1.4;
+    const downP90 = budgetMs * 1.85;
+    const upAvg = budgetMs * 1.1;
+    const upP90 = budgetMs * 1.25;
 
     if ((avg > downAvg || p90 > downP90) && this.tier > 0 && now - this.lastChangeAtMs >= DOWNGRADE_COOLDOWN_MS) {
       this.tier = (this.tier - 1) as QualityTier;

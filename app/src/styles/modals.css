@@ -750,3 +750,22 @@ html.skin42-ready #modal .panel .body { padding: 6px 8px 10px; }
 #modal .arena-bars { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; }
 #modal .arena-bars progress { width: 100%; height: 10px; accent-color: #e2576b; }
 #modal .arena-bars progress.sp { accent-color: #e6a82e; height: 7px; }
+
+/* Phase 5.2.10 Save Manager & Auto-Backup modal */
+.sm-active-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; margin-bottom: 8px; border-radius: 12px; background: rgba(255, 248, 224, 0.9); border: 2px solid var(--ink); font-size: 13px; }
+.sm-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.sm-sec-head .book-h { margin: 0; }
+.sm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+@media (max-width: 520px) { .sm-grid { grid-template-columns: 1fr; } }
+.sm-card { padding: 10px 12px; border-radius: 14px; border: 2px solid rgba(58, 34, 20, 0.35); background: #fffdf7; text-align: left; }
+.sm-card.active { border-color: var(--ink); background: #fff6db; box-shadow: 0 2px 0 rgba(58, 34, 20, 0.16); }
+.sm-card-title { display: flex; align-items: baseline; gap: 6px; margin-bottom: 3px; font-size: 14px; }
+.sm-warn { color: #b53f4b; font-weight: 600; }
+.sm-copy-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.sm-copy-row .btn { flex: 1 1 180px; }
+.sm-bak-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+.sm-bak-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 12px; border: 1.5px solid rgba(58, 34, 20, 0.25); background: #fffdf7; }
+.sm-bak-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+.sm-bak-acts { display: flex; gap: 5px; flex-wrap: wrap; }
+.sm-file-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.sm-file-row .btn { flex: 1 1 150px; }

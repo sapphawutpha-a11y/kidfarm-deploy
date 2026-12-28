@@ -114,11 +114,11 @@ export const Cloud = {
         void this._drain();
       }
     });
-    // R2-P1-05 fix: detect cross-tab save/rev mutations so two open tabs never silently clobber each other!
+    // R2-P1-05 / Phase 5.2.10: detect cross-tab cloud mutations without letting Local (slot1) interfere with Cloud!
     globalThis.addEventListener('storage', (ev: StorageEvent) => {
       if (!ev.key || !ev.key.startsWith(SAVE_PREFIX)) return;
       const suffix = ev.key.slice(SAVE_PREFIX.length);
-      if (suffix === 'slot1' || suffix.startsWith('cloudRev:')) {
+      if (suffix.startsWith('cloud_cache:') || suffix.startsWith('cloudRev:')) {
         this.pausedByTab = true;
         this.pending = null;
         if (this.retryTimer) {
@@ -318,7 +318,7 @@ export const Cloud = {
     try {
       const allKeys = Object.keys(globalThis.localStorage);
       const keys = allKeys
-        .filter(k => k.startsWith(`${SAVE_PREFIX}backup_`))
+        .filter(k => k.startsWith(`${SAVE_PREFIX}backup_`) && k !== `${SAVE_PREFIX}backup_history`)
         .sort();
       while (keys.length > 5) {
         const k = keys.shift();

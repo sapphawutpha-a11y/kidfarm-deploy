@@ -31,3 +31,4 @@ export * from './sim/dev';
 export * from './save/save';
 export * from './save/prefs';
 export * from './save/cloud';
+export * from './save/saveSlots';

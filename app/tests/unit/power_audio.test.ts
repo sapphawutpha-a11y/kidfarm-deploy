@@ -12,8 +12,8 @@ function makeMockLoop() {
   };
 }
 
-describe('PowerManager (Phase 5.2 FPS & sleep policy)', () => {
-  it('caps mobile active FPS at 30 and idle at 20', () => {
+describe('PowerManager (Phase 5.2.10 native 60 FPS & sleep policy)', () => {
+  it('runs mobile at native 60 FPS vsync (fpsLimit=0) when active and drops to 30 FPS on blocking UI', () => {
     const pm = new PowerManager({ isMobile: true });
     const loop = makeMockLoop();
     pm.attach({
@@ -22,35 +22,38 @@ describe('PowerManager (Phase 5.2 FPS & sleep policy)', () => {
       isTitleVisible: () => false,
       isBlockingUI: () => false,
     });
-    expect(pm.decide()).toBe(30);
-    expect(pm.getCurrentFps()).toBe(30);
-    expect(loop.fpsLimit).toBe(31);
+    expect(pm.decide()).toBe(60);
+    expect(pm.getCurrentFps()).toBe(60);
+    expect(loop.fpsLimit).toBe(0);
+    expect(loop._limitRate).toBe(0);
 
     pm.attach({
       getGame: () => ({ loop } as unknown as import('phaser').Game),
       isBusy: () => false,
       isTitleVisible: () => false,
-      isBlockingUI: () => false,
+      isBlockingUI: () => true,
     });
-    expect(pm.decide()).toBe(20);
+    expect(pm.decide()).toBe(30);
+    expect(loop.fpsLimit).toBe(31);
     pm.destroy();
   });
 
-  it('allows desktop 60 FPS active and 30 FPS idle', () => {
+  it('keeps desktop at 60 FPS active/idle without 2.5s stutter drop and 30 FPS on title', () => {
     const pm = new PowerManager({ isMobile: false });
     const loop = makeMockLoop();
     pm.attach({
       getGame: () => ({ loop } as unknown as import('phaser').Game),
-      isBusy: () => true,
+      isBusy: () => false,
       isTitleVisible: () => false,
       isBlockingUI: () => false,
     });
     expect(pm.decide()).toBe(60);
+    expect(loop.fpsLimit).toBe(0);
 
     pm.attach({
       getGame: () => ({ loop } as unknown as import('phaser').Game),
       isBusy: () => false,
-      isTitleVisible: () => false,
+      isTitleVisible: () => true,
       isBlockingUI: () => false,
     });
     expect(pm.decide()).toBe(30);
@@ -82,7 +85,7 @@ describe('PowerManager (Phase 5.2 FPS & sleep policy)', () => {
     pm.destroy();
   });
 
-  it('honors isFishingActive and setMaxFpsOverride', () => {
+  it('honors isFishingActive at 60 FPS and setMaxFpsOverride', () => {
     const pm = new PowerManager({ isMobile: true });
     const loop = makeMockLoop();
     pm.attach({
@@ -92,13 +95,13 @@ describe('PowerManager (Phase 5.2 FPS & sleep policy)', () => {
       isBlockingUI: () => true,
       isFishingActive: () => true,
     });
-    expect(pm.decide()).toBe(30);
+    expect(pm.decide()).toBe(60);
 
-    pm.setMaxFpsOverride(24);
-    expect(pm.decide()).toBe(24);
-    expect(pm.getCurrentFps()).toBe(24);
-    pm.setMaxFpsOverride(null);
+    pm.setMaxFpsOverride(30);
     expect(pm.decide()).toBe(30);
+    expect(pm.getCurrentFps()).toBe(30);
+    pm.setMaxFpsOverride(null);
+    expect(pm.decide()).toBe(60);
     pm.destroy();
   });
 });
