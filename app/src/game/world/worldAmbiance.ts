@@ -82,7 +82,7 @@ interface BirdCritter {
 
 export class WorldAmbiance {
   private signs: SignEntry[] = [];
-  private lanterns: Phaser.GameObjects.Ellipse[] = [];
+  private lanterns: Phaser.GameObjects.Image[] = [];
   private festBunting: Phaser.GameObjects.Graphics | null = null;
   private scaffold: Phaser.GameObjects.Image | null = null;
   private butterflies: CritterFly[] = [];
@@ -105,10 +105,10 @@ export class WorldAmbiance {
     this.buildCritters();
     this.promptText = this.scene.add
       .text(0, 0, '', {
-        fontFamily: 'Mitr, sans-serif',
+        fontFamily: '"Chakra Petch", Mitr, sans-serif',
         fontSize: '18px',
         color: '#3a2214',
-        backgroundColor: 'rgba(255,248,230,0.92)',
+        backgroundColor: 'rgba(255,248,230,0.94)',
         padding: { x: 8, y: 4 },
         resolution: 2,
       })
@@ -135,7 +135,7 @@ export class WorldAmbiance {
       // Soft non-bold wood-stained shop name centered on the standing plank (no heavy dark outline)
       const txt = this.scene.add
         .text(x, y - board.displayHeight * 0.60, name, {
-          fontFamily: 'Mitr, sans-serif',
+          fontFamily: '"Chakra Petch", Mitr, sans-serif',
           fontSize: '20px',
           color: '#52341f',
           align: 'center',
@@ -161,13 +161,37 @@ export class WorldAmbiance {
     }
   }
 
+  private ensureWarmLightTexture(): string {
+    const key = '__kf_warm_light_64';
+    if (!this.scene.textures.exists(key)) {
+      const tex = this.scene.textures.createCanvas(key, 64, 64);
+      const ctx = tex?.getContext();
+      if (ctx) {
+        const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+        g.addColorStop(0.0, 'rgba(255, 232, 160, 0.96)');
+        g.addColorStop(0.38, 'rgba(255, 186, 82, 0.46)');
+        g.addColorStop(0.75, 'rgba(255, 146, 48, 0.12)');
+        g.addColorStop(1.0, 'rgba(255, 130, 36, 0.0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 64, 64);
+        tex?.refresh();
+      }
+    }
+    return key;
+  }
+
   private buildLanterns(): void {
-    // R5-P2 #23 fix: subtle warm night lantern halos (ONLY visible after dusk 18:00..06:00)
-    for (const [lx, ly] of LANTERN_ANCHORS) {
+    // Phase 2 (v5.4.0): Warm additive point lights (single shared 64x64 radial amber glow texture; hidden in daytime)
+    const texKey = this.ensureWarmLightTexture();
+    for (let i = 0; i < LANTERN_ANCHORS.length; i++) {
+      const [lx, ly] = LANTERN_ANCHORS[i];
+      const radius = i < 11 ? 54 : 44;
       const glow = this.scene.add
-        .ellipse(lx * TS + 8, ly * TS + 4, 24, 18, 0xffd27a, 0.24)
-        .setBlendMode('ADD')
+        .image(lx * TS + 8, ly * TS + 4, texKey)
+        .setDisplaySize(radius, radius * 0.82)
+        .setBlendMode(Phaser.BlendModes.ADD)
         .setDepth(135000)
+        .setAlpha(0)
         .setVisible(false);
       this.lanterns.push(glow);
     }
@@ -301,16 +325,25 @@ export class WorldAmbiance {
       this.refreshSigns(s, room, isShopOnDuty);
     }
 
-    // Warm night lanterns (R5-P2 #23)
+    // Warm additive night point lights (ramping 17:30 -> 19:30, fading 05:00 -> 06:30, hidden in daytime)
     const minOfDay = ((s.time.min % 1440) + 1440) % 1440;
     const hour = minOfDay / 60;
-    const isNight = hour >= 18 || hour < 6;
+    const lightRamp =
+      hour >= 17.5
+        ? Math.min(1, (hour - 17.5) / 2.0)
+        : hour < 6.5
+          ? hour < 5.0
+            ? 1
+            : Math.max(0, (6.5 - hour) / 1.5)
+          : 0;
+    const showLights = isOut && lightRamp > 0.01;
     const tSec = nowMs / 1000;
     for (let i = 0; i < this.lanterns.length; i++) {
       const l = this.lanterns[i];
-      l.setVisible(isOut && isNight);
-      if (isOut && isNight) {
-        l.setAlpha(0.19 + Math.sin(tSec * 2.4 + i) * 0.05);
+      if (l.visible !== showLights) l.setVisible(showLights);
+      if (showLights) {
+        const flicker = 0.56 + Math.sin(tSec * 2.3 + i * 1.17) * 0.08;
+        l.setAlpha(flicker * lightRamp);
       }
     }
 

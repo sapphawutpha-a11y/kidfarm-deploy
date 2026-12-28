@@ -134,7 +134,7 @@ export class ShopPanels {
     const logIc = itemIconSrc('log');
     const axeIc = itemIconSrc('axe');
     const body = `
-      ${prog ? `<div class="sp45-card"><b>${esc(itemName(`carp_${prog.id}`))}</b> — ${prog.pct}% (${prog.daysLeft} ${th ? 'วัน' : 'd'})</div>` : ''}
+      ${prog ? `<div class="sp45-card"><b>${esc(itemName(`carp_${prog.id}`))}</b> ${prog.pct}% (${prog.daysLeft} ${th ? 'วัน' : 'd'})</div>` : ''}
       <div class="row">
         ${logIc ? `<img class="ic" src="${logIc}" alt="">` : ''}
         <div class="grow"><b>${esc(itemName('log'))}</b><div class="sub">${logP.toLocaleString()} ${unit} · ${th ? 'มีอยู่' : 'Have'}: ${s.inv.log ?? 0}</div></div>

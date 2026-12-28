@@ -70,6 +70,7 @@ import {
 import { itemIconSrc } from '../assets';
 import { isThai, itemName, t, tList } from '../i18n';
 import { esc } from './dom';
+import { pxIcon } from './pixelIcons';
 import type { UIManager } from './uiManager';
 
 export interface ActivityPanelActions {
@@ -1110,7 +1111,7 @@ export class ActivityPanels {
               .map(a => {
                 const ic = itemIconSrc(`animal_${a.kind}`);
                 const cleanTag = a.brushedToday
-                  ? `<span class="tag mint">✨ ${th ? 'ขัดแล้ว' : 'Clean'}</span>`
+                  ? `<span class="tag mint">${pxIcon('sparkle', 'sm')} ${th ? 'ขัดแล้ว' : 'Clean'}</span>`
                   : `<span class="tag">${th ? 'ยังไม่ขัด' : 'Needs brush'}</span>`;
                 return `<div class="row">${ic ? `<img class="ic" src="${ic}" alt="">` : ''}<div class="grow"><b>${esc(a.name)} ${a.stage === 'elder' ? `<span class="tag elder">${th ? 'ชรา' : 'Elder'}</span>` : ''} ${a.sick ? `<span class="tag sick">${th ? 'ป่วย' : 'Sick'}</span>` : ''} ${a.ready ? `<span class="tag gold">${th ? 'พร้อมเก็บ' : 'Ready'}</span>` : ''} ${cleanTag}</b><div class="sub">${this.ui.heartsHTML(a.aff)} · HP ${a.health}%</div></div><button type="button" class="btn small" data-an="${esc(a.id)}">${th ? 'ดูแล' : 'Care'}</button></div>`;
               })
@@ -1162,7 +1163,7 @@ export class ActivityPanels {
     const p = this.ui.modal({ title: a.name, body });
     p?.querySelector('#anPet')?.addEventListener('click', () => {
       const r = petAnimal(s, a);
-      this.ui.toast(r.ok ? `${a.name} ♥` : (th ? 'ดูแลแล้ววันนี้' : 'Already petted'), r.ok ? 'good' : '');
+      this.ui.toast(r.ok ? (th ? `ลูบ ${a.name} แล้ว` : `Petted ${a.name}`) : (th ? 'ดูแลแล้ววันนี้' : 'Already petted'), r.ok ? 'good' : '');
       this.act.afterAction();
       this.openAnimalCard(animalId);
     });
@@ -1170,7 +1171,7 @@ export class ActivityPanels {
       const r = brushAnimal(s, a);
       if (r.ok) this.act.sfx('till');
       this.ui.toast(
-        r.ok ? (th ? `แปรงขน ${a.name} สะอาดวิ้ง! ✨` : `Brushed ${a.name} sparkling clean! ✨`) : (th ? 'ต้องมีแปรง/แปรงแล้ว' : 'Cannot brush'),
+        r.ok ? (th ? `แปรงขน ${a.name} สะอาดแล้ว` : `Brushed ${a.name} clean!`) : (th ? 'ต้องมีแปรงหรือแปรงไปแล้ว' : 'Cannot brush'),
         r.ok ? 'good' : '',
         r.ok ? itemIconSrc('tool_brush') : undefined
       );
@@ -1676,7 +1677,7 @@ export class ActivityPanels {
         if (place === 1) this.act.sfx('win');
         this.ui.toast(
           place === 1
-            ? (th ? `🏆 ชนะเลิศ! ${prizeTxt}` : `🏆 1st Place! ${prizeTxt}`)
+            ? (th ? `ชนะเลิศ! ${prizeTxt}` : `1st Place! ${prizeTxt}`)
             : (th ? `ได้ที่ ${place}${prizeTxt ? ` (${prizeTxt})` : ''}` : `Finished #${place}${prizeTxt ? ` (${prizeTxt})` : ''}`),
           place === 1 ? 'good' : ''
         );
@@ -1689,7 +1690,7 @@ export class ActivityPanels {
           .join('');
         const rp = this.ui.modal({
           title: th ? 'สรุปผลการแข่งขัน' : 'Race Results',
-          body: `<p class="note">${place === 1 ? (th ? `🏆 ${esc(youName)} เข้าเส้นชัยอันดับ 1! (${prizeTxt})` : `🏆 ${esc(youName)} took 1st place! (${prizeTxt})`) : (th ? `${esc(youName)} ได้อันดับ ${place}${prizeTxt ? ` · ${prizeTxt}` : ''}` : `${esc(youName)} finished #${place}${prizeTxt ? ` · ${prizeTxt}` : ''}`)}</p>${standHtml}`,
+          body: `<p class="note">${place === 1 ? (th ? `${pxIcon('trophy', 'sm')} ${esc(youName)} เข้าเส้นชัยอันดับ 1! (${prizeTxt})` : `${pxIcon('trophy', 'sm')} ${esc(youName)} took 1st place! (${prizeTxt})`) : (th ? `${esc(youName)} ได้อันดับ ${place}${prizeTxt ? ` · ${prizeTxt}` : ''}` : `${esc(youName)} finished #${place}${prizeTxt ? ` · ${prizeTxt}` : ''}`)}</p>${standHtml}`,
           foot: `<button type="button" class="btn pink" id="rcAgain">${th ? 'กลับหน้าสนามแข่ง' : 'Back to Race Track'}</button>`,
           hideMoney: true,
         });
@@ -1707,7 +1708,7 @@ export class ActivityPanels {
     const body = `
       <div class="stat"><span>${th ? 'ต่อสู้วันนี้' : 'Matches today'}</span><b>${s.arena.foughtToday}/${BALANCE.ARENA_MAX_PER_DAY}</b></div>
       <div class="field"><label>${th ? 'เลือกนักสู้' : 'Choose Fighter'}</label>
-        <select id="arCk">${elig.map(c => `<option value="${esc(String(c.id))}">${esc(c.name)} (${esc(t(`breeds.${c.breed}`))} · ${c.sex === 'rooster' ? '♂' : '♀'} · ♥${hearts(c)})</option>`).join('')}</select>
+        <select id="arCk">${elig.map(c => `<option value="${esc(String(c.id))}">${esc(c.name)} (${esc(t(`breeds.${c.breed}`))} · ${c.sex === 'rooster' ? '♂' : '♀'} · ${th ? `ใจ ${hearts(c)}` : `Hearts ${hearts(c)}`})</option>`).join('')}</select>
       </div>
       ${
         elig.length
@@ -1779,7 +1780,7 @@ export class ActivityPanels {
       <p class="note">${esc(logTxt)}</p>
       ${
         b.done
-          ? `<div class="btnrow"><button type="button" class="btn gold" id="arDone">${b.winner === 'player' ? (th ? `🏆 ชนะ! +${b.opp.prize.toLocaleString()} บาท` : `🏆 Victory! +${b.opp.prize.toLocaleString()} THB`) : (th ? 'พ่ายแพ้ — ลองใหม่' : 'Defeat — Close')}</button></div>`
+          ? `<div class="btnrow"><button type="button" class="btn gold" id="arDone">${b.winner === 'player' ? (th ? `${pxIcon('trophy', 'sm')} ชนะ! +${b.opp.prize.toLocaleString()} บาท` : `${pxIcon('trophy', 'sm')} Victory! +${b.opp.prize.toLocaleString()} THB`) : (th ? 'พ่ายแพ้ (ลองใหม่)' : 'Defeat (Close)')}</button></div>`
           : `<div class="btnrow">
               <button type="button" class="btn small pink" data-mv="peck">${th ? 'จิก' : 'Peck'}</button>
               <button type="button" class="btn small danger" data-mv="wing">${th ? 'ฟาดปีก' : 'Wing'}</button>

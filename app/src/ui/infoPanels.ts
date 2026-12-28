@@ -52,6 +52,7 @@ import { itemIconSrc, SpriteCanvases, staticIconUrl } from '../assets';
 import { getLang, isThai, itemName, setLang, t, tList, weekdayName } from '../i18n';
 import { esc } from './dom';
 import { GUIDE_TABS, buildEncyclopedia, craftBookHTML, describeCompItem } from './guideData';
+import { pxIcon } from './pixelIcons';
 import { APP_VERSION, type UIManager } from './uiManager';
 
 const LOCK_SVG =
@@ -548,7 +549,7 @@ export class InfoPanels {
       <div class="sp45-card">
         <b>${esc(t('luck_hud', { l: luckLabel }))}</b>
         ${num ? `<div class="sub">${th ? `เซียมซีเลขที่ #${num}` : `Siamsi Stick #${num}`}</div>` : ''}
-        ${s.luck.siamsiBumped ? `<div class="sub">${th ? '✨ พลังบุญช่วยหนุนดวง!' : '✨ Fortune boosted!'}</div>` : ''}
+        ${s.luck.siamsiBumped ? `<div class="sub">${pxIcon('sparkle', 'sm')} ${th ? 'พลังบุญช่วยหนุนดวง!' : 'Fortune boosted!'}</div>` : ''}
       </div>
       ${
         s.luck.forecastKnown

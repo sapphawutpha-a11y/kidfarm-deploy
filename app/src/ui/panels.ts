@@ -792,7 +792,7 @@ export class PanelRenderer {
       .concat(Object.entries(s.eggs).map(([ek, qty]) => [`egg:${ek}`, qty] as [string, number]))
       .filter(([k, qty]) => qty > 0 && isGiftable(k) && !isStarred(s, k));
     const listHtml = n.giftedToday
-      ? `<div class="npc-gift-done">${th ? 'มอบของขวัญให้วันนี้แล้ว ♥ พรุ่งนี้ค่อยนำมาฝากใหม่นะ' : 'Already gifted today ♥ Come back tomorrow!'}</div>`
+      ? `<div class="npc-gift-done">${th ? 'มอบของขวัญให้วันนี้แล้ว พรุ่งนี้ค่อยนำมาฝากใหม่นะ' : 'Already gifted today. Come back tomorrow!'}</div>`
       : giftItems.length
         ? `<div class="npc-gift-list" id="npcGiftList">${giftItems
             .map(([k, qty]) => {

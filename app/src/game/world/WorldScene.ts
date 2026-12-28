@@ -22,6 +22,7 @@ import {
   carriedChicken,
   carriedPet,
   digSpots,
+  getField,
   growthStage,
   hasPrivateBoat,
   liftOptions,
@@ -77,6 +78,7 @@ export interface WorldSceneHooks {
   onUpdate: (dt: number) => void;
   onInteract: (target: WorldActionTarget) => void;
   onDoorEntered: (room: string, tx: number, ty: number) => void;
+  onDoorFade?: (apply: () => void) => void;
   onToast: (msg: string, kind?: '' | 'good' | 'bad', icon?: string) => void;
   onSfx: (name: string) => void;
   onFootstep: (run: boolean) => void;
@@ -133,8 +135,11 @@ export class WorldScene extends Phaser.Scene {
   public overlay: OverlayScene | null = null;
   private groundLayer: GroundTilemapHandle | null = null;
   private decorSprites: Phaser.GameObjects.Image[] = [];
+  private decorShadows: Phaser.GameObjects.Ellipse[] = [];
   private buildingSprites = new Map<string, Phaser.GameObjects.Image>();
   private chopTreeSprites = new Map<string, Phaser.GameObjects.Image>();
+  private chopTreeShadows = new Map<string, Phaser.GameObjects.Ellipse>();
+  private lastTargetMarkerCol = -1;
   private stumpSprites = new Map<string, Phaser.GameObjects.Image>();
   private fieldSprites = new Map<string, Phaser.GameObjects.Image>();
   private cropSprites = new Map<string, Phaser.GameObjects.Image>();
@@ -209,10 +214,10 @@ export class WorldScene extends Phaser.Scene {
     this.furniture = new HouseFurnitureRenderer(this, this.map);
     this.drawDecor();
 
-    this.playerShadow = this.add.ellipse(0, 0, 11, 4, 0x2b2140, 0.24);
+    this.playerShadow = this.add.ellipse(0, 0, 12, 4.4, 0x241936, 0.30);
     this.playerSprite = addImg(this, 0, 0, 'p_f_0_0').setOrigin(0.5, 1).setScale(PLAYER_BASE_SCALE);
     this.rideSprite = addImg(this, 0, 0, 'ride_f_front_0').setOrigin(0.5, 1).setVisible(false);
-    this.parkedBikeShadow = this.add.ellipse(0, 0, 16, 4.5, 0x2b2140, 0.24).setVisible(false);
+    this.parkedBikeShadow = this.add.ellipse(0, 0, 16, 4.6, 0x241936, 0.28).setVisible(false);
     this.parkedBikeSprite = addImg(this, 0, 0, 'p_bicycle').setOrigin(0.5, 1).setVisible(false);
     this.parkedBikeSprite.setInteractive({ useHandCursor: true });
     this.parkedBikeSprite.on('pointerdown', (_ptr: Phaser.Input.Pointer, _lx: number, _ly: number, ev: Phaser.Types.Input.EventData) => {
@@ -382,8 +387,11 @@ export class WorldScene extends Phaser.Scene {
   private drawDecor(): void {
     for (const im of this.decorSprites) im.destroy();
     this.decorSprites = [];
+    for (const sh of this.decorShadows) sh.destroy();
+    this.decorShadows = [];
     this.buildingSprites.clear();
     this.chopTreeSprites.clear();
+    this.chopTreeShadows.clear();
     const chopSet = new Set(this.map.chopTrees.map(ct => `${ct.x},${ct.y}`));
     const DECOR_SCALE: Record<string, number> = {
       granary: 1.55,
@@ -414,8 +422,18 @@ export class WorldScene extends Phaser.Scene {
       if (bldg) this.buildingSprites.set(d.key, im);
       const dtx = Math.floor(d.x / TS);
       const dty = Math.floor((d.y - (d.anchorBottom ? 2 : 0)) / TS);
+      const isTree = /^(tree|treeDark|treeSakura|palm)$/.test(d.key);
+      let treeShadow: Phaser.GameObjects.Ellipse | null = null;
+      if (isTree && !d.flat) {
+        const cx = x + im.displayWidth * 0.5;
+        const cy = d.anchorBottom ? d.y - 2 : d.y + im.displayHeight - 2;
+        const sw = Math.max(14, im.displayWidth * 0.58);
+        treeShadow = this.add.ellipse(cx, cy, sw, 6, 0x241936, 0.28).setDepth(cy - 3);
+        this.decorShadows.push(treeShadow);
+      }
       if (chopSet.has(`${dtx},${dty}`)) {
         this.chopTreeSprites.set(`${dtx},${dty}`, im);
+        if (treeShadow) this.chopTreeShadows.set(`${dtx},${dty}`, treeShadow);
       }
     }
   }
@@ -1393,6 +1411,8 @@ export class WorldScene extends Phaser.Scene {
       const isStump = (s.p43?.stumps?.[ck] ?? 0) > 0;
       const treeSp = this.chopTreeSprites.get(ck);
       if (treeSp) treeSp.setVisible(!isStump);
+      const treeSh = this.chopTreeShadows.get(ck);
+      if (treeSh) treeSh.setVisible(!isStump);
       if (isStump && !this.stumpSprites.has(ck) && this.hasTex('p_stump')) {
         const src = getFrameSize(this, 'p_stump');
         const sc = 16 / Math.max(1, src?.width || 64);
@@ -2020,11 +2040,21 @@ export class WorldScene extends Phaser.Scene {
                 }
               } else {
                 this.hooks.onSfx('door');
-                this.teleportTo(s, door.room, door.to[0], door.to[1]);
+                this.warpCooldown = 0.65;
+                if (this.hooks.onDoorFade) {
+                  this.hooks.onDoorFade(() => this.teleportTo(s, door.room, door.to[0], door.to[1]));
+                } else {
+                  this.teleportTo(s, door.room, door.to[0], door.to[1]);
+                }
               }
             } else {
               this.hooks.onSfx('door');
-              this.teleportTo(s, door.room, door.to[0], door.to[1]);
+              this.warpCooldown = 0.65;
+              if (this.hooks.onDoorFade) {
+                this.hooks.onDoorFade(() => this.teleportTo(s, door.room, door.to[0], door.to[1]));
+              } else {
+                this.teleportTo(s, door.room, door.to[0], door.to[1]);
+              }
             }
           }
         } else {
@@ -2253,14 +2283,26 @@ export class WorldScene extends Phaser.Scene {
       this.carrySprite.setVisible(false);
     }
 
-    // Tile cursor visible ONLY outdoors on fieldTiles when holding hoe/can/seed (v4.36 world.js:1074-1075)
+    // Tile cursor visible ONLY outdoors on fieldTiles when holding hoe/can/seed (Green = valid, Red = blocked)
     const activeTool = this.hooks.getActiveTool?.() ?? '';
     const needFieldCursor = !blocking && this.room === 'out' && (activeTool === 'hoe' || activeTool === 'can' || activeTool === 'seed');
     const placingSprinkler = !blocking && this.room === 'out' && !!this.hooks.isSprinklerMoveMode?.();
     const tgtTx = Math.floor(this.playerPos.x / TS) + this.playerPos.faceX;
     const tgtTy = Math.floor((this.playerPos.y - 3) / TS) + this.playerPos.faceY;
-    const showCursor = needFieldCursor && this.map.fieldTiles.has(`${tgtTx},${tgtTy}`);
+    const showCursor = needFieldCursor && !placingSprinkler && this.map.fieldTiles.has(`${tgtTx},${tgtTy}`);
     if (showCursor) {
+      const f = getField(s, tgtTx, tgtTy);
+      const canUse =
+        activeTool === 'hoe'
+          ? !f || !!f.crop?.wilted
+          : activeTool === 'can'
+            ? !!(f && !f.watered && !f.crop?.wilted)
+            : !!(f && !f.crop);
+      const col = canUse ? 0x48c966 : 0xe05248;
+      if (this.lastTargetMarkerCol !== col) {
+        this.lastTargetMarkerCol = col;
+        this.targetMarker.setStrokeStyle(1.1, col, 0.92).setFillStyle(col, 0.20);
+      }
       this.targetMarker.setPosition(tgtTx * TS, tgtTy * TS).setVisible(true);
     } else if (this.targetMarker.visible) {
       this.targetMarker.setVisible(false);

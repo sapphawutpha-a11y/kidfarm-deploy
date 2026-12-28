@@ -16,32 +16,35 @@
   width: clamp(84px, 18vw, 136px);
   aspect-ratio: 1;
   border: 4px solid var(--ink);
-  border-radius: 22px;
-  background: #fff center/cover;
-  box-shadow: var(--shadow);
+  border-radius: 6px;
+  background: #fcf4e2 center/cover;
+  box-shadow: 0 4px 0 #3a2214;
   overflow: hidden;
 }
 #dialog .portrait img { width: 100%; height: 100%; object-fit: cover; display: block; }
 #dialog .box {
   flex: 1;
-  background: var(--card);
-  border: 4px solid var(--ink);
-  border-radius: 22px;
-  padding: 12px 16px 14px;
-  box-shadow: var(--shadow);
-  min-height: 88px;
+  background-color: #fcf4e2;
+  border: 14px solid transparent;
+  border-image: var(--ui-wood-frame) 16 fill / 14px round;
+  image-rendering: pixelated;
+  border-radius: 4px;
+  padding: 6px 10px 8px;
+  box-shadow: 0 5px 0 rgba(58, 34, 20, 0.36);
+  min-height: 82px;
   position: relative;
 }
 #dialog .name {
   display: inline-block;
-  background: var(--pink);
+  background: #dc5b86;
   color: #fff;
   border: 2.5px solid var(--ink);
-  border-radius: 999px;
-  padding: 0 12px;
-  margin-top: -26px;
+  border-radius: 5px;
+  padding: 0 10px;
+  margin-top: -24px;
   font-weight: 700;
   font-size: 14px;
+  box-shadow: 0 2px 0 #3a2214;
 }
 #dialog .text { font-size: 16px; line-height: 1.5; margin-top: 4px; }
 #dialog .more { position: absolute; right: 14px; bottom: 6px; animation: bob 0.8s infinite; color: var(--pink); }
@@ -222,15 +225,18 @@ html.skin42-ready #modal.compact-modal .panel > header { margin: -2px -2px 4px; 
 }
 #modal .money420 img { width: 16px; height: 16px; object-fit: contain; }
 
-/* Standardized Phase 4.36 Modal Skin (opaque parchment fallback prevents iOS Safari transparent flash) */
+/* Phase 5.4.0 Pixel 9-Slice Teak Wood Modal Frame (tiled round edges, zero stretching) */
+#modal .panel,
 html.skin42-ready #modal .panel {
   border: 16px solid transparent;
-  border-image: var(--ui-panel) 30% fill / 16px stretch;
-  background-color: var(--cream);
+  border-image: var(--ui-wood-frame) 16 fill / 16px round;
+  image-rendering: pixelated;
+  background-color: #fcf4e2;
   background-clip: padding-box;
-  border-radius: 14px;
-  box-shadow: 0 6px 18px rgba(43, 33, 64, 0.35);
+  border-radius: 4px;
+  box-shadow: 0 8px 0 rgba(58, 34, 20, 0.36);
   max-height: 92vh;
+  animation: pop 0.2s ease-out;
 }
 html.skin42-ready #modal .panel > header {
   position: relative;
@@ -769,3 +775,65 @@ html.skin42-ready #modal .panel .body { padding: 6px 8px 10px; }
 .sm-bak-acts { display: flex; gap: 5px; flex-wrap: wrap; }
 .sm-file-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .sm-file-row .btn { flex: 1 1 150px; }
+
+/* Phase 5.4.0 Crisp inline pixel micro-icons (replaces Unicode emojis) */
+.px-ic {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  image-rendering: pixelated;
+  margin: 0 2px;
+}
+
+/* Phase 5.4.0 Diegetic Wooden Sign Plate (replaces Toast for field/orchard/coop signs) */
+#signPlate {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 16px);
+  transform: translateX(-50%);
+  width: min(calc(100vw - 28px), 440px);
+  background-color: #fcf4e2;
+  border: 14px solid transparent;
+  border-image: var(--ui-wood-frame) 16 fill / 14px round;
+  image-rendering: pixelated;
+  padding: 6px 10px;
+  z-index: var(--z-dialog);
+  box-shadow: 0 6px 0 rgba(58, 34, 20, 0.36);
+  text-align: center;
+  cursor: pointer;
+  animation: pop 0.18s ease-out;
+}
+#signPlate .sp-title { font-weight: 700; font-size: 14px; color: #60371d; margin-bottom: 2px; }
+#signPlate .sp-body { font-size: 13.5px; line-height: 1.45; color: var(--ink); }
+
+/* Phase 5.4.0 Batched Pickup Feed (bottom-left compact stacked item counts) */
+#pickupFeed {
+  position: fixed;
+  left: max(10px, env(safe-area-inset-left));
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 54px);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: none;
+  z-index: var(--z-hud);
+  max-width: min(64vw, 240px);
+}
+.pf-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  background: #fcf4e2;
+  border: 2px solid #3a2214;
+  border-radius: 5px;
+  box-shadow: inset 0 1.5px 0 #fff9ea, 0 2px 0 #3a2214;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  animation: pop 0.16s ease-out;
+}
+.pf-row img { width: 18px; height: 18px; object-fit: contain; image-rendering: pixelated; flex-shrink: 0; }
+body.modal-open #pickupFeed,
+body.fishing-mode #pickupFeed,
+body:has(#title:not(.hidden)) #pickupFeed { display: none !important; }

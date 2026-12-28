@@ -12,8 +12,9 @@ import { itemIconSrc, SpriteCanvases, staticIconUrl } from '../assets';
 import { isThai, onLangChange, t, tList, weekdayShort } from '../i18n';
 import { $, esc, type DialogState, type ModalOptions, type NotifEntry, type PortraitInfo, type UIHostCallbacks } from './dom';
 import { coalesceNotif } from './notifUtils';
+import { pxIcon } from './pixelIcons';
 
-export const APP_VERSION = 'v5.3.0';
+export const APP_VERSION = 'v5.4.0';
 
 const SVG_LUCK =
   '<svg class="luck-ic" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="8.5" r="5.5" fill="#d9c2ff" stroke="currentColor" stroke-width="1.6"/><path d="M8 6.5a2.4 2.4 0 0 1 2.2-1.2" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/><path d="M6.2 14.5h7.6l1 2.5H5.2z" fill="#b47a44" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -188,6 +189,8 @@ export class UIManager {
       <!-- Legacy hidden bike button (bike merged back into long-press #tRunConfirm!) -->
       <button id="tBike420" class="hidden" type="button" aria-hidden="true"><img id="tBikeImg420" alt=""></button>
 
+      <div id="signPlate" class="hidden" role="status"></div>
+      <div id="pickupFeed" aria-live="polite"></div>
       <div id="save42" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M5 3h11l3 3v15H5z" fill="#f6cc5f" stroke="#3a2214" stroke-width="1.8" stroke-linejoin="round"/><rect x="8" y="4" width="7" height="5" fill="#fff8ee" stroke="#3a2214" stroke-width="1.3"/><rect x="8" y="13" width="8" height="6" fill="#fff8ee" stroke="#3a2214" stroke-width="1.3"/></svg></div>
       <div id="fade"></div>
     `;
@@ -849,7 +852,7 @@ export class UIManager {
           </div>
           <div class="spmeta">
             <span class="spen">⚡${en}</span>
-            <span class="sphappy${hCls}">♥${happy}</span>
+            <span class="sphappy${hCls}">${pxIcon('heart', 'sm')}${happy}</span>
           </div>
         </button>`;
       })
@@ -878,6 +881,7 @@ export class UIManager {
     this.setNotifOpen(false);
     this.setSpBoxOpen(false);
     this.setToolbarOpen(false);
+    this.closeSignPlate();
   }
 
   autoCollapseOnMove(): void {
@@ -1194,9 +1198,59 @@ export class UIManager {
 
   heartsHTML(aff: number): string {
     const h = Math.floor(Math.max(0, Math.min(1000, aff)) / 100);
+    const heartImg = pxIcon('heart');
     let out = '';
-    for (let i = 0; i < 10; i++) out += i < h ? '♥' : '<span class="off">♥</span>';
+    for (let i = 0; i < 10; i++) out += i < h ? heartImg : `<span class="off">${heartImg}</span>`;
     return `<span class="hearts" aria-label="${h}/10">${out}</span>`;
+  }
+
+  private signTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Phase 5.4.0 Diegetic wooden sign plate at bottom center (replaces toast spam for world signs). */
+  showSignPlate(title: string, body: string): void {
+    const el = $('#signPlate');
+    if (!el) {
+      this.toast(body);
+      return;
+    }
+    if (this.signTimer) { clearTimeout(this.signTimer); this.signTimer = null; }
+    el.innerHTML = `<div class="sp-title">${esc(title)}</div><div class="sp-body">${esc(body)}</div>`;
+    el.classList.remove('hidden');
+    el.onclick = () => this.closeSignPlate();
+    this.signTimer = setTimeout(() => this.closeSignPlate(), 4200);
+  }
+
+  closeSignPlate(): void {
+    if (this.signTimer) { clearTimeout(this.signTimer); this.signTimer = null; }
+    $('#signPlate')?.classList.add('hidden');
+  }
+
+  /** Phase 5.4.0 Bottom-left batched item pickup feed (merges repeated pickups into a single row). */
+  pushPickup(key: string, label: string, qty = 1, icon?: string): void {
+    const feed = $('#pickupFeed');
+    const ic = icon || TOAST_OK_SVG;
+    this.pushNotif(`${label} +${qty}`, 'good', 'farm', ic);
+    if (!feed) return;
+    const existing = Array.from(feed.children).find(
+      c => (c as HTMLElement).dataset.pkey === key
+    ) as (HTMLElement & { _qty?: number; _t?: ReturnType<typeof setTimeout> }) | undefined;
+    if (existing) {
+      existing._qty = (existing._qty ?? 1) + qty;
+      const lbl = existing.querySelector('.pf-lbl');
+      if (lbl) lbl.textContent = `${label} ×${existing._qty}`;
+      clearTimeout(existing._t);
+      existing._t = setTimeout(() => existing.remove(), 3200);
+      return;
+    }
+    const row = document.createElement('div') as HTMLElement & { _qty?: number; _t?: ReturnType<typeof setTimeout> };
+    row.className = 'pf-row';
+    row.dataset.pkey = key;
+    row._qty = qty;
+    row.innerHTML = `<img src="${ic}" alt=""><span class="pf-lbl"></span>`;
+    row.querySelector('.pf-lbl')!.textContent = qty > 1 ? `${label} ×${qty}` : `${label} +1`;
+    feed.appendChild(row);
+    while (feed.children.length > 4) feed.firstElementChild?.remove();
+    row._t = setTimeout(() => row.remove(), 3200);
   }
 
   fade(cb: () => void): void {
@@ -1204,6 +1258,7 @@ export class UIManager {
     if (!f) { cb(); return; }
     if (this.fadeTimerIn) { clearTimeout(this.fadeTimerIn); this.fadeTimerIn = null; }
     if (this.fadeTimerOut) { clearTimeout(this.fadeTimerOut); this.fadeTimerOut = null; }
+    f.classList.remove('iris');
     f.classList.add('on');
     this.fadeTimerIn = setTimeout(() => {
       this.fadeTimerIn = null;
@@ -1215,6 +1270,29 @@ export class UIManager {
           f.classList.remove('on');
         }, 120);
       }
-    }, 320);
+    }, 280);
+  }
+
+  /** Phase 5.4.0 Crisp 240ms circular Iris Wipe transition for entering/exiting doors. */
+  fadeIris(cb: () => void): void {
+    const f = $('#fade');
+    if (!f) { cb(); return; }
+    if (this.fadeTimerIn) { clearTimeout(this.fadeTimerIn); this.fadeTimerIn = null; }
+    if (this.fadeTimerOut) { clearTimeout(this.fadeTimerOut); this.fadeTimerOut = null; }
+    f.classList.add('iris');
+    void f.offsetWidth;
+    f.classList.add('on');
+    this.fadeTimerIn = setTimeout(() => {
+      this.fadeTimerIn = null;
+      try {
+        cb();
+      } finally {
+        this.fadeTimerOut = setTimeout(() => {
+          this.fadeTimerOut = null;
+          f.classList.remove('on');
+          setTimeout(() => f.classList.remove('iris'), 260);
+        }, 70);
+      }
+    }, 240);
   }
 }

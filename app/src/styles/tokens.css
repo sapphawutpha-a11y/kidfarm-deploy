@@ -1,5 +1,26 @@
 /* Phase 5.0 Design Tokens & Strict z-index scale (replaces ad-hoc z-index wars). */
 @font-face {
+  font-family: 'Chakra Petch';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/assets/fonts/ChakraPetch-SemiBold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Chakra Petch';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/assets/fonts/ChakraPetch-SemiBold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Chakra Petch';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/assets/fonts/ChakraPetch-Bold.ttf') format('truetype');
+}
+@font-face {
   font-family: 'Mitr';
   font-style: normal;
   font-weight: 400;
@@ -33,6 +54,7 @@
 }
 
 :root {
+  --ui-wood-frame: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAACOklEQVR4nO2av0vDQBTHvy0WjGgwJZMRkQ5ZiiKdxNmxg4Ozg3+Ao6ODo2P/AIfODh0cnR2LKF06iIh1sVppCykE0cFezP1I0mib80I+ELhrX4/vy3vXHO8lhzE7JfMTCnF9380BQB5QTzzwoznnF39U3ZCnKAa1yztvnCcDVcQDtNY59sv7p1dq3u071NzUtdDFZ23f7vSoOedAt+/gbTBCpVwY/8CFbRlSBLc7PU9Hs+WiuDTP2eTZD0xdQ6VcwOHRHgB4C/gF+C9T16hLJPi39qwOkT0XAcJ5rUEt6ncwjOlGZEjpECFMoXbHpUJnW4sJCaZptlwmhRzOhnOAhHb4/j23LeDy5jlUFE0v2mRC++2SgeG75ukAgLfBiLIRRoDcFf/47OQgprC/cXxah6lrnB6WwD0gYnN3fzrqIri9upjYVphCAH33/Swsr/5BWjxE2cCmEPc3qhqZA7IROhC185Miaj8CaY2ASqTPgaAnsSyi9mP6IqAa6XPgP+e/SE/6IqAa6XQgOwslSOaAbLKzkGwyB2Sj/FkoVmUuTsUsKYS1Uf+YeH18Wk9O1RhSGxVpIwhLi3RnpIfq1krgIrPsF7AdGtsyoqvTALzOyHmtgUq5gIdHOQ2O9bUPSgcp+Yc60O07WFymOzRhImYdkaBOEUGYQs0WG7rkBNMpxHeKJkoh2zK8cBWXHGk9MrZTJIJzgO3DsrB3IIpZ23sPMn/7/r/TfvmJWg5Q82UP4PuNlTwZyBYTF6L5C1XlaS4jPkWnAAAAAElFTkSuQmCC");
   --ink: #3a2214;
   --ink2: #6e4e39;
   --cream: #fff8ee;

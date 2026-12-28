@@ -1,6 +1,6 @@
 /* Action Animations, Tool Swing Sprites, Particles, HitStop, Rock Shake & Fishing Visuals (Phase 5.0).
  * Ports v4.36 world.js:1406-1520 & 1631-1750 + game4.js:16-58 into a lean reusable module. */
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import { addImg, getFrameSize, hasFrame } from '../../assets';
 import { TS } from './map';
 
@@ -154,6 +154,107 @@ export class ActionFxManager {
     });
   }
 
+  /** Phase 5.4.0 Diegetic floating world text (replaces noisy toast spam for status/gains). */
+  spawnFloatingText(x: number, y: number, text: string, color = '#fff8ee'): void {
+    this.fxCount++;
+    const label = this.scene.add
+      .text(x, y, text, {
+        fontFamily: 'Chakra Petch, Mitr, sans-serif',
+        fontSize: '9px',
+        fontStyle: 'bold',
+        color,
+        stroke: '#3a2214',
+        strokeThickness: 2.5,
+        resolution: 4,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(146800);
+    label.texture?.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    this.scene.tweens.add({
+      targets: label,
+      y: y - 15,
+      alpha: 0,
+      duration: 780,
+      ease: 'Cubic.easeOut',
+      onComplete: () => label.destroy(),
+    });
+  }
+
+  /** Phase 5.4.0 Parabolic item-pop arc zooming into player on harvest/collect. */
+  spawnItemPop(x: number, y: number, texKey: string, targetX: number, targetY: number): void {
+    const key = hasFrame(this.scene, texKey) ? texKey : this.ensureParticleDot('fx_dot_item', '#ffe28a');
+    this.fxCount++;
+    const src = getFrameSize(this.scene, key);
+    const sc = Math.min(0.42, 11 / Math.max(1, src?.width || 24));
+    const sp = addImg(this.scene, x, y, key).setScale(sc).setDepth(146200);
+    this.scene.tweens.add({
+      targets: sp,
+      y: y - 14,
+      duration: 150,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        if (!sp.active) return;
+        this.scene.tweens.add({
+          targets: sp,
+          x: targetX,
+          y: targetY - 8,
+          scale: sc * 0.45,
+          alpha: 0.25,
+          duration: 210,
+          ease: 'Cubic.easeIn',
+          onComplete: () => sp.destroy(),
+        });
+      },
+    });
+  }
+
+  /** Phase 5.4.0 Material-specific chips (soil, wood, stone, water, feather). */
+  materialBurst(mat: 'soil' | 'wood' | 'stone' | 'water' | 'feather', x: number, y: number, count = 5): void {
+    const map: Record<typeof mat, [string, string]> = {
+      soil: ['fx_mat_soil', '#8c5a32'],
+      wood: ['fx_mat_wood', '#c68d4b'],
+      stone: ['fx_mat_stone', '#b8c4d4'],
+      water: ['fx_mat_water', '#72d2ff'],
+      feather: ['fx_mat_feather', '#fff5dc'],
+    };
+    const [key, color] = map[mat];
+    const dotKey = this.ensureParticleDot(key, color);
+    this.fxCount += count;
+    for (let i = 0; i < count; i++) {
+      const ang = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
+      const dist = 7 + Math.random() * 11;
+      const sc = mat === 'feather' ? 0.55 : 0.45 + Math.random() * 0.3;
+      const sp = this.scene.add.image(x, y, dotKey).setScale(sc).setDepth(145600);
+      this.scene.tweens.add({
+        targets: sp,
+        x: x + Math.cos(ang) * dist,
+        y: y + Math.sin(ang) * dist + (mat === 'feather' ? -4 : 5),
+        alpha: 0,
+        scale: sc * 0.35,
+        duration: mat === 'feather' ? 560 : 320 + Math.random() * 120,
+        ease: mat === 'feather' ? 'Sine.easeOut' : 'Quad.easeOut',
+        onComplete: () => sp.destroy(),
+      });
+    }
+  }
+
+  /** Brief cream translucent motion smear arc on heavy tool impact. */
+  private spawnSmearArc(x: number, y: number, face: { x: number; y: number }): void {
+    const g = this.scene.add.graphics().setDepth(145900);
+    g.lineStyle(2.5, 0xfff5dc, 0.72);
+    const startA = face.x < 0 ? Math.PI * 0.75 : face.y < 0 ? -Math.PI * 0.85 : -Math.PI * 0.25;
+    g.beginPath();
+    g.arc(x, y, 10, startA, startA + Math.PI * 0.65, false);
+    g.strokePath();
+    this.scene.tweens.add({
+      targets: g,
+      alpha: 0,
+      duration: 95,
+      ease: 'Quad.easeOut',
+      onComplete: () => g.destroy(),
+    });
+  }
+
   /** Cozy grooming bubble + sparkle effect when brushing cows & sheep. */
   playBrushFx(x: number, y: number): void {
     const bubbleKey = this.ensureParticleDot('fx_dot_bubble', '#e6f7ff');
@@ -273,24 +374,38 @@ export class ActionFxManager {
         .setDepth(face.y < 0 ? player.depth - 1 : Math.max(player.depth, targetY) + 5);
 
       if (kind === 'hoe' || kind === 'hammer' || kind === 'pick' || kind === 'axe') {
-        const startAng = facingVert ? (face.y < 0 ? -120 : -35) : face.x < 0 ? 75 : -75;
-        const endAng = facingVert ? (face.y < 0 ? -25 : 55) : face.x < 0 ? -70 : 70;
+        const startAng = facingVert ? (face.y < 0 ? -125 : -42) : face.x < 0 ? 82 : -82;
+        const windAng = startAng + (face.x < 0 ? 12 : -12);
+        const endAng = facingVert ? (face.y < 0 ? -22 : 58) : face.x < 0 ? -72 : 72;
         toolSp.setAngle(startAng);
+        // Step 1: Anticipation (45ms pull-back) -> Step 2: Impact swing + Smear Arc + HitStop -> Step 3: Follow-through fade
         this.scene.tweens.add({
           targets: toolSp,
-          angle: endAng,
-          x: px + face.x * 6,
-          y: py + (facingVert ? face.y * 6 : 4),
-          duration: 165,
-          ease: 'Cubic.easeIn',
+          angle: windAng,
+          duration: 45,
+          ease: 'Quad.easeOut',
           onComplete: () => {
+            if (!toolSp.active) return;
             this.scene.tweens.add({
               targets: toolSp,
-              alpha: 0,
-              duration: 110,
+              angle: endAng,
+              x: px + face.x * 6,
+              y: py + (facingVert ? face.y * 6 : 4),
+              duration: 115,
+              ease: 'Cubic.easeIn',
               onComplete: () => {
-                toolSp.destroy();
-                this.activeTool = false;
+                this.spawnSmearArc(targetX, targetY - 4, face);
+                this.hitStop(38);
+                if (!toolSp.active) { this.activeTool = false; return; }
+                this.scene.tweens.add({
+                  targets: toolSp,
+                  alpha: 0,
+                  duration: 95,
+                  onComplete: () => {
+                    toolSp.destroy();
+                    this.activeTool = false;
+                  },
+                });
               },
             });
           },
@@ -363,23 +478,28 @@ export class ActionFxManager {
       }, 220);
     }
 
-    // Kind-specific particles & camera feedback
+    // Kind-specific material particles & camera feedback
     if (kind === 'hoe') {
-      this.shake(80, 0.0022);
-      this.fxBurst('fx_dust', targetX, targetY, 5, 0.18);
-    } else if (kind === 'hammer' || kind === 'pick' || kind === 'axe') {
+      this.shake(75, 0.0022);
+      this.materialBurst('soil', targetX, targetY, 6);
+    } else if (kind === 'axe') {
+      this.shake(105, 0.0034);
+      this.materialBurst('wood', targetX, targetY - 3, 6);
+    } else if (kind === 'hammer' || kind === 'pick') {
       this.shake(110, 0.0036);
-      this.fxBurst('fx_sparkle', targetX, targetY - 4, 5, 0.2);
+      this.materialBurst('stone', targetX, targetY - 4, 6);
     } else if (kind === 'can') {
-      this.fxBurst('fx_splash', targetX, targetY, 6, 0.2);
+      this.materialBurst('water', targetX, targetY - 2, 6);
     } else if (kind === 'seed' || kind === 'feed' || kind === 'food_pet') {
       this.fxBurst('fx_sparkle', targetX, targetY - 2, 4, 0.16);
     } else if (kind === 'broom') {
-      this.fxBurst('fx_dust', targetX, targetY, 4, 0.16);
+      this.materialBurst('soil', targetX, targetY, 4);
+      this.fxBurst('fx_dust', targetX, targetY, 3, 0.16);
     } else if (kind === 'pet' || kind === 'carry' || kind === 'medicine') {
       this.spawnHeart(targetX, targetY - 12);
+      if (kind === 'carry') this.materialBurst('feather', targetX, targetY - 8, 3);
     } else if (kind === 'rod') {
-      this.fxBurst('fx_splash', targetX, targetY, 5, 0.22);
+      this.materialBurst('water', targetX, targetY, 5);
     }
   }
 

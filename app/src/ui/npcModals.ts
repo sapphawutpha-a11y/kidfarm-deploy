@@ -87,7 +87,7 @@ export class NpcModals {
           this.d.sfx('win');
           this.d.ui.dialog([th ? `ชนะเลิศประกวดไข่! ได้รับรางวัล ${BALANCE.FESTIVAL_PRIZE.toLocaleString()} บาท + ไข่ทองคำ!` : `Won the Egg Festival! +${BALANCE.FESTIVAL_PRIZE.toLocaleString()} THB + Golden Egg!`], { portrait: this.d.npcAva('pha'), name: t('npc.pha') });
         } else {
-          this.d.ui.dialog([th ? `ขอบคุณที่ร่วมประกวด (เกรด ${String(r.grade ?? 'C')}) — ปีหน้าลองส่งเกรด S นะ!` : `Thanks for entering (Grade ${String(r.grade ?? 'C')}) — try Grade S next year!`], { portrait: this.d.npcAva('pha'), name: t('npc.pha') });
+          this.d.ui.dialog([th ? `ขอบคุณที่ร่วมประกวด (เกรด ${String(r.grade ?? 'C')}) ปีหน้าลองส่งเกรด S ดูนะ` : `Thanks for entering (Grade ${String(r.grade ?? 'C')}). Try Grade S next year!`], { portrait: this.d.npcAva('pha'), name: t('npc.pha') });
         }
         this.d.afterAction();
       })
@@ -584,7 +584,7 @@ export class NpcModals {
                 : lk === -1
                   ? (th ? 'ดวงตกเล็กน้อย (-1) ระวังหน่อยนะ' : 'Slightly Unlucky (-1) Be careful')
                   : (th ? 'ดวงชง (-2) แนะนำพกเครื่องรางแก้ชง' : 'Bad Luck (-2) Consider a ward charm');
-        this.d.ui.toast(`✨ ${luckLabel}`, lk >= 0 ? 'good' : '');
+        this.d.ui.toast(luckLabel, lk >= 0 ? 'good' : '');
       } else {
         this.d.ui.toast(this.d.reasonText(f.reason), 'bad');
       }

@@ -931,6 +931,7 @@ export class GameController {
           onUpdate: dt => this.update(dt),
           onInteract: tgt => this.interact(tgt),
           onDoorEntered: room => this.onDoorEntered(room),
+          onDoorFade: apply => this.ui.fadeIris(apply),
           onToast: (m, k, ic) => this.ui.toast(m, k, ic),
           onSfx: n => this.audio.sfx(n),
           onFootstep: run => this.audio.footstep(run, this.detectFootstepSurface()),
@@ -965,7 +966,7 @@ export class GameController {
                   ? `${baseTxt} (${th ? 'เก็บสำรองไว้แล้ว' : 'saved in overflow'})`
                   : baseTxt;
             this.audio.sfx('win');
-            this.ui.toast(`🎁 ${txt}`, 'good', loot.money ? itemIconSrc('coin') : itemIconSrc(String(loot.key ?? '')) || undefined);
+            this.ui.toast(txt, 'good', loot.money ? itemIconSrc('coin') : itemIconSrc(String(loot.key ?? '')) || undefined);
             this.after(true);
           },
           onLeverClick: actionType => this.interactions.onObject({ type: actionType }),

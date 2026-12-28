@@ -2656,6 +2656,11 @@ export const EN: WidenedTranslationDict = {
     "hay_full_or_empty": "Trough full or out of hay.",
     "coop_sign": "Coop: clean {clean}%, feed {feed}, trough {trough}",
     "machine_bag_full_some": "Bag full. Remaining items stay on the machine.",
-    "machine_bag_full_none": "Bag full. Clear space before collecting."
+    "machine_bag_full_none": "Bag full. Clear space before collecting.",
+    "no_livestock_near": "No cows or sheep nearby.",
+    "all_livestock_brushed": "All livestock are brushed clean today.",
+    "livestock_need_brush": "{n}/{total} livestock still need brushing.",
+    "no_animals_near": "No animals nearby.",
+    "all_animals_loved": "All animals have been loved today."
   }
 };
