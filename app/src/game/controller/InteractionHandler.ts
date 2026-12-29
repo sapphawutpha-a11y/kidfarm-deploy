@@ -759,6 +759,9 @@ export class InteractionHandler {
         });
         return;
       }
+      case 'festivalBooth':
+        this.h.panels.npcModals.openPlazaFestivalBooth();
+        return;
       case 'counter':
         if (carriedChicken(s)) this.h.panels.npcModals.openCarryToPha();
         else this.h.panels.openNpc('pha');

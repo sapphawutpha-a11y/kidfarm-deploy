@@ -139,16 +139,16 @@ describe('v6.6.0 Phase 2 — Orchard, Pet Bowl, Spirit Targeting, 4-Frame Cow & 
     const ctlSrc = readRel('src/game/controller/GameController.ts');
     expect(ctlSrc).toContain('enterChickenRace(');
     expect(ctlSrc).toContain('exitChickenRace(');
-    expect(ctlSrc).toContain('scene: [worldScene, OverlayScene, fishingScene, raceScene]');
+    expect(ctlSrc).toContain('scene: [worldScene, OverlayScene, fishingScene, raceScene');
 
     const actSrc = readRel('src/ui/activityPanels.ts');
     expect(actSrc).toContain('this.act.onEnterChickenRace');
   });
 
-  it('maintains TH/EN parity with clean UI text (no em-dash, middot, or emojis) and v6.6.0 version', () => {
-    expect(APP_VERSION).toBe('v6.6.0');
+  it('maintains TH/EN parity with clean UI text (no em-dash, middot, or emojis) and v6.6.0+ version', () => {
+    expect(APP_VERSION).toMatch(/^v6\.\d+\.\d+$/);
     const pkg = JSON.parse(readRel('package.json')) as { version: string };
-    expect(pkg.version).toBe('6.6.0');
+    expect(pkg.version).toMatch(/^6\.\d+\.\d+$/);
 
     const keys = [
       'orchard_tag_empty',

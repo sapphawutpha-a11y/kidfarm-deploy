@@ -24,6 +24,7 @@ import {
   barnFull,
   breed,
   brushAnimal,
+  buildContestStagePlan,
   calendar,
   canBoardWithFisher,
   catchFish,
@@ -84,6 +85,7 @@ export interface ActivityPanelActions {
   setModalActionHook?: (fn: (() => void) | null) => void;
   onEnterDeepSea?: (island: IslandId, hasBoat: boolean, charter?: { usedTicket?: boolean; paid?: number }) => void;
   onEnterChickenRace?: (cid: number, tierIdx: number, youSpd: number, aiSpds: number[]) => void;
+  onEnterContestStage?: (plan: import('../core').ContestStagePlan) => void;
 }
 
 export class ActivityPanels {
@@ -1257,9 +1259,30 @@ export class ActivityPanels {
     });
     p?.querySelector('#anContest')?.addEventListener('click', () => {
       const r = enterContest(s, a);
-      this.ui.toast(r.ok ? `${a.name}: ${r.result} (+${Number(r.prize ?? 0).toLocaleString()} ${th ? 'บาท' : 'THB'})` : animalReason(r.reason, 'วันนี้ไม่ใช่วันประกวดหรือสัตว์ยังไม่พร้อม', 'Cannot enter contest'), r.ok ? 'good' : 'bad');
+      if (!r.ok) {
+        this.ui.toast(animalReason(r.reason, 'วันนี้ไม่ใช่วันประกวดหรือสัตว์ยังไม่พร้อม', 'Cannot enter contest'), 'bad');
+        return;
+      }
       this.act.afterAction();
-      this.openAnimalCard(animalId);
+      if (this.act.onEnterContestStage) {
+        this.ui.closeModal(true);
+        const outcome = r.result === 'gold' ? 'gold' : r.result === 'silver' ? 'silver' : 'lose';
+        const prize = Number(r.prize ?? 0);
+        this.act.onEnterContestStage(
+          buildContestStagePlan({
+            category: a.kind,
+            playerEntryName: a.name,
+            playerSpriteKey: a.kind === 'cow' ? 'cow_0' : 'sheep_0',
+            outcome,
+            prize,
+            bonusItem: outcome === 'gold' ? 'ribbon_gold' : outcome === 'silver' ? 'ribbon_silver' : undefined,
+            qualityHint: Math.floor(a.aff / 100),
+          })
+        );
+      } else {
+        this.ui.toast(`${a.name}: ${r.result} (+${Number(r.prize ?? 0).toLocaleString()} ${th ? 'บาท' : 'THB'})`, 'good');
+        this.openAnimalCard(animalId);
+      }
     });
     p?.querySelector('#anRename')?.addEventListener('click', () => {
       const nv = (p.querySelector('#anName') as HTMLInputElement | null)?.value ?? '';

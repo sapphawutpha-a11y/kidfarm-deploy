@@ -2,7 +2,7 @@
  * Ports v4.36 game8.js:178-194,348-357 + world.js:292-317,1080-1106,1385-1393 + game4.js:71-116,157-183 + game12.js:90-94. */
 import Phaser from 'phaser';
 import { addImg, getFrameSize, hasFrame } from '../../assets';
-import { buildingStatus, CARP_JOBS, contestDay, isChickenFestDay, isFestivalDay, weekdayOf, type GameState, type PrestigeId } from '../../core';
+import { buildingStatus, CARP_JOBS, contestDay, isChickenFestDay, isFestivalDay, todayFestival, weekdayOf, type GameState, type PrestigeId } from '../../core';
 import { isThai, t } from '../../i18n';
 import { isWater, nearestWalkable, roomAt, TS, type WorldMap } from './map';
 import { THAI_NATURE_SCALE, isThaiNatureKey } from './thaiNature';
@@ -92,6 +92,10 @@ export class WorldAmbiance {
   private lanterns: Phaser.GameObjects.Image[] = [];
   private restorationProps: RestorationProp[] = [];
   private festBunting: Phaser.GameObjects.Graphics | null = null;
+  private festStage: Phaser.GameObjects.Graphics | null = null;
+  private festBannerBg: Phaser.GameObjects.Graphics | null = null;
+  private festBannerTxt: Phaser.GameObjects.Text | null = null;
+  private lastFestBannerKey = '';
   private scaffold: Phaser.GameObjects.Image | null = null;
   private butterflies: CritterFly[] = [];
   private birds: BirdCritter[] = [];
@@ -264,6 +268,45 @@ export class WorldAmbiance {
       }
     }
     this.festBunting = g;
+
+    // v6.7.0: Festive Village Contest Stage podium & red carpet at central plaza (44..45, 9 — clear of bamboo bench!)
+    const st = this.scene.add.graphics().setDepth(8.8 * TS).setVisible(false);
+    const sx = 44 * TS;
+    const sy = 8.85 * TS;
+    const sw = 2 * TS;
+    const sh = 1.4 * TS;
+    // Soft ground shadow
+    st.fillStyle(0x2d1b0e, 0.24);
+    st.fillRoundedRect(sx - 2, sy + 2, sw + 4, sh + 2, 4);
+    // Wooden teak stage platform
+    st.fillStyle(0x9b6431, 1);
+    st.fillRoundedRect(sx - 2, sy, sw + 4, sh, 3.5);
+    st.fillStyle(0xc88d4f, 1);
+    st.fillRoundedRect(sx, sy + 1.5, sw, sh - 4.5, 2.5);
+    // Red velvet contest carpet runner & golden trim
+    st.fillStyle(0xc6352b, 0.96);
+    st.fillRoundedRect(sx + 5, sy + 2.5, sw - 10, sh - 5.5, 2);
+    st.lineStyle(1, 0xffd54f, 0.95);
+    st.strokeRoundedRect(sx + 5, sy + 2.5, sw - 10, sh - 5.5, 2);
+    // Mini gold trophy emblem on podium desk
+    st.fillStyle(0xffd54f, 1);
+    st.fillCircle(sx + sw / 2, sy + 7.5, 2.6);
+    st.fillRect(sx + sw / 2 - 1.5, sy + 9.5, 3, 2);
+    this.festStage = st;
+
+    this.festBannerBg = this.scene.add.graphics().setDepth(149100).setVisible(false);
+    this.festBannerTxt = this.scene.add
+      .text(sx + sw / 2, sy - 9, '', {
+        fontFamily: '"Prompt", "Kanit", sans-serif',
+        fontSize: '18px',
+        color: '#5a2b04',
+        align: 'center',
+      })
+      .setOrigin(0.5, 0.5)
+      .setScale(0.28)
+      .setResolution(2)
+      .setDepth(149101)
+      .setVisible(false);
   }
 
   private buildScaffold(): void {
@@ -396,6 +439,42 @@ export class WorldAmbiance {
     const prestige = s.p50?.prestige;
     if (this.festBunting) {
       this.festBunting.setVisible(isOut && (hasFest || (Boolean(prestige?.prestige_festival) && isWeekend)));
+    }
+    const festInfo = hasFest ? todayFestival(s) : null;
+    if (this.festStage) {
+      this.festStage.setVisible(isOut && !!festInfo);
+    }
+    if (this.festBannerBg && this.festBannerTxt) {
+      const showBanner = isOut && !!festInfo;
+      if (!showBanner) {
+        if (this.lastFestBannerKey !== '') {
+          this.lastFestBannerKey = '';
+          this.festBannerBg.setVisible(false);
+          this.festBannerTxt.setVisible(false);
+        }
+      } else {
+        const cat = festInfo.key.replace(/^fest_/, '');
+        const titleKey = `contest_title_${cat}`;
+        const festLabel = t(titleKey) !== titleKey ? t(titleKey) : t(`p42.${festInfo.key}`);
+        const msg = `${festLabel} - ${t('contest_plaza_tap')}`;
+        const key = `${msg}|${isThai() ? 'th' : 'en'}`;
+        if (key !== this.lastFestBannerKey) {
+          this.lastFestBannerKey = key;
+          const cx = 45 * TS;
+          const cy = 8.05 * TS;
+          this.festBannerTxt.setText(msg).setPosition(cx, cy).setVisible(true);
+          const w = Math.max(30, this.festBannerTxt.displayWidth + 8);
+          const h = Math.max(9.5, this.festBannerTxt.displayHeight + 4.4);
+          this.festBannerBg.clear();
+          this.festBannerBg.fillStyle(0x2d1b0e, 0.24);
+          this.festBannerBg.fillRoundedRect(cx - w / 2 + 0.6, cy - h / 2 + 0.9, w, h, 3);
+          this.festBannerBg.fillStyle(0xfff6d8, 0.97);
+          this.festBannerBg.fillRoundedRect(cx - w / 2, cy - h / 2, w, h, 3);
+          this.festBannerBg.lineStyle(0.95, 0xd98600, 0.98);
+          this.festBannerBg.strokeRoundedRect(cx - w / 2, cy - h / 2, w, h, 3);
+          this.festBannerBg.setVisible(true);
+        }
+      }
     }
     for (let i = 0; i < this.restorationProps.length; i++) {
       const rp = this.restorationProps[i];
@@ -570,6 +649,9 @@ export class WorldAmbiance {
     }
     this.restorationProps = [];
     if (this.festBunting) { this.festBunting.destroy(); this.festBunting = null; }
+    if (this.festStage) { this.festStage.destroy(); this.festStage = null; }
+    if (this.festBannerBg) { this.festBannerBg.destroy(); this.festBannerBg = null; }
+    if (this.festBannerTxt) { this.festBannerTxt.destroy(); this.festBannerTxt = null; }
     if (this.scaffold) { this.scaffold.destroy(); this.scaffold = null; }
     for (const b of this.butterflies) b.sp.destroy();
     this.butterflies = [];

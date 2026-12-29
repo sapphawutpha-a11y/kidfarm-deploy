@@ -3,6 +3,7 @@
  * Powers 0-token visual/geometric/pathfinding/mobile QA in .agents/skills/kidfarm-qa/. */
 import {
   Cloud,
+  buildContestStagePlan,
   clearAutoBackups,
   deserialize,
   newGame,
@@ -100,6 +101,9 @@ export interface KidFarmQaApi {
   enterChickenRace: (tierIdx?: number) => boolean;
   exitChickenRace: () => void;
   raceControl: (action: 'mid_turbo' | 'podium_win' | 'state') => unknown;
+  enterContestStage: (category: 'egg' | 'chicken' | 'cow' | 'sheep', outcome?: 'gold' | 'silver' | 'lose') => boolean;
+  exitContestStage: () => void;
+  contestControl: (action: 'cheer' | 'judging' | 'result' | 'state') => unknown;
 }
 
 declare global {
@@ -484,6 +488,36 @@ export function maybeInstallQaHook(ctl: GameController): void {
       if (action === 'mid_turbo') { rs.qaForceMidRace(true); return rs.qaState(); }
       if (action === 'podium_win') { rs.qaForcePodium(1); return rs.qaState(); }
       return rs.qaState();
+    },
+    enterContestStage: (category, outcome = 'gold') => {
+      const samples: Record<'egg' | 'chicken' | 'cow' | 'sheep', { name: string; sprite: string; prize: number; bonus?: 'golden_egg' | 'ribbon_gold' | 'ribbon_silver' }> = {
+        egg:     { name: 'ไข่ไก่บ้านเกรด S', sprite: 'eggS', prize: outcome === 'gold' ? 3000 : 0, bonus: outcome === 'gold' ? 'golden_egg' : undefined },
+        chicken: { name: 'ไข่มุก', sprite: 'hen_native_0', prize: outcome === 'gold' ? 2000 : 0 },
+        cow:     { name: 'นมสด', sprite: 'cow_0', prize: outcome === 'gold' ? 3000 : outcome === 'silver' ? 1000 : 0, bonus: outcome === 'gold' ? 'ribbon_gold' : outcome === 'silver' ? 'ribbon_silver' : undefined },
+        sheep:   { name: 'ปุยเมฆ', sprite: 'sheep_0', prize: outcome === 'gold' ? 3000 : outcome === 'silver' ? 1000 : 0, bonus: outcome === 'gold' ? 'ribbon_gold' : outcome === 'silver' ? 'ribbon_silver' : undefined },
+      };
+      const sp = samples[category];
+      ctl.enterContestStage(
+        buildContestStagePlan({
+          category,
+          playerEntryName: sp.name,
+          playerSpriteKey: sp.sprite,
+          outcome,
+          prize: sp.prize,
+          bonusItem: sp.bonus,
+          qualityHint: outcome === 'gold' ? 9.5 : outcome === 'silver' ? 7.5 : 5.5,
+        })
+      );
+      return true;
+    },
+    exitContestStage: () => ctl.exitContestStage(),
+    contestControl: action => {
+      const cs = ctl.getContestScene();
+      if (!cs) return null;
+      if (action === 'cheer' || action === 'judging' || action === 'result') {
+        cs.qaSetPhase(action);
+      }
+      return cs.qaState();
     },
   };
 

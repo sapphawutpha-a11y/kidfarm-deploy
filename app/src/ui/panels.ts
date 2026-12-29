@@ -111,6 +111,7 @@ export interface PanelActions {
   spawnHeartAtPet?: (pk: PetKind) => void;
   startSprinklerMove?: () => void;
   canPlaceSprinkler?: (tx: number, ty: number) => boolean;
+  onEnterContestStage?: (plan: import('../core').ContestStagePlan) => void;
 }
 
 export class PanelRenderer {
@@ -146,6 +147,7 @@ export class PanelRenderer {
       sfx: n => this.act.sfx?.(n),
       spawnHeartAtPet: pk => this.act.spawnHeartAtPet?.(pk),
       onOpenFortune: () => this.openFortune(),
+      onEnterContestStage: plan => this.act.onEnterContestStage?.(plan),
     });
     this.shops = new ShopPanels({
       ui,

@@ -31,6 +31,7 @@ import {
   playerBikeSpeedMult,
   playerWalkSpeedMult,
   readyMachineItems,
+  todayContestCategory,
   type GameState,
   type MachineKind,
   type MineRock,
@@ -1900,7 +1901,9 @@ export class WorldScene extends Phaser.Scene {
     const wildId = this.spirits.wildAt(px, py) ?? this.spirits.wildAt(feetX, feetY);
     if (wildId !== null) return { ...base, type: 'wild', id: wildId };
 
-    const obj = this.map.interact[`${tx},${ty}`];
+    const rawObj = this.map.interact[`${tx},${ty}`];
+    const sNow = this.hooks?.getState();
+    const obj = rawObj?.type === 'festivalBooth' && (!sNow || !todayContestCategory(sNow)) ? undefined : rawObj;
     // Fixed objects (except pasture) win over following spirits, animals, and chickens standing nearby
     const objFirst = !!obj && obj.type !== 'pasture';
 

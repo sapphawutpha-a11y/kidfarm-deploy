@@ -158,6 +158,123 @@ export function enterContest(s: GameState, animal: LivestockAnimal): ActionResul
   return { ok: true, result, name: animal.name, prize };
 }
 
+export type ContestOutcome = 'gold' | 'silver' | 'lose';
+
+export interface ContestRivalEntry {
+  ownerNpc: AllNpcId;
+  entryNameTh: string;
+  entryNameEn: string;
+  spriteKey: string;
+  scores: [number, number, number];
+  total: number;
+}
+
+export interface ContestStagePlan {
+  category: 'egg' | 'chicken' | 'cow' | 'sheep';
+  playerEntryName: string;
+  playerSpriteKey: string;
+  playerScores: [number, number, number];
+  playerTotal: number;
+  rivals: [ContestRivalEntry, ContestRivalEntry];
+  outcome: ContestOutcome;
+  prize: number;
+  bonusItem?: 'golden_egg' | 'ribbon_gold' | 'ribbon_silver';
+  judges: [AllNpcId, AllNpcId, AllNpcId];
+}
+
+const CONTEST_RIVALS: Record<
+  'egg' | 'chicken' | 'cow' | 'sheep',
+  ReadonlyArray<{ ownerNpc: AllNpcId; th: string; en: string; spriteKey: string }>
+> = {
+  egg: [
+    { ownerNpc: 'cook',      th: 'ไข่เป็ดน้ำค้าง', en: 'Dewdrop Egg',   spriteKey: 'eggA' },
+    { ownerNpc: 'carpenter', th: 'ไข่บ้านไร่',     en: 'Teak Farm Egg', spriteKey: 'eggB' },
+  ],
+  chicken: [
+    { ownerNpc: 'smith',     th: 'เจ้าทับทิม',   en: 'Ruby',   spriteKey: 'roo_rir_0' },
+    { ownerNpc: 'cook',      th: 'น้องทองม้วน', en: 'Goldie', spriteKey: 'hen_golden_0' },
+  ],
+  cow: [
+    { ownerNpc: 'carpenter', th: 'แม่น้ำผึ้ง', en: 'Honeybell', spriteKey: 'cow_0' },
+    { ownerNpc: 'smith',     th: 'เจ้านมข้น',   en: 'Creamy',    spriteKey: 'cow_0' },
+  ],
+  sheep: [
+    { ownerNpc: 'teller',    th: 'น้องปุยฝ้าย', en: 'Cotton', spriteKey: 'sheep_0' },
+    { ownerNpc: 'cook',      th: 'เจ้าสำลี',    en: 'Fluffy', spriteKey: 'sheep_0' },
+  ],
+};
+
+const CONTEST_JUDGES: Record<'egg' | 'chicken' | 'cow' | 'sheep', [AllNpcId, AllNpcId, AllNpcId]> = {
+  egg:     ['pha', 'cook', 'vet'],
+  chicken: ['pha', 'vet', 'rancher'],
+  cow:     ['rancher', 'vet', 'pha'],
+  sheep:   ['rancher', 'cook', 'pha'],
+};
+
+/** Pure deterministic 3-judge scoreboard builder aligned with core enterFestival/chickenFestival/enterContest outcome. */
+export function buildContestStagePlan(opts: {
+  category: 'egg' | 'chicken' | 'cow' | 'sheep';
+  playerEntryName: string;
+  playerSpriteKey: string;
+  outcome: ContestOutcome;
+  prize: number;
+  bonusItem?: 'golden_egg' | 'ribbon_gold' | 'ribbon_silver';
+  qualityHint?: number; // 0..10 (e.g. hearts or egg grade strength)
+}): ContestStagePlan {
+  const q = clamp(opts.qualityHint ?? (opts.outcome === 'gold' ? 9.5 : opts.outcome === 'silver' ? 8.2 : 6.4), 4, 10);
+  const round1 = (v: number) => Math.round(clamp(v, 5.0, 10.0) * 10) / 10;
+
+  let pScores: [number, number, number];
+  let r1Scores: [number, number, number];
+  let r2Scores: [number, number, number];
+
+  if (opts.outcome === 'gold') {
+    pScores  = [round1(9.3 + (q - 8) * 0.25), round1(9.5 + (q - 8) * 0.2), round1(9.4 + (q - 8) * 0.22)];
+    r1Scores = [8.7, 8.9, 8.8];
+    r2Scores = [8.2, 8.4, 8.3];
+  } else if (opts.outcome === 'silver') {
+    pScores  = [round1(8.5 + (q - 6) * 0.12), round1(8.7 + (q - 6) * 0.1), round1(8.6 + (q - 6) * 0.1)];
+    r1Scores = [9.2, 9.4, 9.3];
+    r2Scores = [7.9, 8.1, 8.0];
+  } else {
+    pScores  = [round1(6.8 + (q - 4) * 0.2), round1(7.1 + (q - 4) * 0.18), round1(6.9 + (q - 4) * 0.18)];
+    r1Scores = [9.1, 9.3, 9.2];
+    r2Scores = [8.4, 8.6, 8.5];
+  }
+
+  const sum = (a: [number, number, number]) => Math.round((a[0] + a[1] + a[2]) * 10) / 10;
+  const defs = CONTEST_RIVALS[opts.category];
+  const r1: ContestRivalEntry = {
+    ownerNpc: defs[0].ownerNpc,
+    entryNameTh: defs[0].th,
+    entryNameEn: defs[0].en,
+    spriteKey: defs[0].spriteKey,
+    scores: r1Scores,
+    total: sum(r1Scores),
+  };
+  const r2: ContestRivalEntry = {
+    ownerNpc: defs[1].ownerNpc,
+    entryNameTh: defs[1].th,
+    entryNameEn: defs[1].en,
+    spriteKey: defs[1].spriteKey,
+    scores: r2Scores,
+    total: sum(r2Scores),
+  };
+
+  return {
+    category: opts.category,
+    playerEntryName: opts.playerEntryName,
+    playerSpriteKey: opts.playerSpriteKey,
+    playerScores: pScores,
+    playerTotal: sum(pScores),
+    rivals: [r1, r2],
+    outcome: opts.outcome,
+    prize: opts.prize,
+    bonusItem: opts.bonusItem,
+    judges: CONTEST_JUDGES[opts.category],
+  };
+}
+
 // ---------- Chicken Race ----------
 export function raceEligible(s: GameState): Chicken[] {
   return aliveChickens(s).filter(c => (c.stage === 'adult' || c.stage === 'elder') && !c.sick);

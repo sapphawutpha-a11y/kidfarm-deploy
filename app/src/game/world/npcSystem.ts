@@ -5,7 +5,7 @@
  *   L4  Fisher WORK_OFF behind hut counter
  *   L5  Vet nudged down below ceiling beam */
 import type Phaser from 'phaser';
-import { CARP_JOBS, getVillageGathering, NPC_HOURS, NPC_IDS, NPCS, weekdayOf, type AllNpcId, type GameState } from '../../core';
+import { CARP_JOBS, getVillageGathering, NPC_HOURS, NPC_IDS, NPCS, todayFestival, weekdayOf, type AllNpcId, type GameState } from '../../core';
 import { addImg, applyTex, hasFrame, WALK_FRAMES } from '../../assets';
 import { SHOP_LAYOUT_STD, SHOP_NPC_ROOM } from './interiors';
 import { findPath, roomAt, TS, type WorldMap } from './map';
@@ -66,6 +66,23 @@ export function computeNpcTarget(id: AllNpcId, s: GameState, map: WorldMap): Npc
   const wd = weekdayOf(s.time.day);
   const asleep = min >= 21 * 60 || min < 6 * 60;
   const storm = s.weather.today === 'rain' || s.weather.today === 'storm';
+
+  // v6.7.0: On official Village Festival/Contest days (08:00-19:00, fair weather),
+  // ALL 8 villagers gather around the central Village Plaza contest stage!
+  if (!asleep && !storm && h >= 8 && h < 19 && todayFestival(s)) {
+    const festSpots: Partial<Record<AllNpcId, [number, number]>> = {
+      pha:       [43, 10],
+      rancher:   [46, 10],
+      cook:      [42, 12],
+      vet:       [44, 12],
+      smith:     [46, 12],
+      carpenter: [43, 13],
+      teller:    [45, 13],
+      fisher:    [47, 11],
+    };
+    const fs = festSpots[id];
+    if (fs) return { spot: fs, phase: 'leisure' };
+  }
 
   const gathering = !asleep && !storm ? getVillageGathering(s) : null;
   if (gathering === 'friday_supper') {

@@ -103,6 +103,19 @@ export function todayFestival(s: GameState): FestivalInfo | null {
   return festivals(c.year).find(f => f.season === c.season && f.date === c.date) ?? null;
 }
 
+export type ContestCategory = 'egg' | 'chicken' | 'cow' | 'sheep';
+
+/** Returns the active village contest category if today is one of the 4 official festival days. */
+export function todayContestCategory(s: GameState): ContestCategory | null {
+  const f = todayFestival(s);
+  if (!f) return null;
+  if (f.key === 'fest_egg') return 'egg';
+  if (f.key === 'fest_chicken') return 'chicken';
+  if (f.key === 'fest_cow') return 'cow';
+  if (f.key === 'fest_sheep') return 'sheep';
+  return null;
+}
+
 export function tomorrowFestival(s: GameState): FestivalInfo | null {
   const c = calendar(s.time.day + 1);
   return festivals(c.year).find(f => f.season === c.season && f.date === c.date) ?? null;

@@ -5,12 +5,15 @@ import {
   NPCS,
   PETS,
   aliveAnimals,
+  aliveChickens,
   allItems,
   befriend,
+  buildContestStagePlan,
   buyBoatTicket,
   buyPet,
   calmSpirit,
   canBoardWithFisher,
+  carriedChicken,
   chickenFestival,
   craftRing,
   enterContest,
@@ -26,6 +29,7 @@ import {
   isChickenFestDay,
   isStarred,
   matchCat,
+  parseEggKey,
   petOwned,
   petPet,
   petsUnlocked,
@@ -36,8 +40,10 @@ import {
   spiritFoodOptions,
   spiritFortune,
   takeRice,
+  todayContestCategory,
   upgradeInfo,
   upgradeTool,
+  type ContestStagePlan,
   type GameState,
   type LivestockKind,
   type PetKind,
@@ -59,12 +65,71 @@ export interface NpcModalDeps {
   sfx: (name: string) => void;
   spawnHeartAtPet?: (pk: PetKind) => void;
   onOpenFortune: () => void;
+  onEnterContestStage?: (plan: ContestStagePlan) => void;
 }
 
 export class NpcModals {
   constructor(private d: NpcModalDeps) {}
 
-  /** Real Egg Festival picker calling enterFestival(s, eggK). */
+  /** Central Village Plaza contest booth — opens today's active festival contest picker directly. */
+  openPlazaFestivalBooth(): void {
+    const s = this.d.getState();
+    if (!s) return;
+    const cat = todayContestCategory(s);
+    if (cat === 'egg') this.openEggFestival();
+    else if (cat === 'chicken') this.openChickenContestPicker();
+    else if (cat === 'cow') this.openLivestockContest('cow');
+    else if (cat === 'sheep') this.openLivestockContest('sheep');
+  }
+
+  /** Chicken Contest picker at Village Plaza (supports carried chicken OR picking any eligible adult/elder chicken). */
+  openChickenContestPicker(): void {
+    const s = this.d.getState();
+    if (!s) return;
+    const th = isThai();
+    const list = aliveChickens(s).filter(c => (c.stage === 'adult' || c.stage === 'elder') && !c.sick);
+    const body = list.length
+      ? list.map(c => `<div class="row"><div class="grow"><b>${esc(c.name)}</b> (${esc(t(`breeds.${c.breed}`))}) ${this.d.ui.heartsHTML(c.aff)}<div class="sub">HP ${c.health}%</div></div><button type="button" class="btn small gold" data-ckf="${esc(String(c.id))}">${th ? 'ส่งเข้าประกวด' : 'Enter'}</button></div>`).join('')
+      : `<p class="empty">${th ? 'ไม่มีไก่โตเต็มวัยที่แข็งแรงสำหรับเข้าประกวด' : 'No eligible adult healthy chickens'}</p>`;
+    const p = this.d.ui.modal({ title: t('p42.fest_chicken'), body });
+    p?.querySelectorAll<HTMLButtonElement>('[data-ckf]').forEach(b =>
+      b.addEventListener('click', () => {
+        const cid = Number(b.dataset.ckf ?? 0);
+        const ck = list.find(x => x.id === cid);
+        if (!ck) return;
+        const prevCarry = s.player.carrying;
+        s.player.carrying = ck.id;
+        const r = chickenFestival(s);
+        s.player.carrying = prevCarry;
+        this.d.ui.closeModal();
+        if (!r.ok) {
+          this.d.ui.toast(this.d.reasonText(r.reason), 'bad');
+          return;
+        }
+        const spriteKey = ck.sex === 'rooster' ? `roo_${ck.breed}_0` : `hen_${ck.breed}_0`;
+        const prize = r.win ? Number(r.prize ?? BALANCE.CHICKEN_FEST_PRIZE) : 0;
+        const plan = buildContestStagePlan({
+          category: 'chicken',
+          playerEntryName: ck.name,
+          playerSpriteKey: spriteKey,
+          outcome: r.win ? 'gold' : 'lose',
+          prize,
+          qualityHint: hearts(ck),
+        });
+        this.d.afterAction();
+        if (this.d.onEnterContestStage) {
+          this.d.onEnterContestStage(plan);
+        } else if (r.win) {
+          this.d.sfx('win');
+          this.d.ui.dialog([th ? `${String(r.name)} ชนะเลิศประกวดไก่! ได้รับรางวัล ${prize.toLocaleString()} บาท!` : `${String(r.name)} won the Chicken Festival! +${prize.toLocaleString()} THB!`], { portrait: this.d.npcAva('pha'), name: t('npc.pha') });
+        } else {
+          this.d.ui.dialog([th ? `${String(r.name)} ยังไม่ชนะ (${String(r.hearts ?? 0)} หัวใจ) วันนี้ลองพาตัวอื่นมาแข่งใหม่ได้นะ!` : `${String(r.name)} did not win (${String(r.hearts ?? 0)} hearts). You can try another chicken today!`], { portrait: this.d.npcAva('pha'), name: t('npc.pha') });
+        }
+      })
+    );
+  }
+
+  /** Real Egg Festival picker calling enterFestival(s, eggK) and launching live ContestStageScene. */
   openEggFestival(): void {
     const s = this.d.getState();
     if (!s) return;
@@ -79,26 +144,42 @@ export class NpcModals {
     const p = this.d.ui.modal({ title: t('p42.fest_egg'), body });
     p?.querySelectorAll<HTMLButtonElement>('[data-fe]').forEach(b =>
       b.addEventListener('click', () => {
-        const r = enterFestival(s, b.dataset.fe ?? '');
+        const eggKey = b.dataset.fe ?? '';
+        const r = enterFestival(s, eggKey);
         this.d.ui.closeModal();
         if (!r.ok) {
           this.d.ui.toast(this.d.reasonText(r.reason), 'bad');
           return;
         }
-        if (r.win) {
+        const parsed = parseEggKey(eggKey);
+        const grade = parsed?.grade ?? String(r.grade ?? 'C');
+        const eggSprite = grade === 'S' ? 'eggS' : grade === 'A' ? 'eggA' : grade === 'B' ? 'eggB' : 'eggC';
+        const prize = r.win ? Number(r.prize ?? BALANCE.FESTIVAL_PRIZE) : 0;
+        const plan = buildContestStagePlan({
+          category: 'egg',
+          playerEntryName: itemName(`egg:${eggKey}`),
+          playerSpriteKey: eggSprite,
+          outcome: r.win ? 'gold' : 'lose',
+          prize,
+          bonusItem: r.win ? 'golden_egg' : undefined,
+          qualityHint: grade === 'S' ? 9.6 : grade === 'A' ? 7.8 : grade === 'B' ? 6.5 : 5.5,
+        });
+        this.d.afterAction();
+        if (this.d.onEnterContestStage) {
+          this.d.onEnterContestStage(plan);
+        } else if (r.win) {
           this.d.sfx('win');
-          const wonPrize = Number(r.prize ?? BALANCE.FESTIVAL_PRIZE).toLocaleString();
+          const wonPrize = prize.toLocaleString();
           this.d.ui.dialog(
             [th ? `ชนะเลิศประกวดไข่! ได้รับรางวัล ${wonPrize} บาท และไข่ทองคำ!` : `Won the Egg Festival! +${wonPrize} THB and a Golden Egg!`],
             { portrait: this.d.npcAva('pha'), name: t('npc.pha') }
           );
         } else {
           this.d.ui.dialog(
-            [th ? `เกรด ${String(r.grade ?? 'C')} ยังไม่ชนะเลิศนะ วันนี้ลองส่งไข่เกรด S มาลุ้นใหม่ได้อีก!` : `Grade ${String(r.grade ?? 'C')} did not win yet. You can try again today with a Grade S egg!`],
+            [th ? `เกรด ${grade} ยังไม่ชนะเลิศนะ วันนี้ลองส่งไข่เกรด S มาลุ้นใหม่ได้อีก!` : `Grade ${grade} did not win yet. You can try again today with a Grade S egg!`],
             { portrait: this.d.npcAva('pha'), name: t('npc.pha') }
           );
         }
-        this.d.afterAction();
       })
     );
   }
@@ -123,17 +204,33 @@ export class NpcModals {
         </div>`,
     });
     p?.querySelector('#cpFest')?.addEventListener('click', () => {
+      const ck = carriedChicken(s);
       const r = chickenFestival(s);
       this.d.ui.closeModal();
-      if (!r.ok) this.d.ui.toast(this.d.reasonText(r.reason), 'bad');
-      else if (r.win) {
+      if (!r.ok) {
+        this.d.ui.toast(this.d.reasonText(r.reason), 'bad');
+        return;
+      }
+      const prize = r.win ? Number(r.prize ?? BALANCE.CHICKEN_FEST_PRIZE) : 0;
+      const spriteKey = ck ? (ck.sex === 'rooster' ? `roo_${ck.breed}_0` : `hen_${ck.breed}_0`) : 'hen_native_0';
+      const plan = buildContestStagePlan({
+        category: 'chicken',
+        playerEntryName: String(r.name ?? ck?.name ?? ''),
+        playerSpriteKey: spriteKey,
+        outcome: r.win ? 'gold' : 'lose',
+        prize,
+        qualityHint: ck ? hearts(ck) : Number(r.hearts ?? 5),
+      });
+      this.d.afterAction();
+      if (this.d.onEnterContestStage) {
+        this.d.onEnterContestStage(plan);
+      } else if (r.win) {
         this.d.sfx('win');
-        const wonPrize = Number(r.prize ?? BALANCE.CHICKEN_FEST_PRIZE).toLocaleString();
+        const wonPrize = prize.toLocaleString();
         this.d.ui.dialog([th ? `${String(r.name)} ชนะเลิศประกวดไก่! ได้รับรางวัล ${wonPrize} บาท!` : `${String(r.name)} won the Chicken Festival! +${wonPrize} THB!`], { portrait: this.d.npcAva('pha'), name: t('npc.pha') });
       } else {
         this.d.ui.dialog([th ? `${String(r.name)} ยังไม่ชนะ (${String(r.hearts ?? 0)} หัวใจ) วันนี้ลองพาตัวอื่นมาแข่งใหม่ได้นะ!` : `${String(r.name)} did not win (${String(r.hearts ?? 0)} hearts). You can try another chicken today!`], { portrait: this.d.npcAva('pha'), name: t('npc.pha') });
       }
-      this.d.afterAction();
     });
     p?.querySelector('#cpSell')?.addEventListener('click', () => {
       const r = sellCarried(s);
@@ -149,7 +246,7 @@ export class NpcModals {
     });
   }
 
-  /** Real Livestock Contest picker calling enterContest(s, animal). */
+  /** Real Livestock Contest picker calling enterContest(s, animal) and launching live ContestStageScene. */
   openLivestockContest(kind: LivestockKind): void {
     const s = this.d.getState();
     if (!s) return;
@@ -169,9 +266,24 @@ export class NpcModals {
           this.d.ui.toast(this.d.reasonText(r.reason), 'bad');
           return;
         }
-        if (r.result === 'gold' || r.result === 'silver') this.d.sfx('win');
-        this.d.ui.dialog([`${a.name}: ${String(r.result).toUpperCase()}${r.prize ? ` (+${Number(r.prize).toLocaleString()} ${th ? 'บาท' : 'THB'})` : ''}`], { portrait: this.d.npcAva('rancher'), name: t('npc.rancher') });
+        const outcome = r.result === 'gold' ? 'gold' : r.result === 'silver' ? 'silver' : 'lose';
+        const prize = Number(r.prize ?? 0);
+        const plan = buildContestStagePlan({
+          category: kind,
+          playerEntryName: a.name,
+          playerSpriteKey: kind === 'cow' ? 'cow_0' : 'sheep_0',
+          outcome,
+          prize,
+          bonusItem: outcome === 'gold' ? 'ribbon_gold' : outcome === 'silver' ? 'ribbon_silver' : undefined,
+          qualityHint: Math.floor(a.aff / 100),
+        });
         this.d.afterAction();
+        if (this.d.onEnterContestStage) {
+          this.d.onEnterContestStage(plan);
+        } else {
+          if (outcome === 'gold' || outcome === 'silver') this.d.sfx('win');
+          this.d.ui.dialog([`${a.name}: ${String(r.result).toUpperCase()}${prize ? ` (+${prize.toLocaleString()} ${th ? 'บาท' : 'THB'})` : ''}`], { portrait: this.d.npcAva('rancher'), name: t('npc.rancher') });
+        }
       })
     );
   }

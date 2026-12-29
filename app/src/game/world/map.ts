@@ -349,6 +349,11 @@ export function buildWorldMap(): WorldMap {
   for (let y = 15; y <= 18; y++) for (let x = 14; x <= 18; x++) water[y][x] = 'pond';
   solidObj('well', 12, 14);
   solidObj('sign', 32, 9, 'signVillage');
+  // Central Village Plaza contest booth (active & decorated on official festival days)
+  interact[k(44, 9)] = { type: 'festivalBooth' };
+  interact[k(45, 9)] = { type: 'festivalBooth' };
+  interact[k(44, 10)] = { type: 'festivalBooth' };
+  interact[k(45, 10)] = { type: 'festivalBooth' };
 
   // Ranch Pasture 2
   const P2 = PASTURE2;
