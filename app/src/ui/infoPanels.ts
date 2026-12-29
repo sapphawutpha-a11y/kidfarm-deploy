@@ -197,12 +197,14 @@ export class InfoPanels {
             .map(k => {
               const pt = s.p42?.pets?.[k] ?? { aff: 0, happy: 100 };
               const ic = itemIconSrc(`pet_${k}`);
-              return `<div class="row">
+              return `<div class="row pet-row">
                 ${ic ? `<img class="ic" src="${ic}" alt="">` : ''}
-                <div class="grow"><b>${esc(t(`p42.pet_${k}`))}</b><div class="sub">${this.d.ui.heartsHTML(pt.aff)} · ${esc(t('p45.happy_fmt', { n: pt.happy }))}</div></div>
-                <button type="button" class="btn small mint" data-pp="${k}">${th ? 'ลูบ' : 'Pet'}</button>
-                <button type="button" class="btn small sky" data-pf="${k}">${th ? 'อาหาร' : 'Feed'}</button>
-                <button type="button" class="btn small gold" data-ph="${k}">${th ? 'อุ้ม' : 'Hold'}</button>
+                <div class="grow"><b>${esc(t(`p42.pet_${k}`))}</b><div class="sub">${this.d.ui.heartsHTML(pt.aff)} (${esc(t('p45.happy_fmt', { n: pt.happy }))})</div></div>
+                <div class="pet-row-btns">
+                  <button type="button" class="btn small mint" data-pp="${k}">${th ? 'ลูบ' : 'Pet'}</button>
+                  <button type="button" class="btn small sky" data-pf="${k}">${th ? 'อาหาร' : 'Feed'}</button>
+                  <button type="button" class="btn small gold" data-ph="${k}">${th ? 'อุ้ม' : 'Hold'}</button>
+                </div>
               </div>`;
             })
             .join('')
@@ -400,12 +402,12 @@ export class InfoPanels {
         <div class="comp-detail-art">${ic ? `<img src="${ic}" alt="">` : '?'}</div>
         <div class="comp-detail-info">
           <div class="comp-detail-head">
-            <b>${esc(itemName(key))}</b>
+            <b>${rec ? esc(itemName(key)) : '???'}</b>
             <span class="comp-badge ${rec ? 'ok' : 'lock'}">${rec ? `✓ ${th ? 'ค้นพบแล้ว' : 'Found'}` : `${LOCK_SVG}${th ? 'ยังไม่เคยเก็บ' : 'Locked'}`}</span>
           </div>
-          ${info.where ? `<div class="comp-detail-row">${th ? 'แหล่งที่พบ' : 'Where'}: <b>${esc(info.where)}</b> · ${esc(info.season)}</div>` : ''}
+          ${info.where ? `<div class="comp-detail-row">${th ? 'แหล่งที่พบ' : 'Where'}: <b>${esc(info.where)}</b> (${esc(info.season)})</div>` : ''}
           ${info.tip ? `<div class="comp-detail-row">${esc(info.tip)}</div>` : ''}
-          <div class="comp-detail-row">${rec ? `${th ? 'เก็บได้แล้ว' : 'Count'}: ×${rec.count}` : ''}${sellVal > 0 ? `${rec ? ' · ' : ''}${sellVal.toLocaleString()} ${th ? 'บาท' : 'THB'}` : ''}</div>
+          ${rec ? `<div class="comp-detail-row">${th ? 'เก็บได้แล้ว' : 'Count'}: ×${rec.count}${sellVal > 0 ? ` (${sellVal.toLocaleString()} ${th ? 'บาท' : 'THB'})` : ''}</div>` : ''}
         </div>
       </div>`;
     };
@@ -419,7 +421,7 @@ export class InfoPanels {
       : `<div id="compDetail">${renderDetail(activeKey)}</div><div class="comp-grid">${tab.items.map(k => {
           const found = s.collection.discovered[k];
           const ic = itemIconSrc(k) || staticIconUrl(k) || SpriteCanvases[k]?.toDataURL() || '';
-          return `<div class="comp-card ${found ? 'found' : 'locked'}${k === activeKey ? ' sel' : ''}" data-ck="${esc(k)}"><div class="comp-thumb">${ic ? `<img src="${ic}" alt="">` : '?'}</div><div class="comp-name">${esc(itemName(k))}</div><div class="comp-meta">${found ? `×${found.count}` : '???'}</div></div>`;
+          return `<div class="comp-card ${found ? 'found' : 'locked'}${k === activeKey ? ' sel' : ''}" data-ck="${esc(k)}"><div class="comp-thumb">${ic ? `<img src="${ic}" alt="">` : '?'}</div><div class="comp-name">${found ? esc(itemName(k)) : '???'}</div><div class="comp-meta">${found ? `×${found.count}` : (th ? 'ยังไม่พบ' : 'Locked')}</div></div>`;
         }).join('')}</div>`;
 
     const body = `
@@ -587,7 +589,12 @@ export class InfoPanels {
       for (let d = 1; d <= BALANCE.DAYS_PER_SEASON; d++) {
         const f = festList.find(x => x.season === se && x.date === d);
         const isToday = se === cal.season && d === cal.date;
-        body += `<div class="cd${isToday ? ' today' : ''}${f ? ' fest' : ''}" title="${f ? esc(t(`p42.${f.key}`)) : ''}"><b>${d}</b>${f ? `${festIc ? `<img src="${festIc}" alt="">` : ''}<small>${esc(t(`p42.${f.key}`))}</small>` : ''}</div>`;
+        const fRaw = f ? t(`p42.${f.key}`) : '';
+        const parenMatch = fRaw.match(/^(.*?)\s*(\([^)]+\))$/);
+        const fLabelHtml = parenMatch
+          ? `${esc(parenMatch[1])}<span class="cal-sub">${esc(parenMatch[2])}</span>`
+          : esc(fRaw);
+        body += `<div class="cd${isToday ? ' today' : ''}${f ? ' fest' : ''}" title="${esc(fRaw)}"><b>${d}</b>${f ? `${festIc ? `<img src="${festIc}" alt="">` : ''}<small>${fLabelHtml}</small>` : ''}</div>`;
       }
       body += '</div>';
     }
@@ -885,8 +892,20 @@ export class InfoPanels {
     p?.querySelector('#sExport')?.addEventListener('click', () => this.d.exportSave());
     p?.querySelector('#sImport')?.addEventListener('click', () => this.d.importSave());
     p?.querySelector('#sGuide')?.addEventListener('click', () => this.openGuide());
-    p?.querySelector('#sLangTh')?.addEventListener('click', () => { s.lang = 'th'; setLang('th'); this.openMenu(); });
-    p?.querySelector('#sLangEn')?.addEventListener('click', () => { s.lang = 'en'; setLang('en'); this.openMenu(); });
+    p?.querySelector('#sLangTh')?.addEventListener('click', () => {
+      s.lang = 'th';
+      try { localStorage.setItem('mae-ploy-chicken-v2:lang', 'th'); } catch { /* ignore */ }
+      setLang('th');
+      this.d.afterAction();
+      this.openMenu();
+    });
+    p?.querySelector('#sLangEn')?.addEventListener('click', () => {
+      s.lang = 'en';
+      try { localStorage.setItem('mae-ploy-chicken-v2:lang', 'en'); } catch { /* ignore */ }
+      setLang('en');
+      this.d.afterAction();
+      this.openMenu();
+    });
     p?.querySelector('#sMusic')?.addEventListener('click', () => {
       const next = !musicOn;
       s.settings.music = next;

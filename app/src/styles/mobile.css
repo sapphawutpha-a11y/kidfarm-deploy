@@ -109,9 +109,14 @@
   body.fishing-mode #toasts {
     top: calc(max(8px, env(safe-area-inset-top)) + 106px);
   }
+  body:has(#sprinkBar:not(.hidden)) #toasts {
+    top: calc(max(8px, env(safe-area-inset-top)) + 124px);
+  }
+  /* R1-P2-02 fix: place modal toasts at bottom-center on short landscape screens so they NEVER overlap #modal .panel > header */
   body.modal-open #toasts,
   body:has(#modal:not(.hidden)) #toasts {
-    top: max(6px, env(safe-area-inset-top));
+    top: auto;
+    bottom: max(6px, env(safe-area-inset-bottom));
     right: auto;
     left: 50%;
     transform: translateX(-50%);
@@ -140,6 +145,10 @@
   .moneypill { font-size: 12px; padding: 2px 8px 2px 5px; }
   #toolbar .slot .k { display: none; }
   #toasts { max-width: 78vw; }
+  /* R5-P2-01 fix: keep #toasts well below #sprinkBar on 390x844 / 375x667 portrait */
+  body:has(#sprinkBar:not(.hidden)) #toasts {
+    top: calc(max(8px, env(safe-area-inset-top)) + 148px);
+  }
   #sprinkBar {
     top: max(92px, calc(env(safe-area-inset-top) + 84px));
     max-width: calc(100vw - 16px);
@@ -147,6 +156,10 @@
     gap: 6px;
     font-size: 11.5px;
   }
+  /* R6A-P2-02 fix: stack pet buttons cleanly onto their own row below 10-heart bar on narrow portrait screens */
+  .row.pet-row { flex-wrap: wrap; align-items: flex-start; gap: 6px 8px; }
+  .row.pet-row .grow { flex: 1 1 calc(100% - 50px); min-width: 0; }
+  .row.pet-row .pet-row-btns { width: 100%; justify-content: flex-end; margin-top: 2px; }
   .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tools422 .grid422 { gap: 5px; }
   .tc422 { padding: 6px 5px; gap: 4px; font-size: 11px; }

@@ -47,12 +47,12 @@ export interface IncubatorDomeAnchor {
  * (measured directly on interior_coop418, interior_coop16, and interior_coop24 at 1024x768).
  */
 export const COOP_INCUBATOR_DIAL_ANCHORS: Readonly<Record<1 | 2 | 3, IncubatorDomeAnchor>> = {
-  // Coop Lv1 (interior_coop418): tilted incubator top-right, brass dome cap at (842, 140)
-  1: { px: 842, py: 140, sizePx: 68, angle: INCUBATOR_DIAL_BASE_ANGLE },
-  // Coop Lv2 (interior_coop16): upright incubator top-right, round copper cap at (898, 112)
-  2: { px: 900, py: 115, sizePx: 58, angle: 4 },
-  // Coop Lv3 (interior_coop24): tilted incubator top-right, brass dome cap at (842, 140)
-  3: { px: 842, py: 140, sizePx: 68, angle: INCUBATOR_DIAL_BASE_ANGLE },
+  // Coop Lv1 (interior_coop418): centered on brass dome body below apex (R6B-P2-06)
+  1: { px: 842, py: 158, sizePx: 62, angle: INCUBATOR_DIAL_BASE_ANGLE },
+  // Coop Lv2 (interior_coop16): upright incubator dome body (R6B-P2-06)
+  2: { px: 900, py: 132, sizePx: 54, angle: 4 },
+  // Coop Lv3 (interior_coop24): centered on brass dome body below apex (R6A-P2-04)
+  3: { px: 842, py: 158, sizePx: 62, angle: INCUBATOR_DIAL_BASE_ANGLE },
 };
 
 /** Canvas geometry constants for the 256x256 dial texture. */
@@ -311,40 +311,40 @@ export function ensureIncubatorDialTexture(scene: Phaser.Scene, summary: Incubat
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, size, size);
 
-  const cx = 15;
-  const cy = 16;
+  const cx = 13;
+  const cy = 18;
 
   // 1. Grounding shadow & top brass ring
   ctx.fillStyle = P.inkDeep;
-  ctx.fillRect(9, 27, 13, 2);
+  ctx.fillRect(8, 28, 11, 2);
   ctx.fillStyle = P.inkWood;
-  ctx.fillRect(13, 2, 5, 3);
+  ctx.fillRect(11, 6, 5, 3);
   ctx.fillStyle = P.brassLight;
-  ctx.fillRect(14, 3, 3, 1);
+  ctx.fillRect(12, 7, 3, 1);
 
   // 2. Brass outer bezel + warm parchment inner face
-  drawPxCircle(ctx, cx, cy, 10, P.brassMid, P.inkWood);
+  drawPxCircle(ctx, cx, cy, 9, P.brassMid, P.inkWood);
   ctx.fillStyle = P.goldShine;
-  ctx.fillRect(9, 8, 3, 1);
-  ctx.fillRect(8, 9, 1, 2);
-  drawPxCircle(ctx, cx, cy, 8, P.parchment, P.inkWood);
+  ctx.fillRect(8, 11, 3, 1);
+  ctx.fillRect(7, 12, 1, 2);
+  drawPxCircle(ctx, cx, cy, 7, P.parchment, P.inkWood);
 
   // 3. Stepped pixel progress ticks along upper dial arc (7 segments)
   const segCount = 7;
   const litSegs = Math.round(summary.progress * segCount);
   for (let i = 0; i < segCount; i++) {
     const a = Math.PI * 0.9 + (i / (segCount - 1)) * Math.PI * 1.2;
-    const tx = Math.round(cx + Math.cos(a) * 6.5);
-    const ty = Math.round(cy + Math.sin(a) * 6.5);
+    const tx = Math.round(cx + Math.cos(a) * 5.6);
+    const ty = Math.round(cy + Math.sin(a) * 5.6);
     ctx.fillStyle = i < litSegs ? P.marigold : P.parchmentShade;
     ctx.fillRect(tx, ty, 1, 1);
   }
 
   // 4. Pixel straw nest + eggs (1..3 slots)
   ctx.fillStyle = P.teakLight;
-  ctx.fillRect(10, 20, 11, 2);
+  ctx.fillRect(9, 22, 9, 2);
   ctx.fillStyle = P.thatchWarm;
-  ctx.fillRect(11, 19, 9, 2);
+  ctx.fillRect(10, 21, 7, 2);
 
   if (summary.slots === 1) {
     drawPxEgg(ctx, cx, cy + 1, summary.slotStates[0] ?? 'empty');
@@ -352,15 +352,15 @@ export function ensureIncubatorDialTexture(scene: Phaser.Scene, summary: Incubat
     drawPxEgg(ctx, cx - 3, cy + 1, summary.slotStates[0] ?? 'empty');
     drawPxEgg(ctx, cx + 3, cy + 1, summary.slotStates[1] ?? 'empty');
   } else {
-    drawPxEgg(ctx, cx - 4, cy + 2, summary.slotStates[0] ?? 'empty');
+    drawPxEgg(ctx, cx - 3, cy + 2, summary.slotStates[0] ?? 'empty');
     drawPxEgg(ctx, cx, cy, summary.slotStates[1] ?? 'empty');
-    drawPxEgg(ctx, cx + 4, cy + 2, summary.slotStates[2] ?? 'empty');
+    drawPxEgg(ctx, cx + 3, cy + 2, summary.slotStates[2] ?? 'empty');
   }
 
-  // 5. Crisp pixel stopwatch countdown badge at top-right when incubating
+  // 5. Crisp pixel stopwatch countdown badge offset cleanly clear of main dial rim (R6B-P2-06)
   if (summary.filled > 0) {
-    const wx = 24;
-    const wy = 8;
+    const wx = 25;
+    const wy = 6;
     drawPxCircle(ctx, wx, wy, 5, P.brassLight, P.inkWood);
     drawPxCircle(ctx, wx, wy, 4, P.creamSun);
     const lbl = summary.minDays > 0 ? `${Math.min(4, summary.minDays)}d` : '!';

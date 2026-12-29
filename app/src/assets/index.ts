@@ -227,7 +227,7 @@ export function itemIconSrc(id: string): string {
     return firstIcon(`icon_${base}`, `ri_${base}`, base);
   }
   if (id.startsWith('dish_')) {
-    const baseDish = id.slice(5).replace(/_(SS|S)$/, '');
+    const baseDish = cleanId.slice(5).replace(/_(SS|S)$/, '');
     if (DISH_SVG_URIS[baseDish]) return DISH_SVG_URIS[baseDish];
     return firstIcon(`i_dish_${baseDish}`, `i_dish_${baseDish.replace(/^khao_/, '')}`);
   }
@@ -258,7 +258,8 @@ export function itemIconSrc(id: string): string {
     return firstIcon(id, 'chick_native', 'hen_native_0');
   }
   if (id.startsWith('sp_')) {
-    return firstIcon(id, `${id}_0`, `${id}_walk_0`);
+    const baseSp = id.replace(/(__angry|_angry|__swim|_swim|_[012]_[012]|_walk_[012]|_[012])$/, '');
+    return firstIcon(id, `${id}_0`, `${id}_walk_0`, `${baseSp}_walk_0`, `${baseSp}_0`, baseSp);
   }
   if (id === 'tv_bicycle' || id === 'bicycle') {
     return firstIcon('icon_shop_bicycle', 'p_bicycle') || BICYCLE_SVG_URI;

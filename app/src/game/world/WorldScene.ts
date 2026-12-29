@@ -553,7 +553,7 @@ export class WorldScene extends Phaser.Scene {
     this.roomBg45
       ?.setPosition(x0, y0)
       .setSize(x1 - x0, y1 - y0)
-      .setFillStyle(isMine ? 0x1e192b : 0xc89f6d)
+      .setFillStyle(isMine ? 0x1e192b : 0x2b2140)
       .setVisible(true);
     const prof = ROOM_PROFILES[this.room];
     if (prof && prof.moodAlpha > 0) {
@@ -1480,8 +1480,9 @@ export class WorldScene extends Phaser.Scene {
       }
     }
 
-    // 1d) Orchard trees (all 6 slots!)
+    // 1d) Orchard trees (all 6 slots — R6B-P3-10: dormant blue-green tint & no ripe fruit/sparkles in Winter!)
     const orchardList = s.orchard ?? [];
+    const orchardWinter = calendar(s.time.day).season === 3;
     this.map.orchardSpots.forEach(([ox, oy], idx) => {
       const slot = orchardList[idx];
       const existing = this.orchardSprites.get(idx);
@@ -1491,27 +1492,30 @@ export class WorldScene extends Phaser.Scene {
         if (spk) { spk.destroy(); this.orchardSparkles.delete(idx); }
         return;
       }
-      // Stage 0 = sapling, stage 1 = cultivated mature orchard tree (distinct from scenery tree!), stage >= 2 = fruiting species tree
+      // Stage 0 = sapling, stage 1 = cultivated mature orchard tree, stage >= 2 = fruiting species tree (dormant in Winter)
       const grown = slot.stage >= 1;
-      const fruiting = slot.stage >= 2;
+      const fruiting = slot.stage >= 2 && !orchardWinter;
       const key = fruiting
         ? (this.hasTex(`tree_${slot.type}`) ? `tree_${slot.type}` : 'tree_sapling')
         : (this.hasTex('tree_sapling') ? 'tree_sapling' : 'bushFlower');
       const sc = fruiting ? INV_S : grown ? INV_S * 1.18 : INV_S * 0.78;
       const oyBase = (oy + 0.88) * TS;
       if (this.hasTex(key)) {
-        if (!existing) {
-          const im = addImg(this, ox * TS + 8, oyBase, key).setOrigin(0.5, 1).setScale(sc).setDepth((oy + 1) * TS);
+        let im = existing;
+        if (!im) {
+          im = addImg(this, ox * TS + 8, oyBase, key).setOrigin(0.5, 1).setScale(sc).setDepth((oy + 1) * TS);
           this.orchardSprites.set(idx, im);
         } else {
-          if (texKeyOf(existing) !== key) applyTex(this, existing, key);
-          existing.setPosition(ox * TS + 8, oyBase).setScale(sc);
+          if (texKeyOf(im) !== key) applyTex(this, im, key);
+          im.setPosition(ox * TS + 8, oyBase).setScale(sc);
         }
+        if (orchardWinter) im.setTint(0x9ec0d4);
+        else im.clearTint();
       }
-      if (slot.stage >= 2 && !this.orchardSparkles.has(idx)) {
+      if (fruiting && !this.orchardSparkles.has(idx)) {
         const spKey = this.ensureSparkleTex();
         this.orchardSparkles.set(idx, addImg(this, ox * TS + 11, oy * TS - 6, spKey).setScale(0.48).setDepth((oy + 1) * TS + 2));
-      } else if (slot.stage < 2 && this.orchardSparkles.has(idx)) {
+      } else if (!fruiting && this.orchardSparkles.has(idx)) {
         this.orchardSparkles.get(idx)!.destroy();
         this.orchardSparkles.delete(idx);
       }
@@ -1618,15 +1622,16 @@ export class WorldScene extends Phaser.Scene {
     }
     if (this.room === 'barn' && s.ranch.trough <= 0 && this.map.barnTroughArt) {
       const barnLv = this.map.lvl419?.barn ?? 1;
-      // Barn Lv2 has 3 feed bays separated by 2 water bowls; cover only feed bays so both bowls stay visible
+      const tArt = this.map.barnTroughArt;
+      // R6A-P2-03 fix: derive Barn Lv2's 3 feed bays dynamically from this.map.barnTroughArt so ZONES419.barn2 troughs show empty cleanly
       const bays =
         barnLv >= 2
           ? [
-              { x: 69.05, y: 44.48, w: 2.28, h: 0.36 },
-              { x: 72.18, y: 44.48, w: 2.1, h: 0.36 },
-              { x: 75.08, y: 44.48, w: 1.5, h: 0.36 },
+              { x: tArt.x, y: tArt.y, w: tArt.w * 0.30, h: Math.max(0.32, tArt.h) },
+              { x: tArt.x + tArt.w * 0.37, y: tArt.y, w: tArt.w * 0.28, h: Math.max(0.32, tArt.h) },
+              { x: tArt.x + tArt.w * 0.72, y: tArt.y, w: tArt.w * 0.28, h: Math.max(0.32, tArt.h) },
             ]
-          : [this.map.barnTroughArt];
+          : [tArt];
       for (const bay of bays) {
         const ov = this.add
           .rectangle(bay.x * TS, bay.y * TS, bay.w * TS, bay.h * TS, 0x6b4628, 0.88)

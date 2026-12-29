@@ -363,13 +363,14 @@ export function describeCompItem(key: string, tabId: string): { where: string; s
         pond: th ? 'บ่อน้ำฟาร์ม' : 'Farm pond',
         river: th ? 'แม่น้ำหมู่บ้าน' : 'Village river',
         sea: th ? 'ทะเลชายหาด' : 'Beach sea',
+        deep_sea: th ? 'ทะเลน้ำลึก' : 'Deep sea',
       };
       const where = fd.where.map(w => wMap[w] ?? w).join(' / ');
       const tier = fd.tier >= 3 ? (th ? 'ปลาตำนาน' : 'Legendary') : fd.tier === 2 ? (th ? 'ปลาหายาก' : 'Rare') : th ? 'ปลาทั่วไป' : 'Common';
       return {
         where,
         season: fmtSeasons(fd.seasons),
-        tip: `${tier} · ${th ? `ใช้เบ็ดตกปลาที่${where}` : `Fish at: ${where}`}`,
+        tip: `${tier} (${th ? `ใช้เบ็ดตกปลาที่ ${where}` : `Fish at ${where}`})`,
       };
     }
   }

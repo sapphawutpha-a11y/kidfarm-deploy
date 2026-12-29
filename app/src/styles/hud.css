@@ -350,6 +350,9 @@ body:has(#modal:not(.hidden)) #toasts {
   align-items: center;
   max-width: min(90vw, 420px);
 }
+body:has(#sprinkBar:not(.hidden)) #toasts {
+  top: calc(max(8px, env(safe-area-inset-top)) + 132px);
+}
 body:has(#notifPop:not(.hidden)) #toasts { opacity: 0; pointer-events: none; }
 
 /* R6-A01-05 fix: hide mobile touch controls & right dock behind open modals (except dock-bottom interactive cards) */

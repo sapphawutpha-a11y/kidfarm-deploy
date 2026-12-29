@@ -425,14 +425,16 @@ export function buildWorldMap(): WorldMap {
     [59, 27, 'thai_banana'],
   ];
   for (const [x, y, tk] of villageTrees) put(tk, x, y, true);
-  for (let x = 4; x < 78; x += 7) {
-    const xx = x + Math.floor(rnd() * 3);
-    if (free(xx, 31)) addDecor('shell', xx, 32, { anchorBottom: true, flat: true });
-  }
   put('palm', 12, 31, true);
   put('palm', 40, 31, true);
   put('palm', 64, 31, true);
   put('palm', 75, 32, true);
+  const palmXs = [12, 40, 64, 75];
+  for (let x = 4; x < 78; x += 7) {
+    const xx = x + Math.floor(rnd() * 3);
+    if (palmXs.some(px => Math.abs(px - xx) <= 1)) continue;
+    if (free(xx, 31) && free(xx, 32)) addDecor('thai_beach_shell', xx, 32, { anchorBottom: true, flat: true });
+  }
 
   const orchardSpots: Array<[number, number]> = [[14, 21], [17, 21], [20, 21], [14, 24], [17, 24], [20, 24]];
   orchardSpots.forEach(([ox, oy], idx) => {

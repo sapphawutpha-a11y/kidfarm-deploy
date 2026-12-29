@@ -96,11 +96,11 @@ describe('Phase 5.12: Diegetic brass incubator dial summary (Fix #1)', () => {
     expect(l3.angle).toBe(INCUBATOR_DIAL_BASE_ANGLE);
     expect(l2.angle).toBe(COOP_INCUBATOR_DIAL_ANCHORS[2].angle);
 
-    // Lv3 dial center must land directly on the copper dome cap (~648.7, 1358.7), not drifted left at ~634
+    // Lv3 dial center must land directly on the copper dome body (~648.7, 1364.7), not drifted left at ~634
     expect(l3.x).toBeGreaterThan(645);
     expect(l3.x).toBeLessThan(652);
     expect(l3.y).toBeGreaterThan(1355);
-    expect(l3.y).toBeLessThan(1362);
+    expect(l3.y).toBeLessThan(1370);
 
     // Crown lamp tracks above-right of the dial center on every level
     for (const lay of [l1, l2, l3]) {

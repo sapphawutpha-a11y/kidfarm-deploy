@@ -1,18 +1,18 @@
-/* House Arrange Mode bar (Phase 5.0 cozy 2-tier layout). Hides touch controls while active. */
+/* House Arrange Mode bar (R6A-P3-03 compact single-row bottom strip so room floor stays unobstructed). */
 #furnBar425 {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: max(10px, env(safe-area-inset-bottom));
+  bottom: max(6px, env(safe-area-inset-bottom));
   display: none;
   flex-direction: column;
-  gap: 8px;
-  width: min(calc(100vw - max(20px, env(safe-area-inset-left) + env(safe-area-inset-right))), 460px);
-  padding: 10px 12px;
+  gap: 5px;
+  width: min(calc(100vw - max(16px, env(safe-area-inset-left) + env(safe-area-inset-right))), 660px);
+  padding: 6px 10px;
   background: linear-gradient(180deg, #fffdf4 0%, var(--parchment) 100%);
-  border: 3px solid var(--ink);
-  border-radius: 16px;
-  box-shadow: 0 6px 0 rgba(58, 34, 20, 0.32), 0 12px 24px rgba(26, 16, 40, 0.28);
+  border: 2.5px solid var(--ink);
+  border-radius: 13px;
+  box-shadow: 0 4px 0 rgba(58, 34, 20, 0.28), 0 8px 18px rgba(26, 16, 40, 0.24);
   z-index: var(--z-modal);
 }
 #furnBar425 .furn-top {
@@ -21,52 +21,59 @@
   justify-content: space-between;
   width: 100%;
   gap: 8px;
-  padding-bottom: 4px;
-  border-bottom: 1.5px dashed rgba(91, 56, 72, 0.22);
+  padding-bottom: 2px;
+  border-bottom: 1px dashed rgba(91, 56, 72, 0.2);
 }
 #furnName430 {
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 800;
   color: var(--ink);
+  white-space: nowrap;
 }
 #furnHint430 {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   color: #7b5a4d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 #furnBar425 .furn-btns {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
   width: 100%;
 }
 .fa-strip {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  padding: 2px 6px 4px;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  gap: 5px;
+  padding: 1px 2px 2px;
 }
 .fa-strip::-webkit-scrollbar { display: none; }
 .fa-pill {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
+  gap: 4px;
+  padding: 3px 9px;
   border-radius: 999px;
   border: 2px solid rgba(91, 56, 72, 0.45);
   background: #fff9ec;
   color: var(--ink);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
   transition: transform 0.1s ease, background 0.15s ease;
 }
 .fa-pill img {
-  width: 20px;
-  height: 20px;
+  width: 17px;
+  height: 17px;
   object-fit: contain;
 }
 .fa-pill.on {
@@ -79,29 +86,30 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
 }
 .fa-dpad {
   display: inline-flex;
-  gap: 4px;
+  gap: 3px;
   background: rgba(91, 56, 72, 0.08);
-  padding: 3px;
-  border-radius: 10px;
+  padding: 2px;
+  border-radius: 9px;
+  flex: 0 0 auto;
 }
 .fa-mv {
-  min-width: 32px;
-  padding: 5px 7px !important;
-  font-size: 12px !important;
+  min-width: 28px;
+  padding: 4px 6px !important;
+  font-size: 11.5px !important;
   line-height: 1;
 }
 .fa-actions {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
+  gap: 4px;
+  flex-wrap: nowrap;
 }
-#furnBar425 .btn { padding: 5px 10px; font-size: 12px; }
+#furnBar425 .btn { padding: 4px 9px; font-size: 11.5px; white-space: nowrap; }
 
 body.furn-edit-430 #touch,
 body.furn-edit-430 #rightDock,
