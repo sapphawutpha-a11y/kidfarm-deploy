@@ -167,11 +167,8 @@ describe('v5.2.10 Regressions — Native 60 FPS iOS Fix & Independent Local/Clou
     expect(rawNewest).not.toBeNull();
     expect(deserialize(rawNewest!).player.name).toBe('Save5');
 
-    // Legacy Cloud.pruneBackups must NOT delete backup_history
-    for (let i = 0; i < 8; i++) {
-      localStorage.setItem(`${SAVE_PREFIX}backup_legacy_${i}`, '{}');
-    }
-    Cloud.pruneBackups();
+    // R6B-P3-20: dead legacy Cloud.pruneBackups was removed; backup_history remains intact
+    expect('pruneBackups' in Cloud).toBe(false);
     expect(listAutoBackups().length).toBe(3);
   });
 

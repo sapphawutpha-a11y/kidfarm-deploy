@@ -34,6 +34,7 @@ function lsDel(k: string): void {
 }
 
 const CLOUD_TIMEOUT_MS = 12000;
+export const CLOUD_SESSION_HINT_KEY = 'cloud_session_hint';
 
 async function api(
   method: string,
@@ -94,6 +95,7 @@ export const Cloud = {
   busy: false,
   failed: false,
   pausedByTab: false,
+  pausedByConflict: false,
   pending: null as string | null,
   activeController: null as AbortController | null,
   retryTimer: null as ReturnType<typeof setTimeout> | null,
@@ -109,7 +111,7 @@ export const Cloud = {
     this.listenersBound = true;
     // R2-P1-08 fix: resume draining pending cloud saves automatically when connectivity returns
     globalThis.addEventListener('online', () => {
-      if (this.user && this.pending && !this.busy && !this.pausedByTab) {
+      if (this.user && this.pending && !this.busy && !this.pausedByTab && !this.pausedByConflict) {
         this.retryCount = 0;
         void this._drain();
       }
@@ -130,19 +132,31 @@ export const Cloud = {
     });
   },
 
-  async init(): Promise<boolean> {
+  clearConflictPause(): void {
+    this.pausedByConflict = false;
+  },
+
+  async init(forceProbeMe = false): Promise<boolean> {
     this.bindWindowListeners();
     if (typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return false;
     const h = await api('GET', 'health');
     this.available = h.status === 200 && h.body.ok === true;
     if (!this.available) return false;
+    // R1-P2-10 fix: skip unauthenticated GET /api/me on clean boot unless session hint is present
+    // (keeps server HTTP 401 security intact while preventing red 401 console errors for guests).
+    if (!forceProbeMe && lsGet(CLOUD_SESSION_HINT_KEY) !== '1') {
+      return true;
+    }
     const me = await api('GET', 'me');
     if (me.status === 200 && me.body.user && typeof me.body.user === 'object') {
       const username = String((me.body.user as Record<string, unknown>).username ?? '');
       if (username) {
         this.user = username;
         this.rev = Number(lsGet(`cloudRev:${username}`) ?? 0) || 0;
+        lsSet(CLOUD_SESSION_HINT_KEY, '1');
       }
+    } else if (me.status === 401 || me.status === 403) {
+      lsDel(CLOUD_SESSION_HINT_KEY);
     }
     return true;
   },
@@ -164,8 +178,10 @@ export const Cloud = {
       const u = String((r.body.user as Record<string, unknown>).username ?? '');
       this.epoch++;
       this.pausedByTab = false;
+      this.pausedByConflict = false;
       this.user = u;
       this.rev = Number(lsGet(`cloudRev:${u}`) ?? 0) || 0;
+      lsSet(CLOUD_SESSION_HINT_KEY, '1');
       return { ok: true, recoveryCode: (r.body.recoveryCode as string | null) ?? null };
     }
     return { ok: false, error: String(r.body.error ?? 'server') };
@@ -181,8 +197,10 @@ export const Cloud = {
       const u = String((r.body.user as Record<string, unknown>).username ?? '');
       this.epoch++;
       this.pausedByTab = false;
+      this.pausedByConflict = false;
       this.user = u;
       this.rev = Number(lsGet(`cloudRev:${u}`) ?? 0) || 0;
+      lsSet(CLOUD_SESSION_HINT_KEY, '1');
       return { ok: true, recoveryCode: (r.body.recoveryCode as string | null) ?? null };
     }
     return { ok: false, error: String(r.body.error ?? 'server') };
@@ -197,6 +215,7 @@ export const Cloud = {
   async logout(): Promise<void> {
     this.epoch++;
     this.pausedByTab = false;
+    this.pausedByConflict = false;
     if (this.activeController) {
       this.activeController.abort();
       this.activeController = null;
@@ -212,6 +231,7 @@ export const Cloud = {
     this.user = null;
     this.rev = 0;
     this.lastSync = null;
+    lsDel(CLOUD_SESSION_HINT_KEY);
     await api('POST', 'logout', {});
   },
 
@@ -238,6 +258,7 @@ export const Cloud = {
       return { ok: false, aborted: true, error: 'aborted' };
     }
     if (r.status === 200) {
+      this.pausedByConflict = false;
       this.setRev(Number(r.body.rev ?? 0));
       this.lastSync = new Date();
       return { ok: true, status: 200 };
@@ -248,7 +269,8 @@ export const Cloud = {
   },
 
   queue(json: string): void {
-    if (!this.user || this.pausedByTab) return;
+    // R6B-P1-01 fix: never enqueue auto-sync while paused by 409 conflict or cross-tab edit!
+    if (!this.user || this.pausedByTab || this.pausedByConflict) return;
     this.pending = json;
     if (this.retryTimer) {
       clearTimeout(this.retryTimer);
@@ -259,9 +281,9 @@ export const Cloud = {
   },
 
   async _drain(): Promise<void> {
-    if (this.busy || this.pausedByTab) return;
+    if (this.busy || this.pausedByTab || this.pausedByConflict) return;
     this.busy = true;
-    while (this.pending && this.user && !this.pausedByTab) {
+    while (this.pending && this.user && !this.pausedByTab && !this.pausedByConflict) {
       const j = this.pending;
       this.pending = null;
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -272,6 +294,8 @@ export const Cloud = {
         break;
       }
       if (r.conflict) {
+        // R6B-P1-01 fix: pause auto-sync until user resolves the conflict in Save Manager
+        this.pausedByConflict = true;
         this.pending = null;
         this.retryCount = 0;
         if (this.onConflict) this.onConflict();
@@ -285,6 +309,7 @@ export const Cloud = {
         if (nonTransient4xx) {
           this.pending = null;
           this.retryCount = 0;
+          if (st === 401) lsDel(CLOUD_SESSION_HINT_KEY);
           this.onSyncError?.(st === 401 ? 'auth_expired' : (r.error ?? `http_${st}`));
           break;
         }
@@ -307,33 +332,6 @@ export const Cloud = {
       this.retryCount = 0;
     }
     this.busy = false;
-  },
-
-  backupLocal(json: string, tag = 'auto'): void {
-    lsSet(`backup_${tag}_${Date.now()}`, json);
-    this.pruneBackups();
-  },
-
-  pruneBackups(): void {
-    try {
-      const allKeys = Object.keys(globalThis.localStorage);
-      const keys = allKeys
-        .filter(k => k.startsWith(`${SAVE_PREFIX}backup_`) && k !== `${SAVE_PREFIX}backup_history`)
-        .sort();
-      while (keys.length > 5) {
-        const k = keys.shift();
-        if (k) globalThis.localStorage.removeItem(k);
-      }
-      const corruptKeys = allKeys
-        .filter(k => k.startsWith(SAVE_PREFIX) && k.includes('_corrupt_'))
-        .sort();
-      while (corruptKeys.length > 2) {
-        const k = corruptKeys.shift();
-        if (k) globalThis.localStorage.removeItem(k);
-      }
-    } catch {
-      /* ignore */
-    }
   },
 
   clearRev(): void {

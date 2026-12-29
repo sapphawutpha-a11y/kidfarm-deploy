@@ -42,20 +42,23 @@ interface LoopLike {
   resetDelta?: () => void;
 }
 
+export const IDLE_TIMEOUT_MS = 15_000;
+
 export class PowerManager {
   public mode: 'auto' | 'off' = 'auto';
   public focused = true;
   public hidden = false;
   public readonly isMobile: boolean;
-  private lastInput = -Infinity;
+  private lastInput: number;
   private current = -1;
   private sleeping = false;
   private maxFpsOverride: number | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private host: PowerHost | null = null;
 
-  constructor(opts?: { isMobile?: boolean }) {
+  constructor(opts?: { isMobile?: boolean; nowMs?: number }) {
     this.isMobile = opts?.isMobile ?? detectMobileDevice();
+    this.lastInput = opts?.nowMs ?? (typeof performance !== 'undefined' ? performance.now() : 0);
     try {
       const v = localStorage.getItem(POWER_KEY);
       if (v === 'off' || v === 'auto') this.mode = v;
@@ -101,6 +104,7 @@ export class PowerManager {
 
   attach(host: PowerHost): void {
     this.host = host;
+    this.lastInput = typeof performance !== 'undefined' ? performance.now() : 0;
     if (this.timer) clearInterval(this.timer);
     this.timer = setInterval(() => this.tick(), 500);
     this.tick();
@@ -139,8 +143,14 @@ export class PowerManager {
     return this.sleeping;
   }
 
-  recentInput(): boolean {
-    return performance.now() - this.lastInput < 2500;
+  recentInput(nowMs?: number): boolean {
+    const now = nowMs ?? (typeof performance !== 'undefined' ? performance.now() : 0);
+    return now - this.lastInput < IDLE_TIMEOUT_MS;
+  }
+
+  /** Test/activity helper to register user input explicitly. */
+  markInput(nowMs?: number): void {
+    this.lastInput = nowMs ?? (typeof performance !== 'undefined' ? performance.now() : 0);
   }
 
   private applyCap(target: number): number {
@@ -149,14 +159,16 @@ export class PowerManager {
   }
 
   /** Pure target FPS decision exposed for unit testing.
-   * v5.2.10: Native 60 FPS on both mobile (iOS/Android) and desktop; no 2.5s idle 20 FPS stutter! */
-  decide(): number {
+   * v6.2.0 (R6B-P3-22): Native 60 FPS active; gentle 30 FPS battery saver after 15s of zero input
+   * (never throttles FishingScene or active movement/busy state; snaps back to 60 FPS on first input). */
+  decide(nowMs?: number): number {
     if (this.hidden) return 0;
     const fishing = !!this.host?.isFishingActive?.();
     if (fishing) return this.applyCap(60);
     if (this.mode === 'off') return this.applyCap(60);
     if (this.host?.isTitleVisible()) return this.applyCap(30);
     if (this.host?.isBlockingUI()) return this.applyCap(30);
+    if (!this.host?.isBusy() && !this.recentInput(nowMs)) return this.applyCap(30);
     return this.applyCap(60);
   }
 

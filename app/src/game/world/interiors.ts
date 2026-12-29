@@ -5,7 +5,14 @@
  * - Keeps Bug #17 incubator dedup & STD canonical 4:3 shop counter depth slices intact. */
 import type Phaser from 'phaser';
 import type { AllNpcId, GameState } from '../../core';
-import { type BackdropRectTiles, computeStopwatchBlink, ensureIncubatorDialTexture, resolveIncubatorDialLayout, summarizeIncubatorDial } from './incubatorDial';
+import {
+  type BackdropRectTiles,
+  cleanupIncubatorDialTextures,
+  computeStopwatchBlink,
+  ensureIncubatorDialTexture,
+  resolveIncubatorDialLayout,
+  summarizeIncubatorDial,
+} from './incubatorDial';
 import { TS, type WorldMap } from './map';
 import { HOUSE423, ZONES419 } from './roomZones';
 
@@ -305,6 +312,11 @@ export class InteriorRenderer {
       removeTextureSafe(this.scene, key);
       this.activeTexKeys.delete(key);
     }
+    // R6B-P3-21 fix: destroy dial GameObjects BEFORE removing canvas textures so Phaser never reads a null frame!
+    if (this.incDial) { this.incDial.destroy(); this.incDial = null; }
+    if (this.incWatchDot) { this.incWatchDot.destroy(); this.incWatchDot = null; }
+    this.incDialKey = '';
+    cleanupIncubatorDialTextures(this.scene);
   }
 
   getActiveTextureKeys(): string[] {
@@ -326,6 +338,7 @@ export class InteriorRenderer {
   refreshTextures(): void {
     if (this.incDial) { this.incDial.destroy(); this.incDial = null; this.incDialKey = ''; }
     if (this.incWatchDot) { this.incWatchDot.destroy(); this.incWatchDot = null; }
+    cleanupIncubatorDialTextures(this.scene);
     this.ensureIncubatorObjects();
     if (this.activeRoom) this.syncActiveRoom(this.activeRoom);
   }
@@ -364,28 +377,34 @@ export class InteriorRenderer {
     if (this.legacyIncSprite) this.legacyIncSprite.setVisible(false);
 
     const active = !!(s && room === 'coop' && s.incubator.length > 0);
+    if (!active || !s) {
+      if (this.incDial) this.incDial.setVisible(false);
+      if (this.incWatchDot) this.incWatchDot.setVisible(false);
+      return;
+    }
+
+    this.ensureIncubatorObjects();
     const layout = this.getCoopDialLayout();
     const ipy = this.map.coopLayout.incubator[1] * TS + 10;
-    let minDays = 0;
+    const summary = summarizeIncubatorDial({
+      slots: s.coop.incubatorSlots,
+      eggs: s.incubator,
+    });
+    const minDays = summary.minDays;
     if (this.incDial) {
+      if (this.incDialKey !== summary.textureKey || !this.scene.textures.exists(this.incDialKey)) {
+        const texKey = ensureIncubatorDialTexture(this.scene, summary);
+        this.incDial.setTexture(texKey);
+        this.incDialKey = texKey;
+        // R6B-P3-21 fix: remove superseded dial textures immediately so TextureManager never accumulates
+        cleanupIncubatorDialTextures(this.scene, texKey);
+      }
       this.incDial
         .setPosition(layout.x, layout.y)
         .setAngle(layout.angle)
         .setDisplaySize(layout.size, layout.size)
         .setDepth(ipy + 14)
-        .setVisible(active);
-      if (active && s) {
-        const summary = summarizeIncubatorDial({
-          slots: s.coop.incubatorSlots,
-          eggs: s.incubator,
-        });
-        minDays = summary.minDays;
-        if (this.incDialKey !== summary.textureKey) {
-          const texKey = ensureIncubatorDialTexture(this.scene, summary);
-          this.incDial.setTexture(texKey);
-          this.incDialKey = texKey;
-        }
-      }
+        .setVisible(true);
     }
     // Crisp blinking indicator lamp anchored to the mini stopwatch crown (zero outer glow circles)
     const blink = computeStopwatchBlink(timeMs, minDays);
@@ -395,7 +414,7 @@ export class InteriorRenderer {
         .setRadius(layout.crownRadius)
         .setAlpha(blink.alpha)
         .setDepth(ipy + 16)
-        .setVisible(active && minDays > 0);
+        .setVisible(minDays > 0);
     }
   }
 }

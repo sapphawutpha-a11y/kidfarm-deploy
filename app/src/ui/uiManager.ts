@@ -14,7 +14,7 @@ import { $, esc, type DialogState, type ModalOptions, type NotifEntry, type Port
 import { coalesceNotif } from './notifUtils';
 import { pxIcon } from './pixelIcons';
 
-export const APP_VERSION = 'v6.1.0';
+export const APP_VERSION = 'v6.2.0';
 
 const SVG_LUCK =
   '<svg class="luck-ic" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="8.5" r="5.5" fill="#d9c2ff" stroke="currentColor" stroke-width="1.6"/><path d="M8 6.5a2.4 2.4 0 0 1 2.2-1.2" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/><path d="M6.2 14.5h7.6l1 2.5H5.2z" fill="#b47a44" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -948,7 +948,12 @@ export class UIManager {
   }
 
   // ---------- Cozy Glass Toasts (Phase 4.36 p45.css fidelity: max 2, icon, close ×, deduplicated) ----------
-  toast(msg: string, kind: '' | 'good' | 'bad' = '', icon?: string): void {
+  toast(
+    msg: string,
+    kind: '' | 'good' | 'bad' = '',
+    icon?: string,
+    action?: { label: string; onClick: () => void }
+  ): void {
     const s = this.host?.getState();
     if (s?.settings?.toasts === false && kind !== 'bad') return;
     const ic =
@@ -956,7 +961,7 @@ export class UIManager {
       (kind === 'good' ? TOAST_OK_SVG : kind === 'bad' ? TOAST_BAD_SVG : TOAST_INFO_SVG);
     const box = $('#toasts');
     if (!box) return;
-    const dur = kind === 'bad' ? 4500 : 3200;
+    const dur = action ? 8500 : kind === 'bad' ? 4500 : 3200;
     const kill = (el: HTMLElement & { _t?: ReturnType<typeof setTimeout> }) => {
       if (!el.isConnected) return;
       clearTimeout(el._t);
@@ -967,7 +972,7 @@ export class UIManager {
     // gains (e.g. milking 3 cows in 3s) accurately sum in #notifPop instead of staying at +1.
     if (kind === 'bad' || kind === 'good') this.pushNotif(msg, kind, 'farm', ic);
     const existing = Array.from(box.children).find(el => (el as HTMLElement).dataset.msg === msg) as (HTMLElement & { _t?: ReturnType<typeof setTimeout>; _c?: number }) | undefined;
-    if (existing) {
+    if (existing && !action) {
       existing._c = (existing._c ?? 1) + 1;
       const cnt = existing.querySelector('.tcnt');
       if (cnt) {
@@ -978,13 +983,27 @@ export class UIManager {
       existing._t = setTimeout(() => kill(existing), dur);
       return;
     }
+    if (existing && action) existing.remove();
     const el = document.createElement('div') as HTMLElement & { _t?: ReturnType<typeof setTimeout>; _c?: number };
     el.className = `toast t34 ${kind}`;
     el.dataset.msg = msg;
     el._c = 1;
     el.setAttribute('role', 'status');
-    el.innerHTML = `<img class="tic" src="${ic}" alt=""><span class="tmsg"></span><span class="tcnt hidden"></span><button type="button" class="tx" aria-label="close">×</button>`;
+    el.innerHTML = `<img class="tic" src="${ic}" alt=""><span class="tmsg"></span>${
+      action ? `<button type="button" class="btn small gold tact" style="margin-left:6px;padding:2px 8px;font-size:11px;white-space:nowrap;"></button>` : ''
+    }<span class="tcnt hidden"></span><button type="button" class="tx" aria-label="close">×</button>`;
     el.querySelector('.tmsg')!.textContent = msg;
+    if (action) {
+      const actBtn = el.querySelector<HTMLButtonElement>('.tact');
+      if (actBtn) {
+        actBtn.textContent = action.label;
+        actBtn.addEventListener('pointerdown', e => {
+          e.stopPropagation();
+          kill(el);
+          action.onClick();
+        });
+      }
+    }
     el.addEventListener('pointerdown', e => {
       e.stopPropagation();
       kill(el);

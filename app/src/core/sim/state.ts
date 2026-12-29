@@ -67,8 +67,21 @@ function stripReservedKeys<T extends object>(rec: T): T {
   return rec;
 }
 
+const isPlainObj = (v: unknown): v is Record<string, unknown> =>
+  Boolean(v && typeof v === 'object' && !Array.isArray(v));
+
+function maxNumericId(list: readonly unknown[]): number {
+  let best = 0;
+  for (const item of list) {
+    if (!isPlainObj(item)) continue;
+    const n = Number(item.id);
+    if (Number.isFinite(n) && n > best) best = Math.floor(n);
+  }
+  return best;
+}
+
 const objOr = <T extends object>(v: unknown, fallback: T): T =>
-  v && typeof v === 'object' && !Array.isArray(v) ? stripReservedKeys(v as T) : fallback;
+  isPlainObj(v) ? stripReservedKeys(v as T) : fallback;
 
 export function migrateState(raw: GameState): GameState {
   const s = raw;
@@ -88,9 +101,10 @@ export function migrateState(raw: GameState): GameState {
   );
   s.coop.clean = clamp(finiteOr(s.coop.clean, 100), 0, 100);
   s.coop.capacity = clamp(Math.floor(finiteOr(s.coop.capacity, BALANCE.COOP_CAPACITY)), BALANCE.COOP_CAPACITY, BALANCE.COOP_CAPACITY_MAX);
+  s.coop.incubatorSlots = clamp(Math.floor(finiteOr(s.coop.incubatorSlots, BALANCE.INCUBATOR_SLOTS)), 1, 8);
   s.coop.trough = clamp(Math.floor(finiteOr(s.coop.trough, 0)), 0, 999);
   s.coop.feedSilo = clamp(Math.floor(finiteOr(s.coop.feedSilo, 0)), 0, BALANCE.FEED_SILO_MAX);
-  s.chickens = Array.isArray(s.chickens) ? s.chickens.filter(c => Boolean(c && typeof c === 'object')) : [];
+  s.chickens = Array.isArray(s.chickens) ? s.chickens.filter(c => isPlainObj(c)) : [];
   for (const c of s.chickens) {
     c.health = clamp(Math.round(finiteOr(c.health, 100)), 0, 100);
     c.aff = clamp(Math.round(finiteOr(c.aff, 0)), 0, 1000);
@@ -118,21 +132,21 @@ export function migrateState(raw: GameState): GameState {
     s.flags.benchRestDay = Number.isFinite(s.flags.benchRestDay) ? Math.floor(s.flags.benchRestDay) : undefined;
   }
   s.ship = objOr(s.ship, {});
-  s.nest = Array.isArray(s.nest) ? s.nest.filter(x => Boolean(x && typeof x === 'object')) : [];
-  s.incubator = Array.isArray(s.incubator) ? s.incubator.filter(x => Boolean(x && typeof x === 'object')) : [];
+  s.nest = Array.isArray(s.nest) ? s.nest.filter(x => isPlainObj(x)) : [];
+  s.incubator = Array.isArray(s.incubator) ? s.incubator.filter(x => isPlainObj(x)) : [];
   s.fields = objOr(s.fields, {});
   for (const [fk, fv] of Object.entries(s.fields)) {
-    if (!fv || typeof fv !== 'object') {
+    if (!isPlainObj(fv)) {
       delete s.fields[fk];
-    } else if (fv.crop && typeof fv.crop !== 'object') {
+    } else if (fv.crop && !isPlainObj(fv.crop)) {
       fv.crop = null;
     }
   }
   s.inv = objOr(s.inv, {});
   s.eggs = objOr(s.eggs, {});
-  s.recipes = Array.isArray(s.recipes) ? s.recipes : [];
-  s.spirits = Array.isArray(s.spirits) ? s.spirits : [];
-  s.wild = Array.isArray(s.wild) ? s.wild : [];
+  s.recipes = Array.isArray(s.recipes) ? s.recipes.filter((r): r is string => typeof r === 'string' && r.length > 0) : [];
+  s.spirits = Array.isArray(s.spirits) ? s.spirits.filter(x => isPlainObj(x)) : [];
+  s.wild = Array.isArray(s.wild) ? s.wild.filter(x => isPlainObj(x)) : [];
   s.mine = Object.assign({ deepest: 0 }, objOr(s.mine, {}));
   s.mine.deepest = Math.max(0, Math.floor(finiteOr(s.mine.deepest, 0)));
   if (s.mine.claimedDay != null) s.mine.claimedDay = Math.floor(finiteOr(s.mine.claimedDay, -1));
@@ -140,9 +154,9 @@ export function migrateState(raw: GameState): GameState {
   s.mine.claimedVeins = objOr(s.mine.claimedVeins, {});
   s.granary = clamp(Math.floor(finiteOr(s.granary, 0)), 0, BALANCE.GRANARY_MAX);
   s.blessDay = finiteOr(s.blessDay, 0);
-  if (s.nextWildId == null) s.nextWildId = 1;
-  if (s.nextSpiritId == null) s.nextSpiritId = 1;
-  if (s.nextChickenId == null) s.nextChickenId = 1;
+  s.nextWildId = Math.max(1, Math.floor(finiteOr(s.nextWildId, 1)), maxNumericId(s.wild) + 1);
+  s.nextSpiritId = Math.max(1, Math.floor(finiteOr(s.nextSpiritId, 1)), maxNumericId(s.spirits) + 1);
+  s.nextChickenId = Math.max(1, Math.floor(finiteOr(s.nextChickenId, 1)), maxNumericId(s.chickens) + 1);
 
   if (s.player.carryingPet !== 'cat' && s.player.carryingPet !== 'dog') {
     s.player.carryingPet = null;
@@ -250,8 +264,15 @@ export function migrateState(raw: GameState): GameState {
   }
   s.collection.discovered = cleanDisc;
   s.collection.rewardsClaimed = Array.isArray(s.collection.rewardsClaimed) ? s.collection.rewardsClaimed : [];
-  s.forage = Array.isArray(s.forage) ? s.forage.filter(f => Boolean(f && typeof f === 'object')) : [];
+  s.forage = Array.isArray(s.forage) ? s.forage.filter(f => isPlainObj(f)) : [];
   s.arena = Object.assign({ wins: 0, streak: 0, bestTier: 0, foughtToday: 0, trophies: [] }, objOr(s.arena, {}));
+  s.arena.wins = Math.max(0, Math.floor(finiteOr(s.arena.wins, 0)));
+  s.arena.streak = Math.max(0, Math.floor(finiteOr(s.arena.streak, 0)));
+  s.arena.bestTier = clamp(Math.floor(finiteOr(s.arena.bestTier, 0)), 0, 10);
+  s.arena.foughtToday = Math.max(0, Math.floor(finiteOr(s.arena.foughtToday, 0)));
+  s.arena.trophies = Array.isArray(s.arena.trophies)
+    ? s.arena.trophies.filter((x): x is string => typeof x === 'string' && x.length > 0)
+    : [];
   if (!Array.isArray(s.orchard) || s.orchard.length < 6) {
     s.orchard = [
       { type: 'mango', stage: 2, age: 0 },
@@ -260,10 +281,10 @@ export function migrateState(raw: GameState): GameState {
     ];
   } else {
     s.orchard = s.orchard.map(slot => {
-      if (!slot || typeof slot !== 'object' || !(ORCHARD_IDS as readonly string[]).includes(slot.type)) return null;
-      slot.stage = clamp(Math.floor(finiteOr(slot.stage, 0)), 0, 2) as 0 | 1 | 2;
-      slot.age = Math.max(0, Math.floor(finiteOr(slot.age, 0)));
-      return slot;
+      if (!isPlainObj(slot) || !(ORCHARD_IDS as readonly string[]).includes(slot.type as string)) return null;
+      slot.stage = clamp(Math.floor(finiteOr(slot.stage as number, 0)), 0, 2) as 0 | 1 | 2;
+      slot.age = Math.max(0, Math.floor(finiteOr(slot.age as number, 0)));
+      return slot as unknown as NonNullable<GameState['orchard'][number]>;
     });
   }
 
@@ -275,7 +296,7 @@ export function migrateState(raw: GameState): GameState {
     stats: { questsDone: 0, decoPlaced: 0 },
     pets: { cat: false, dog: false },
   });
-  s.p3.deco = Array.isArray(s.p3.deco) ? s.p3.deco.filter(d => Boolean(d && typeof d === 'object')) : [];
+  s.p3.deco = Array.isArray(s.p3.deco) ? s.p3.deco.filter(d => isPlainObj(d)) : [];
   s.p3.quests = Array.isArray(s.p3.quests)
     ? s.p3.quests
         .filter(
@@ -370,7 +391,7 @@ export function migrateState(raw: GameState): GameState {
   s.ranch.cap = clamp(Math.floor(finiteOr(s.ranch.cap, BALANCE.RANCH.BARN_CAP)), BALANCE.RANCH.BARN_CAP, 16);
   s.ranch.hay = clamp(Math.floor(finiteOr(s.ranch.hay, 0)), 0, BALANCE.RANCH.HAY_SILO_MAX);
   s.ranch.trough = clamp(Math.floor(finiteOr(s.ranch.trough, 0)), 0, 999);
-  s.ranch.animals = Array.isArray(s.ranch.animals) ? s.ranch.animals.filter(a => Boolean(a && typeof a === 'object')) : [];
+  s.ranch.animals = Array.isArray(s.ranch.animals) ? s.ranch.animals.filter(a => isPlainObj(a)) : [];
   for (const a of s.ranch.animals) {
     a.health = clamp(Math.round(finiteOr(a.health, 100)), 0, 100);
     a.aff = clamp(Math.round(finiteOr(a.aff, 0)), 0, 1000);
@@ -378,10 +399,10 @@ export function migrateState(raw: GameState): GameState {
     a.pregnant = Math.max(0, Math.floor(finiteOr(a.pregnant, 0)));
   }
   s.ranch.pasture = objOr(s.ranch.pasture, {});
-  s.ranch.press = Array.isArray(s.ranch.press) ? s.ranch.press.filter(x => Boolean(x && typeof x === 'object')) : [];
-  s.ranch.wheel = Array.isArray(s.ranch.wheel) ? s.ranch.wheel.filter(x => Boolean(x && typeof x === 'object')) : [];
+  s.ranch.press = Array.isArray(s.ranch.press) ? s.ranch.press.filter(x => isPlainObj(x)) : [];
+  s.ranch.wheel = Array.isArray(s.ranch.wheel) ? s.ranch.wheel.filter(x => isPlainObj(x)) : [];
   s.ranch.tools = Object.assign({ pail: false, shears: false, brush: false }, objOr(s.ranch.tools, {}));
-  s.ranch.nextId = Math.max(1, Math.floor(finiteOr(s.ranch.nextId, 1)));
+  s.ranch.nextId = Math.max(1, Math.floor(finiteOr(s.ranch.nextId, 1)), maxNumericId(s.ranch.animals) + 1);
   s.ranch.stats = Object.assign({ milk: 0, wool: 0, born: 0, died: 0 }, objOr(s.ranch.stats, {}));
 
   // Phase 4.1
@@ -484,7 +505,11 @@ export function migrateState(raw: GameState): GameState {
     s.p43.job = null;
   }
   if (s.p43.axe == null) s.p43.axe = false;
-  if (s.p43.chestBase == null) s.p43.chestBase = Math.max(BALANCE.P43.CHEST_BASE, chestCount);
+  s.p43.chestBase = clamp(
+    Math.floor(finiteOr(s.p43.chestBase, Math.max(BALANCE.P43.CHEST_BASE, chestCount))),
+    BALANCE.P43.CHEST_BASE,
+    50
+  );
 
   // Sync carpenter builds & legacy coop/barn levels
   if (s.coop.capacity >= BALANCE.COOP_CAPACITY_UPGRADED && !s.p43.done.coop1) s.p43.done.coop1 = 1;
@@ -530,7 +555,8 @@ export function migrateState(raw: GameState): GameState {
       for (const d of s.p3.deco) {
         const inVillage = d.x >= 34 && d.x <= 56 && d.y >= 0 && d.y <= 30;
         if (inVillage && VILLAGE_BLOCKED_45.has(`${d.x},${d.y}`)) {
-          if (d.id) invAdd(s, d.id, 1);
+          // R6B-P1-02 fix: guard typeof d.id === 'string' so malformed numeric/object IDs never crash invAdd!
+          if (typeof d.id === 'string' && d.id) invAdd(s, d.id, 1);
           returned++;
         } else {
           keep.push(d);
@@ -546,7 +572,7 @@ export function migrateState(raw: GameState): GameState {
   // Phase 4.20
   s.p420 = objOr(s.p420, { bell: false, slot: BALANCE.P420.SLOT_DEFAULT, bikeAt: null });
   if (s.p420.bell == null) s.p420.bell = false;
-  if (!s.p420.slot) s.p420.slot = BALANCE.P420.SLOT_DEFAULT;
+  if (typeof s.p420.slot !== 'string' || !s.p420.slot) s.p420.slot = BALANCE.P420.SLOT_DEFAULT;
   if (Array.isArray(s.p420.quickTools)) {
     const clean: string[] = [];
     for (const raw of s.p420.quickTools) {
@@ -587,12 +613,26 @@ export function migrateState(raw: GameState): GameState {
   // Canonical v4.36 furniture schema (s.p42.furnPos[houseLv][id] & s.p42.furnDir[houseLv][id])
   s.p42.furnPos = objOr(s.p42.furnPos, {});
   s.p42.furnDir = objOr(s.p42.furnDir, {});
+  // R6B-P2-16 fix: coerce any primitive furnPos[lvl] / furnDir[lvl] back to plain objects
+  for (const lvlKey of Object.keys(s.p42.furnPos)) {
+    const k = Number(lvlKey);
+    s.p42.furnPos[k] = objOr(s.p42.furnPos[k], {});
+  }
+  for (const lvlKey of Object.keys(s.p42.furnDir)) {
+    const k = Number(lvlKey);
+    s.p42.furnDir[k] = objOr(s.p42.furnDir[k], {});
+  }
   const houseLv = (s.p43.done.house ?? 0) >= 1 ? 2 : 1;
   const p420Rec = s.p420 as unknown as Record<string, unknown>;
   const legacyFurn = p420Rec.furnPos;
   if (legacyFurn && typeof legacyFurn === 'object' && !Array.isArray(legacyFurn)) {
-    const posLvl = (s.p42.furnPos[houseLv] = s.p42.furnPos[houseLv] ?? {});
-    const dirLvl = (s.p42.furnDir[houseLv] = s.p42.furnDir[houseLv] ?? {});
+    const posLvl: Record<string, [number, number]> = (s.p42.furnPos[houseLv] = objOr<Record<string, [number, number]>>(
+      s.p42.furnPos[houseLv],
+      {}
+    ));
+    const dirLvl: Record<string, 'front' | 'back' | 'left' | 'right'> = (s.p42.furnDir[houseLv] = objOr<
+      Record<string, 'front' | 'back' | 'left' | 'right'>
+    >(s.p42.furnDir[houseLv], {}));
     for (const [id, val] of Object.entries(legacyFurn as Record<string, unknown>)) {
       if (val && typeof val === 'object' && !Array.isArray(val)) {
         const entry = val as Record<string, unknown>;

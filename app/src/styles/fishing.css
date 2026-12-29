@@ -500,7 +500,7 @@
   cursor: pointer;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 520px), (max-height: 440px) {
   .f-sp-ring-box {
     width: 42px;
     height: 42px;
@@ -518,3 +518,11 @@
     padding: 1px 5px;
   }
 }
+
+@media (max-height: 440px) {
+  #fCatchCard {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+}
+

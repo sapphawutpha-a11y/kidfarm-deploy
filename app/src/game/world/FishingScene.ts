@@ -249,6 +249,31 @@ export class FishingScene extends Phaser.Scene {
   private loadCompleteHandler: (() => void) | null = null;
   private loadErrorHandler: (() => void) | null = null;
 
+  // Cached HUD DOM refs populated once in mountHud() to avoid ~1,080 querySelector/sec at 60 FPS
+  private hudRefs: {
+    castRadar: HTMLDivElement | null;
+    castNeedle: HTMLElement | null;
+    castFill: HTMLElement | null;
+    reelLine: HTMLDivElement | null;
+    reelFill: HTMLElement | null;
+    swipeGuide: HTMLDivElement | null;
+    skillBtns: (HTMLButtonElement | null)[];
+    skillArcs: (SVGCircleElement | null)[];
+    skillEns: (HTMLElement | null)[];
+    reelWrap: HTMLDivElement | null;
+    tenSvg: SVGSVGElement | null;
+    tenArc: SVGCircleElement | null;
+    guardTick: SVGLineElement | null;
+    knob: HTMLElement | null;
+    reelBtn: HTMLButtonElement | null;
+    reelDial: SVGElement | null;
+    reelCrank: SVGElement | null;
+    castIcon: SVGElement | null;
+    dbg: HTMLDivElement | null;
+  } | null = null;
+  private lastSkillEnText = ['', '', ''];
+  private lastReelStyleKey = '';
+
   constructor() {
     super({ key: 'FishingScene', active: false });
   }
@@ -530,14 +555,22 @@ export class FishingScene extends Phaser.Scene {
 
     // Anchor minimalist skill medallion badges cleanly ABOVE each cheering Berry spirit's head!
     if (this.hudEl) {
-      const badgeHalfW = width <= 520 ? 26 : 30;
-      const badgeH = width <= 520 ? 64 : 70;
+      const compact = width <= 520 || height <= 440;
+      const badgeHalfW = compact ? 24 : 30;
+      const badgeW = badgeHalfW * 2;
+      const badgeH = compact ? 60 : 70;
+      const minStep = compact ? 50 : 62;
+      let prevX = -Infinity;
       for (let i = 0; i < 3; i++) {
-        const btn = this.hudEl.querySelector<HTMLButtonElement>(`#fSkill${i + 1}`);
+        const btn = this.hudRefs?.skillBtns[i] ?? this.hudEl.querySelector<HTMLButtonElement>(`#fSkill${i + 1}`);
         if (!btn) continue;
         const pos = spiritPositions[i];
         if (!pos) continue;
-        const x = Math.max(8, Math.min(width - badgeHalfW * 2 - 8, Math.round(pos.sx - badgeHalfW)));
+        let x = Math.max(8, Math.min(width - badgeW - 8, Math.round(pos.sx - badgeHalfW)));
+        if (prevX !== -Infinity && x < prevX + minStep) {
+          x = Math.min(width - badgeW - 8, prevX + minStep);
+        }
+        prevX = x;
         const y = Math.max(66, Math.round(pos.headY - badgeH - 4));
         btn.style.transform = `translate3d(${x}px, ${y}px, 0)`;
       }
@@ -1441,19 +1474,53 @@ export class FishingScene extends Phaser.Scene {
       reelBtn.addEventListener('lostpointercapture', onEnd);
     }
 
-    // Bind 3 On-Spirit Active Skill Badges
+    // Bind 3 On-Spirit Active Skill Badges (pointerdown for zero-latency touch/mouse + keyboard click a11y)
     for (const slot of [1, 2, 3] as const) {
-      el.querySelector(`#fSkill${slot}`)?.addEventListener('pointerdown', e => {
+      const btn = el.querySelector<HTMLButtonElement>(`#fSkill${slot}`);
+      if (!btn) continue;
+      btn.addEventListener('pointerdown', e => {
         e.preventDefault();
         e.stopPropagation();
         this.handleSkill(slot);
       });
+      btn.addEventListener('click', e => {
+        // Only activate via keyboard (Enter/Space) when detail === 0 so pointerdown never double-fires
+        if (e.detail === 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.handleSkill(slot);
+        }
+      });
     }
+
+    this.hudRefs = {
+      castRadar: el.querySelector<HTMLDivElement>('#fCastRadar'),
+      castNeedle: el.querySelector<HTMLElement>('#fCastNeedle'),
+      castFill: el.querySelector<HTMLElement>('#fCastFill'),
+      reelLine: el.querySelector<HTMLDivElement>('#fReelLine'),
+      reelFill: el.querySelector<HTMLDivElement>('#fReelFill'),
+      swipeGuide: el.querySelector<HTMLDivElement>('#fSwipeGuide'),
+      skillBtns: [1, 2, 3].map(s => el.querySelector<HTMLButtonElement>(`#fSkill${s}`)),
+      skillArcs: [1, 2, 3].map(s => el.querySelector<SVGCircleElement>(`#fSkillArc${s}`)),
+      skillEns: [1, 2, 3].map(s => el.querySelector<HTMLElement>(`#fSkillEn${s}`)),
+      reelWrap: el.querySelector<HTMLDivElement>('#fReelWrap'),
+      tenSvg: el.querySelector<SVGSVGElement>('#fTensionSvg'),
+      tenArc: el.querySelector<SVGCircleElement>('#fTensionArc'),
+      guardTick: el.querySelector<SVGLineElement>('#fGuardTick'),
+      knob: el.querySelector<HTMLElement>('#fDragKnob'),
+      reelBtn: el.querySelector<HTMLButtonElement>('#fReelBtn'),
+      reelDial: el.querySelector<SVGElement>('#fReelDial'),
+      reelCrank: el.querySelector<SVGElement>('#fReelCrank'),
+      castIcon: el.querySelector<SVGElement>('#fCastIcon'),
+      dbg: el.querySelector<HTMLDivElement>('#fDbgPanel'),
+    };
+    this.lastSkillEnText = ['', '', ''];
+    this.lastReelStyleKey = '';
   }
 
   private updateLiveHud(snap: DeepSeaSnapshot, fishScreenX: number, fishScreenY: number): void {
-    const el = this.hudEl;
-    if (!el) return;
+    const refs = this.hudRefs;
+    if (!refs) return;
 
     const fighting = snap.state === 'FIGHT';
     const danger = fighting && snap.tension > GAME_CONFIG.FIGHT.DANGER_MIN;
@@ -1469,22 +1536,19 @@ export class FishingScene extends Phaser.Scene {
             : THAI_COZY_PALETTE.mintAccent;
 
     // 1. Right-Edge Tall Vertical Cast Radar (bottom 0% -> top 100%, ONLY while holding reel to aim)
-    const castRadar = el.querySelector<HTMLDivElement>('#fCastRadar');
+    const { castRadar, castNeedle, castFill } = refs;
     if (castRadar) {
       const aiming = snap.state === 'CAST' && snap.castSubPhase === 'AIM';
       castRadar.style.display = aiming ? 'block' : 'none';
       if (aiming) {
         const pctStr = `${(snap.castPower * 100).toFixed(1)}%`;
-        const needle = castRadar.querySelector<HTMLElement>('#fCastNeedle');
-        if (needle) needle.style.bottom = pctStr;
-        const fill = castRadar.querySelector<HTMLElement>('#fCastFill');
-        if (fill) fill.style.height = pctStr;
+        if (castNeedle) castNeedle.style.bottom = pctStr;
+        if (castFill) castFill.style.height = pctStr;
       }
     }
 
     // 2. Right-Edge Tall Vertical Teak Dynamic Reel Gauge (contracts IN toward vertical center while reeling)
-    const reelLine = el.querySelector<HTMLDivElement>('#fReelLine');
-    const reelFill = el.querySelector<HTMLDivElement>('#fReelFill');
+    const { reelLine, reelFill } = refs;
     if (reelLine && reelFill) {
       const showLine =
         (fighting && !!snap.fishId) ||
@@ -1505,7 +1569,7 @@ export class FishingScene extends Phaser.Scene {
     }
 
     // 3. Phase 6.1.0: 1.7x Larger Non-Obscuring Airborne Jump-Counter 8-Way Swipe Arrow (164x56px!)
-    const guide = el.querySelector<HTMLDivElement>('#fSwipeGuide');
+    const guide = refs.swipeGuide;
     if (guide) {
       const showGuide = fighting && (snap.fishBehavior === 'JUMPING' || snap.fishBehavior === 'JUMP_TELEGRAPH');
       if (showGuide) {
@@ -1561,9 +1625,8 @@ export class FishingScene extends Phaser.Scene {
     const s = this.initData.getState();
     const skillCost = GAME_CONFIG.SKILLS.SPIRIT_ENERGY_COST;
     for (let i = 0; i < 3; i++) {
-      const slot = i + 1;
       const unlocked = i < snap.activeSkillCount && i < this.boatSpiritSprites.length;
-      const btn = el.querySelector<HTMLButtonElement>(`#fSkill${slot}`);
+      const btn = refs.skillBtns[i];
       if (!btn) continue;
       btn.style.display = unlocked ? 'flex' : 'none';
       if (!unlocked) continue;
@@ -1574,26 +1637,23 @@ export class FishingScene extends Phaser.Scene {
       const tired = spEn < skillCost;
       const ready = fighting && pct >= 100 && !tired;
 
-      const arc = el.querySelector<SVGCircleElement>(`#fSkillArc${slot}`);
+      const arc = refs.skillArcs[i];
       if (arc) {
         arc.style.strokeDashoffset = (SKILL_RING_CIRC * (1 - pct / 100)).toFixed(2);
         arc.style.stroke = tired ? '#cf5248' : ready ? '#f0c456' : '#6db4ea';
       }
-      const enEl = el.querySelector<HTMLElement>(`#fSkillEn${slot}`);
-      if (enEl) {
-        enEl.textContent = `${spEn}⚡ -${skillCost}`;
+      const enEl = refs.skillEns[i];
+      const enTxt = `${spEn}⚡ -${skillCost}`;
+      if (enEl && this.lastSkillEnText[i] !== enTxt) {
+        this.lastSkillEnText[i] = enTxt;
+        enEl.textContent = enTxt;
       }
       btn.classList.toggle('is-ready', ready);
       btn.classList.toggle('is-tired', tired);
     }
 
     // 5. Warm Teak & Brass Rotary Winch Reel Button + Tension Ring
-    const reelWrap = el.querySelector<HTMLDivElement>('#fReelWrap');
-    const tenSvg = el.querySelector<SVGSVGElement>('#fTensionSvg');
-    const tenArc = el.querySelector<SVGCircleElement>('#fTensionArc');
-    const guardTick = el.querySelector<SVGLineElement>('#fGuardTick');
-    const knob = el.querySelector<HTMLElement>('#fDragKnob');
-    const reelBtn = el.querySelector<HTMLButtonElement>('#fReelBtn');
+    const { reelWrap, tenSvg, tenArc, guardTick, knob, reelBtn, reelDial, reelCrank, castIcon, dbg } = refs;
 
     if (knob) {
       knob.style.transform = `translate3d(${Math.round(this.dragKnobX)}px, ${Math.round(this.dragKnobY)}px, 0)`;
@@ -1601,9 +1661,6 @@ export class FishingScene extends Phaser.Scene {
 
     const castIdleOrAim = snap.state === 'CAST' && (snap.castSubPhase === 'IDLE' || snap.castSubPhase === 'AIM');
 
-    const reelDial = el.querySelector<SVGElement>('#fReelDial');
-    const reelCrank = el.querySelector<SVGElement>('#fReelCrank');
-    const castIcon = el.querySelector<SVGElement>('#fCastIcon');
     if (castIcon) castIcon.style.opacity = castIdleOrAim ? '0.96' : '0';
     if (reelDial) reelDial.style.opacity = castIdleOrAim ? '0.26' : '0.95';
     if (reelCrank) {
@@ -1622,23 +1679,22 @@ export class FishingScene extends Phaser.Scene {
 
     if (reelBtn) {
       const aiming = snap.state === 'CAST' && snap.castSubPhase === 'AIM';
-      reelBtn.style.transform = aiming || snap.reeling ? 'scale(0.95)' : 'scale(1)';
-      reelBtn.style.background = danger
-        ? 'radial-gradient(circle at 38% 32%,#cf5248 0%,#8c2d4c 70%,#4f1a28 100%)'
-        : guarded
-          ? 'radial-gradient(circle at 38% 32%,#6db4ea 0%,#247496 68%,#13324c 100%)'
-          : snap.reeling || aiming
-            ? 'radial-gradient(circle at 38% 32%,#cfa25c 0%,#a66d3f 56%,#5a351d 100%)'
-            : 'radial-gradient(circle at 38% 32%,#a66d3f 0%,#7d4d2c 55%,#5a351d 100%)';
-      reelBtn.style.borderColor = danger
-        ? '#f6a8c0'
-        : guarded
-          ? '#d9f4f2'
-          : '#3a2214';
+      const styleKey = `${danger ? 1 : 0}${guarded ? 1 : 0}${aiming || snap.reeling ? 1 : 0}`;
+      if (this.lastReelStyleKey !== styleKey) {
+        this.lastReelStyleKey = styleKey;
+        reelBtn.style.transform = aiming || snap.reeling ? 'scale(0.95)' : 'scale(1)';
+        reelBtn.style.background = danger
+          ? 'radial-gradient(circle at 38% 32%,#cf5248 0%,#8c2d4c 70%,#4f1a28 100%)'
+          : guarded
+            ? 'radial-gradient(circle at 38% 32%,#6db4ea 0%,#247496 68%,#13324c 100%)'
+            : snap.reeling || aiming
+              ? 'radial-gradient(circle at 38% 32%,#cfa25c 0%,#a66d3f 56%,#5a351d 100%)'
+              : 'radial-gradient(circle at 38% 32%,#a66d3f 0%,#7d4d2c 55%,#5a351d 100%)';
+        reelBtn.style.borderColor = danger ? '#f6a8c0' : guarded ? '#d9f4f2' : '#3a2214';
+      }
     }
 
     // 6. Dev Telemetry Panel (hidden by default; dev builds may toggle via F9)
-    const dbg = el.querySelector<HTMLDivElement>('#fDbgPanel');
     if (dbg) {
       dbg.style.display = this.debugOpen ? 'block' : 'none';
       if (this.debugOpen) {
@@ -2283,6 +2339,9 @@ export class FishingScene extends Phaser.Scene {
     if (this.winResizeHandler) { window.removeEventListener('resize', this.winResizeHandler); this.winResizeHandler = null; }
     this.hudEl?.remove();
     this.hudEl = null;
+    this.hudRefs = null;
+    this.lastSkillEnText = ['', '', ''];
+    this.lastReelStyleKey = '';
     this.topActionsEl?.remove();
     this.topActionsEl = null;
     this.sim = null;

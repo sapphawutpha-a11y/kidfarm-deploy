@@ -120,8 +120,9 @@ export function loadLocalRaw(): string | null {
   return safeGet(LOCAL_SLOT);
 }
 
-export function saveLocalRaw(json: string): void {
-  globalThis.localStorage.setItem(SAVE_PREFIX + LOCAL_SLOT, json);
+/** R6B-P2-14 fix: never throw unhandled QuotaExceededError; return boolean so callers can toast cleanly. */
+export function saveLocalRaw(json: string): boolean {
+  return safeSet(LOCAL_SLOT, json);
 }
 
 export function loadCloudCacheRaw(user: string): string | null {
@@ -129,9 +130,10 @@ export function loadCloudCacheRaw(user: string): string | null {
   return safeGet(cloudCacheSlot(user));
 }
 
-export function saveCloudCacheRaw(user: string, json: string): void {
-  if (!user) return;
-  globalThis.localStorage.setItem(SAVE_PREFIX + cloudCacheSlot(user), json);
+/** R6B-P2-14 fix: never throw unhandled QuotaExceededError; return boolean so callers keep syncing to cloud. */
+export function saveCloudCacheRaw(user: string, json: string): boolean {
+  if (!user) return false;
+  return safeSet(cloudCacheSlot(user), json);
 }
 
 export function removeCloudCache(user: string): void {
@@ -194,6 +196,8 @@ function writeIndex(list: AutoBackupMeta[]): void {
 /**
  * Snapshot a valid serialized save into the 3-slot Auto-Backup ring buffer.
  * Returns the created metadata entry, or null if json is empty/invalid or storage failed.
+ * R6B-P2-15 fix: preserves at least 1 valid recent backup under quota pressure and always
+ * persists the updated backup_history index so no stale IDs remain if eviction occurred.
  */
 export function pushAutoBackup(
   json: string | null | undefined,
@@ -214,14 +218,21 @@ export function pushAutoBackup(
     summary,
   };
 
-  // Write payload first; if storage quota is tight, evict oldest backup and retry.
+  // Write payload first; if storage quota is tight, evict oldest backups while keeping at least 1 valid backup safe.
   let stored = safeSet(AUTO_BACKUP_PREFIX + id, json);
-  while (!stored && list.length > 0) {
+  let evictedAny = false;
+  while (!stored && list.length > 1) {
     const evicted = list.pop();
-    if (evicted) safeDel(AUTO_BACKUP_PREFIX + evicted.id);
+    if (evicted) {
+      safeDel(AUTO_BACKUP_PREFIX + evicted.id);
+      evictedAny = true;
+    }
     stored = safeSet(AUTO_BACKUP_PREFIX + id, json);
   }
-  if (!stored) return null;
+  if (!stored) {
+    if (evictedAny) writeIndex(list);
+    return null;
+  }
 
   list.unshift(entry);
   while (list.length > MAX_AUTO_BACKUPS) {

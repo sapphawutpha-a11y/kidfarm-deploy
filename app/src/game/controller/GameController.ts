@@ -387,8 +387,12 @@ export class GameController {
       );
     };
     Cloud.onConflict = () => {
-      this.ui.toast(t('save_mgr.cloud_conflict_toast'), 'bad');
-      void this.openSaveManager(true);
+      // R6B-P1-01 fix: never hijack an active modal or trigger saveNow(true) 409 loop;
+      // pause auto-sync and show a non-intrusive toast with an inline button to open Save Manager when ready.
+      this.ui.toast(t('save_mgr.cloud_conflict_toast'), 'bad', undefined, {
+        label: t('save_mgr.btn'),
+        onClick: () => void this.openSaveManager(true, { skipSave: true }),
+      });
     };
     if (import.meta.env.DEV) {
       maybeInstallQaHook(this);
@@ -396,6 +400,27 @@ export class GameController {
   }
 
   private lastLocalCorrupt = false;
+  private checkedCorruptBoot = false;
+
+  /** R5-P2-06 fix: detect corrupt slot1 on startup, preserve it once, and auto-open Save Recovery modal. */
+  async checkCorruptLocalOnBoot(): Promise<boolean> {
+    if (this.checkedCorruptBoot || this.playing) return false;
+    this.checkedCorruptBoot = true;
+    const raw = loadLocalRaw();
+    if (!raw) return false;
+    try {
+      deserialize(raw);
+      return false;
+    } catch {
+      this.lastLocalCorrupt = true;
+      await this.saver.backupCorrupt('slot1');
+      await this.saver.remove('slot1');
+      this.ui.toast(t('save_corrupt_backup'), 'bad');
+      this.title.refreshIfVisible();
+      this.openCorruptRecoveryModal();
+      return true;
+    }
+  }
 
   setActiveSaveMode(mode: SaveMode): void {
     const effective: SaveMode = mode === 'cloud' && Cloud.user ? 'cloud' : 'local';
@@ -503,8 +528,8 @@ export class GameController {
     };
   }
 
-  async openSaveManager(refreshCloud = true): Promise<void> {
-    if (this.playing && this.s) {
+  async openSaveManager(refreshCloud = true, opts?: { skipSave?: boolean }): Promise<void> {
+    if (!opts?.skipSave && !Cloud.pausedByConflict && this.playing && this.s) {
       await this.saveNow(true);
     }
     await this.saveManager.open(refreshCloud);
@@ -532,12 +557,22 @@ export class GameController {
       /* offline: fall back to cache backup + queued push */
     }
     if (prevCloudRaw) pushAutoBackup(prevCloudRaw, 'cloud', 'copy_to_cloud');
-    saveCloudCacheRaw(user, localRaw);
+    // R6B-P2-13 / R6B-P1-01 fix: push FIRST, never mutate cloud_cache on 409 conflict/abort, and NEVER re-queue on conflict!
+    const res = await Cloud.push(localRaw, baseRev);
+    if (res.aborted) return false;
+    if (res.conflict) {
+      Cloud.pausedByConflict = true;
+      this.ui.toast(t('save_mgr.cloud_conflict_toast'), 'bad');
+      return false;
+    }
+    if (!saveCloudCacheRaw(user, localRaw)) {
+      this.ui.toast(t('sys.storage_full_save'), 'bad');
+    }
     this.lastCloudRaw = localRaw;
     this.lastCloudUser = user;
     this.lastCloudUpdatedAt = new Date().toISOString();
-    const res = await Cloud.push(localRaw, baseRev);
-    if (!res.ok && !res.aborted) {
+    if (!res.ok) {
+      Cloud.clearConflictPause();
       Cloud.queue(localRaw);
     }
     if (this.playing && this.activeSaveMode === 'cloud') {
@@ -582,7 +617,10 @@ export class GameController {
     }
     const prevLocal = loadLocalRaw();
     if (prevLocal) pushAutoBackup(prevLocal, 'local', 'copy_to_local');
-    saveLocalRaw(cloudRaw);
+    if (!saveLocalRaw(cloudRaw)) {
+      this.ui.toast(t('sys.storage_full_save'), 'bad');
+      return false;
+    }
     if (this.playing && this.activeSaveMode === 'local') {
       this.resume(parsed);
     }
@@ -603,7 +641,10 @@ export class GameController {
     if (target === 'local') {
       const prevLocal = loadLocalRaw();
       if (prevLocal) pushAutoBackup(prevLocal, 'local', 'restore');
-      saveLocalRaw(raw);
+      if (!saveLocalRaw(raw)) {
+        this.ui.toast(t('sys.storage_full_save'), 'bad');
+        return false;
+      }
       if (this.playing && this.activeSaveMode === 'local') {
         this.resume(parsed);
       }
@@ -629,12 +670,22 @@ export class GameController {
       /* offline fallback */
     }
     if (prevCloudRaw) pushAutoBackup(prevCloudRaw, 'cloud', 'restore');
-    saveCloudCacheRaw(user, raw);
+    // R6B-P2-13 / R6B-P1-01 fix: push FIRST, never mutate cloud_cache on 409 conflict/abort, never re-queue on conflict!
+    const res = await Cloud.push(raw, baseRev);
+    if (res.aborted) return false;
+    if (res.conflict) {
+      Cloud.pausedByConflict = true;
+      this.ui.toast(t('save_mgr.cloud_conflict_toast'), 'bad');
+      return false;
+    }
+    if (!saveCloudCacheRaw(user, raw)) {
+      this.ui.toast(t('sys.storage_full_save'), 'bad');
+    }
     this.lastCloudRaw = raw;
     this.lastCloudUser = user;
     this.lastCloudUpdatedAt = new Date().toISOString();
-    const res = await Cloud.push(raw, baseRev);
-    if (!res.ok && !res.aborted) {
+    if (!res.ok) {
+      Cloud.clearConflictPause();
       Cloud.queue(raw);
     }
     if (this.playing && this.activeSaveMode === 'cloud') {
@@ -675,26 +726,42 @@ export class GameController {
   private openCorruptRecoveryModal(): void {
     const th = isThai();
     const hasCloud = !!Cloud.user;
-    const hasBackups = listAutoBackups().length > 0;
-    const body = `<p class="note">${th
-      ? 'พบว่าไฟล์เซฟในเครื่องเสียหาย ระบบได้สำรองไฟล์เดิมไว้ให้แล้ว กรุณาเลือกวิธีดำเนินการต่อ:'
-      : 'Your local save file was corrupted. A backup copy was preserved. Choose how to recover:'}</p>`;
+    const backups = listAutoBackups();
+    const latestBackup = backups[0] ?? null;
+    const latestNote = latestBackup
+      ? `<p class="note">${esc(t('sys.corrupt_latest_backup', {
+          name: latestBackup.summary.name || (th ? 'ฟาร์ม' : 'Farm'),
+          day: String(latestBackup.summary.day),
+        }))}</p>`
+      : '';
+    const body = `<p class="note">${esc(t('sys.corrupt_recovery_desc'))}</p>${latestNote}`;
     const foot = `<div class="btnrow">
-      ${hasBackups ? `<button type="button" class="btn gold" id="recMgr">${esc(t('save_mgr.btn'))}</button>` : ''}
-      ${hasCloud ? `<button type="button" class="btn mint" id="recCloud">${th ? 'เล่นต่อจากคลาวด์' : 'Continue Cloud Save'}</button>` : ''}
-      <button type="button" class="btn sky" id="recImport">${th ? 'นำเข้าไฟล์เซฟ' : 'Import Save File'}</button>
-      <button type="button" class="btn pink" id="recNew">${th ? 'เริ่มเกมใหม่' : 'Start New Game'}</button>
+      ${latestBackup ? `<button type="button" class="btn gold" id="recLatest">${esc(t('sys.corrupt_restore_latest'))}</button>` : ''}
+      ${backups.length > 0 ? `<button type="button" class="btn mint" id="recMgr">${esc(t('save_mgr.btn'))}</button>` : ''}
+      ${hasCloud ? `<button type="button" class="btn mint" id="recCloud">${esc(t('save_mgr.continue_cloud'))}</button>` : ''}
+      <button type="button" class="btn sky" id="recImport">${esc(t('import'))}</button>
+      <button type="button" class="btn pink" id="recNew">${esc(t('new_game'))}</button>
     </div>`;
     const p = this.ui.modal({
-      title: th ? 'กู้คืนไฟล์เซฟ' : 'Save Recovery',
+      title: t('sys.corrupt_recovery_title'),
       body,
       foot,
       hideMoney: true,
     });
+    p?.querySelector('#recLatest')?.addEventListener('click', () => {
+      if (!latestBackup) return;
+      void this.restoreBackup(latestBackup.id, 'local').then(ok => {
+        if (!ok) return;
+        this.ui.closeModal(true);
+        this.lastLocalCorrupt = false;
+        this.ui.toast(t('save_mgr.restored'), 'good');
+        void this.continueLocal();
+      });
+    });
     p?.querySelector('#recMgr')?.addEventListener('click', () => {
       this.ui.closeModal(true);
       this.lastLocalCorrupt = false;
-      void this.openSaveManager(true);
+      void this.openSaveManager(true, { skipSave: true });
     });
     p?.querySelector('#recCloud')?.addEventListener('click', () => {
       this.ui.closeModal(true);
@@ -754,6 +821,7 @@ export class GameController {
       if (Cloud.epoch !== expectedEpoch || Cloud.user !== user) return;
       if (remote.ok && remote.data) {
         if (typeof remote.rev === 'number' && Number.isFinite(remote.rev)) Cloud.setRev(remote.rev);
+        Cloud.clearConflictPause();
         if (cacheRaw && cacheRaw !== remote.data) {
           pushAutoBackup(cacheRaw, 'cloud', 'cloud_sync');
         }
@@ -1244,8 +1312,10 @@ export class GameController {
     try {
       const json = serialize(this.s);
       if (this.activeSaveMode === 'cloud' && Cloud.user) {
-        // Phase 5.2.10: Cloud mode writes ONLY to per-account cloud cache + Cloud queue (NEVER touches Local slot1!)
-        saveCloudCacheRaw(Cloud.user, json);
+        // R6B-P2-13 fix: saveCloudCacheRaw quota failure is non-fatal so Cloud.queue(json) still runs!
+        if (!saveCloudCacheRaw(Cloud.user, json)) {
+          this.ui.toast(t('sys.storage_full_save'), 'bad');
+        }
         this.lastCloudRaw = json;
         this.lastCloudUser = Cloud.user;
         this.lastCloudUpdatedAt = new Date().toISOString();
@@ -1307,20 +1377,24 @@ export class GameController {
               if (r.ok && r.data) prevCloud = r.data;
             }).catch(() => null);
           }
+          // R5-P2-04 fix: check pausedByTab & Cloud.epoch BEFORE mutating cloud_cache or lastCloudRaw!
+          if (Cloud.pausedByTab) {
+            this.ui.toast(t('sys.import_cloud_paused'), 'bad');
+            return;
+          }
+          if (Cloud.epoch !== expectedEpoch || Cloud.user !== user) {
+            return;
+          }
           if (prevCloud) pushAutoBackup(prevCloud, 'cloud', 'import');
-          saveCloudCacheRaw(user, json);
+          if (!saveCloudCacheRaw(user, json)) {
+            this.ui.toast(t('sys.storage_full_save'), 'bad');
+          }
           this.lastCloudRaw = json;
           this.lastCloudUser = user;
           this.lastCloudUpdatedAt = new Date().toISOString();
-          if (Cloud.pausedByTab) {
-            this.ui.toast(
-              t('sys.import_cloud_paused'),
-              'bad'
-            );
-          } else if (Cloud.epoch === expectedEpoch && Cloud.user === user) {
-            Cloud.queue(json);
-            this.ui.toast(t('save_mgr.imported_cloud'), 'good');
-          }
+          Cloud.clearConflictPause();
+          Cloud.queue(json);
+          this.ui.toast(t('save_mgr.imported_cloud'), 'good');
         } else {
           const prevLocal = loadLocalRaw();
           if (prevLocal) pushAutoBackup(prevLocal, 'local', 'import');

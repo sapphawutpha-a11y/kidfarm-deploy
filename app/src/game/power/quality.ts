@@ -187,12 +187,16 @@ export class AdaptiveQualityController {
     const sorted = this.samples.slice().sort((a, b) => a - b);
     const p90 = sorted[Math.floor(sorted.length * 0.9)];
 
-    // Dynamic frame-budget thresholds (tolerant against transient GC/modal bumps)
+    // Dynamic frame-budget thresholds (tolerant against transient GC/modal bumps).
+    // R6B-P3-22 fix: when upgrading from a 30 FPS-capped tier (Tier 1) back to an uncapped 60 FPS tier (Tier 2),
+    // require real headroom below 33.3ms (~30 FPS steady state) so 30 FPS devices never ping-pong 30<->60!
     const budgetMs = 1000 / Math.max(28, targetFps);
     const downAvg = budgetMs * 1.4;
     const downP90 = budgetMs * 1.85;
-    const upAvg = budgetMs * 1.1;
-    const upP90 = budgetMs * 1.25;
+    const nextTier = Math.min(3, this.tier + 1) as QualityTier;
+    const crossingTo60 = this.getProfile().worldFpsCap === 30 && QUALITY_PROFILES[nextTier].worldFpsCap === null;
+    const upAvg = crossingTo60 ? budgetMs * 0.96 : budgetMs * 1.1;
+    const upP90 = crossingTo60 ? budgetMs * 1.02 : budgetMs * 1.25;
 
     if ((avg > downAvg || p90 > downP90) && this.tier > 0 && now - this.lastChangeAtMs >= DOWNGRADE_COOLDOWN_MS) {
       this.tier = (this.tier - 1) as QualityTier;
@@ -206,11 +210,12 @@ export class AdaptiveQualityController {
       avg < upAvg &&
       p90 < upP90 &&
       !this.mainThreadWarn &&
+      (!crossingTo60 || mainThreadMs <= 10) &&
       this.tier < 3 &&
       this.upgradesThisSession < MAX_UPGRADES_PER_SESSION &&
       now - this.lastChangeAtMs >= UPGRADE_COOLDOWN_MS
     ) {
-      this.tier = (this.tier + 1) as QualityTier;
+      this.tier = nextTier;
       this.upgradesThisSession++;
       this.lastChangeAtMs = now;
       this.samples = [];

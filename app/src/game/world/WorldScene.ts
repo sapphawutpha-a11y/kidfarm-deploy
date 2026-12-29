@@ -1544,7 +1544,10 @@ export class WorldScene extends Phaser.Scene {
     }
     for (const im of this.dirtSprites) im.destroy();
     this.dirtSprites = [];
-    for (const fx of this.dirtFxObjs) fx.destroy();
+    for (const fx of this.dirtFxObjs) {
+      this.tweens.killTweensOf(fx);
+      fx.destroy();
+    }
     this.dirtFxObjs = [];
     if (this.room === 'coop' && s.coop.clean < 90 && (this.hasTex('coop_dirt_0') || this.hasTex('dirt'))) {
       const nDirt = s.coop.clean < 45 ? 6 : s.coop.clean < 70 ? 4 : 2;

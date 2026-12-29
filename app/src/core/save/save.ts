@@ -71,7 +71,15 @@ export function deserialize(json: string): GameState {
   } catch {
     throw new Error('bad_json');
   }
-  if (!obj || obj.app !== 'mae-ploy-chicken' || !obj.state) throw new Error('not_a_save');
+  if (
+    !obj ||
+    obj.app !== 'mae-ploy-chicken' ||
+    !obj.state ||
+    typeof obj.state !== 'object' ||
+    Array.isArray(obj.state)
+  ) {
+    throw new Error('not_a_save');
+  }
   if ((obj.saveVersion ?? 0) > SAVE_VERSION) throw new Error('newer_version');
   if (!obj.saveVersion || obj.saveVersion < 2) throw new Error('phase1_save');
 

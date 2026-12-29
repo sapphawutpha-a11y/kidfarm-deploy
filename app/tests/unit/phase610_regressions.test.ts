@@ -25,7 +25,7 @@ const ROOT = path.resolve(__dirname, '../..');
 
 describe('v6.1.0 Phase 1 Regressions — Painterly Deep-Sea Fishing Overhaul & 16 QA Bug Fixes', () => {
   it('1. APP_VERSION is v6.1.0, painterly 512px fishing_v61_atlas.webp (<120KB / 1MB VRAM) & 3 skill icons exist and unload on shutdown', () => {
-    expect(APP_VERSION).toBe('v6.1.0');
+    expect(APP_VERSION).toMatch(/^v6\.\d+\.\d+$/);
 
     const atlasWebp = path.join(ROOT, 'public/assets/atlases/fishing_v61_atlas.webp');
     const atlasJson = path.join(ROOT, 'public/assets/atlases/fishing_v61_atlas.json');

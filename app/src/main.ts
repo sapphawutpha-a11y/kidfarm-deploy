@@ -15,7 +15,7 @@ import { GameController } from './game';
 function start(): void {
   const ctl = new GameController();
   ctl.init();
-  ctl.title.show();
+  void ctl.title.show().then(() => ctl.checkCorruptLocalOnBoot());
 
   const hot = (import.meta as unknown as { hot?: { dispose: (fn: () => void) => void } }).hot;
   hot?.dispose(() => ctl.destroy());

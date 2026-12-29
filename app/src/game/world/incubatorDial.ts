@@ -371,3 +371,25 @@ export function ensureIncubatorDialTexture(scene: Phaser.Scene, summary: Incubat
   tex.setFilter(FILTER_NEAREST);
   return key;
 }
+
+export const INCUBATOR_DIAL_TEX_PREFIX = 'inc_dial_v3_';
+
+/** R6B-P3-21 fix: remove stale incubator dial canvas textures from Phaser TextureManager. */
+export function cleanupIncubatorDialTextures(scene: Phaser.Scene, keepKey?: string): number {
+  let removed = 0;
+  try {
+    const keys = scene.textures.getTextureKeys();
+    for (const k of keys) {
+      if (k.startsWith(INCUBATOR_DIAL_TEX_PREFIX) && k !== keepKey) {
+        if (scene.textures.exists(k)) {
+          scene.textures.remove(k);
+          removed++;
+        }
+      }
+    }
+  } catch {
+    /* ignore in headless/mocked scenes */
+  }
+  return removed;
+}
+
