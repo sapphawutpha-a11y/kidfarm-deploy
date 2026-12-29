@@ -25,7 +25,7 @@ export const HEALTH = {
 //   Leghorn (1,500 THB, noRest: true): egg 75 * 3 (S) * 0.80 = ~180 THB/hen/day
 //   Silkie  (2,500 THB, 1-day rest):   egg 180 * 3 (S) * 0.72 / (1 + 0.72) = ~226 THB/hen/day
 export const BREEDS: Record<BreedId, BreedDef> = {
-  native:  { price: 800,  egg: 60,  layRate: 0.7,  love: 1.0, sick: 0.01,  life: 336, color: 'native',  shop: true },
+  native:  { price: 800,  egg: 78,  layRate: 0.7,  love: 1.0, sick: 0.01,  life: 336, color: 'native',  shop: true },
   leghorn: { price: 1500, egg: 75,  layRate: 0.8,  love: 0.9, sick: 0.04,  life: 224, color: 'leghorn', shop: true, noRest: true },
   rir:     { price: 1300, egg: 85,  layRate: 0.8,  love: 1.0, sick: 0.025, life: 280, color: 'rir',     shop: true },
   silkie:  { price: 2500, egg: 180, layRate: 0.72, love: 1.5, sick: 0.03,  life: 336, color: 'silkie',  shop: true },

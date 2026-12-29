@@ -44,7 +44,8 @@ export function rollLuck(s: GameState): number {
 }
 
 export function luckOf(s: GameState): number {
-  return s.luck ? s.luck.today : 0;
+  const base = s.luck ? s.luck.today : 0;
+  return activeFoodBuff(s) === 'luck' ? Math.min(3, base + 1) : base;
 }
 
 export function sickLuckMult(s: GameState): number {
@@ -167,4 +168,34 @@ export function useStamina(s: GameState, tool: string): boolean {
   if (s.player.stamina < cost) return false;
   s.player.stamina -= cost;
   return true;
+}
+
+/** Returns today's active dish buff ('speed' | 'luck'), or null if none/expired. */
+export function activeFoodBuff(s: GameState): 'speed' | 'luck' | null {
+  const fb = s.flags?.foodBuff;
+  if (!fb || fb.day !== s.time.day) return null;
+  return fb.kind === 'speed' || fb.kind === 'luck' ? fb.kind : null;
+}
+
+/** Combined foot movement multiplier from speed dishes (+12%) & restored village bridge/paths (+12%). */
+export function playerWalkSpeedMult(s: GameState, room: string): number {
+  let mult = 1;
+  if (activeFoodBuff(s) === 'speed') mult += 0.12;
+  if (room === 'out' && s.p50?.prestige?.prestige_monument) mult += 0.12;
+  return mult;
+}
+
+/**
+ * Phase 5 (v6.0.0) Weekly Village Social Gatherings (post-shop-hours, fair weather):
+ *  - Friday 18:00-20:30: Evening supper circle outside Maprang's Kitchen
+ *  - Sunday 18:00-20:30: Grand Rain Tree Plaza & Riverside Market evening mingle
+ */
+export function getVillageGathering(s: GameState): 'friday_supper' | 'sunday_plaza' | null {
+  if (s.weather.today === 'rain' || s.weather.today === 'storm') return null;
+  const h = (((s.time.min % 1440) + 1440) % 1440) / 60;
+  if (h < 18 || h >= 20.5) return null;
+  const wd = weekdayOf(s.time.day);
+  if (wd === 4) return 'friday_supper';
+  if (wd === 6) return 'sunday_plaza';
+  return null;
 }

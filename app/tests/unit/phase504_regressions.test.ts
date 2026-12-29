@@ -15,7 +15,7 @@ import { APP_VERSION } from '../../src/ui/uiManager';
 
 describe('Phase 5.04 (R9/R10) Regressions', () => {
   it('version is valid v5.x semver', () => {
-    expect(APP_VERSION).toMatch(/^v5\.\d+\.\d+$/);
+    expect(APP_VERSION).toMatch(/^v[56]\.\d+\.\d+$/);
   });
 
   it('R10-01/R10-06/R10-20: deserialize sanitizes __proto__, null sub-objects, invalid spirits, and OOB numbers', () => {

@@ -43,7 +43,7 @@ describe('v5.6.0 Phase 4 Regressions — Organic Thai Map, 9 Distinct Interiors 
   });
 
   it('1. APP_VERSION is v5.6.x, SAVE_VERSION is 3, and Phase 3 ground pixel audit stays clean', () => {
-    expect(APP_VERSION).toMatch(/^v5\.6\.\d+$/);
+    expect(APP_VERSION).toMatch(/^v(5\.6|6\.\d+)\.\d+$/);
     expect(SAVE_VERSION).toBe(3);
 
     const gcSrc = fs.readFileSync(path.join(ROOT, 'src/game/world/groundCompositor.ts'), 'utf-8');

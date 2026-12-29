@@ -51,7 +51,15 @@ export const CHAPTERS: ReadonlyArray<{ id: string; check: (s: GameStateRef) => b
 export const COLLECTION_TABS: ReadonlyArray<{ id: string; items: readonly string[] }> = [
   { id: 'eggs',    items: ['eggC', 'eggB', 'eggA', 'eggS', 'eggG'] },
   { id: 'fish',    items: Object.keys(FISH).map(k => `fish_${k}`) },
-  { id: 'crops',   items: ['crop_morning_glory', 'crop_corn', 'crop_pumpkin'] },
+  {
+    id: 'crops',
+    items: [
+      'crop_morning_glory', 'crop_corn', 'crop_pumpkin',
+      'crop_chili', 'crop_holy_basil', 'crop_tomato',
+      'crop_watermelon', 'crop_jasmine_rice', 'crop_lemongrass',
+      'crop_cabbage', 'crop_strawberry', 'crop_garlic',
+    ],
+  },
   { id: 'produce', items: ['forage_mango', 'forage_mangosteen', 'forage_durian', 'forage_strawberry', 'forage_tomato', 'forage_chili'] },
   { id: 'ores',    items: ['stone', 'ore_copper', 'ore_silver', 'ore_gold', 'gem_ruby', 'gem_sapphire', 'gem_moon'] },
   { id: 'forage',  items: ['forage_hed_khon', 'forage_hed_fang', 'forage_bamboo', 'forage_honey', 'forage_hed_linzhi', 'forage_truffle'] },
@@ -74,7 +82,7 @@ export const RACE_TIERS: readonly RaceTierDef[] = [
 ];
 
 export const RACE_BREED: Record<string, number> = {
-  native: 1.0,
+  native: 1.15,
   leghorn: 1.08,
   rir: 1.03,
   silkie: 0.92,

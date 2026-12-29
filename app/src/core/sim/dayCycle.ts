@@ -168,13 +168,26 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
     report.push({ key: 'rpt_pet_dog', p: {} });
   }
 
+  // Phase 5 (v6.0.0): Golden chicken legendary aura gently lifts coop-mates' morale & health each morning
+  const hasGoldenAura = alive.some(c => c.breed === 'golden' && !c.sick);
+  if (hasGoldenAura && alive.length > 1) {
+    for (const c of alive) {
+      if (c.breed !== 'golden' && !c.sick) {
+        c.aff = clamp(c.aff + 10, 0, 1000);
+        c.health = clamp(c.health + 5, 0, 100);
+      }
+    }
+  }
+
   for (const c of alive) {
     const b = BREEDS[c.breed];
     const outside = isOutside(s, c);
-    const outsideBad = outside && isBadWeather(today);
+    // Phase 5 (v6.0.0): Native Thai chickens are rain-hardy (light tropical rain never harms them outdoors)
+    const rainProtected = c.breed === 'native' && today === 'rain';
+    const outsideBad = outside && isBadWeather(today) && !rainProtected;
     let fed = false;
     let grazed = false;
-    if (outside && grazeOk) {
+    if (outside && (grazeOk || rainProtected)) {
       fed = true;
       grazed = true;
     } else if (trough > 0) {
@@ -256,6 +269,10 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
         const h = hearts(c);
         let grade = h >= 8 && c.health >= 80 ? 'S' : h >= 5 ? 'A' : h >= 2 ? 'B' : 'C';
         if (preLuck > 0 && grade !== 'S' && rand(s) < 0.05 * preLuck) {
+          grade = GRADES[GRADES.indexOf(grade as (typeof GRADES)[number]) + 1];
+        }
+        // Phase 5 (v6.0.0): Leghorn clean-coop positive bonus (+25% chance to bump grade when coop >= 80%)
+        if (c.breed === 'leghorn' && s.coop.clean >= 80 && grade !== 'S' && rand(s) < 0.25) {
           grade = GRADES[GRADES.indexOf(grade as (typeof GRADES)[number]) + 1];
         }
         layQueue.push({
@@ -517,6 +534,15 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
   for (const id of carpDoneToday) report.push({ key: 'rpt_carp_done', p: { item: `carp_${id}` } });
   syncCoopLevel(s);
 
+  // 13b) Phase 5 (v6.0.0): Mae Ploy's Homestay (prestige_estate) villager morning gift every 3 days
+  if (s.p50?.prestige?.prestige_estate && s.time.day % 3 === 0 && s.flags.homestayGiftDay !== s.time.day) {
+    const giftPool = ['forage_honey', 'forage_mango', 'forage_bamboo', 'crop_jasmine_rice'] as const;
+    const giftKey = pick(s, giftPool);
+    grantItem(s, giftKey, 1, { allowOverflow: true });
+    s.flags.homestayGiftDay = s.time.day;
+    report.push({ key: 'rpt_homestay_gift', p: { item: giftKey } });
+  }
+
   // 14) Enforce bag overflow -> chest
   const moved = enforceBag(s);
   if (moved.length) report.push({ key: 'rpt_bag_overflow', p: { n: moved.length } });
@@ -566,6 +592,7 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
     'rpt_born',
     'rpt_hatch',
     'rpt_hatch_golden',
+    'rpt_homestay_gift',
   ]);
   const nonShip = report.filter(x => x.key !== 'rpt_ship_item');
   const priorityRows = nonShip.filter(x => PRIORITY_KEYS.has(x.key));
@@ -574,4 +601,24 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
   const shipRows = report.filter(x => x.key === 'rpt_ship_item');
   s.p45.lastReport = [...summaryRows, ...shipRows].map(x => ({ key: x.key, p: { ...x.p } }));
   return report;
+}
+
+/**
+ * Phase 5 (v6.0.0) Micro-Delight: high-heart pets (happy >= 50) bring a small
+ * daily keepsake (shell, mushroom, herb, or bamboo) when greeted in the evening!
+ */
+export function claimHighHeartPetGift(s: GameState, kind: 'cat' | 'dog'): { ok: boolean; item?: string } {
+  const pet = s.p3?.pets?.[kind];
+  if (!pet || s.flags.petGiftDay === s.time.day) return { ok: false };
+  const happy = s.p42?.pets?.[kind]?.happy ?? 0;
+  if (happy < 50) return { ok: false };
+  const pool =
+    kind === 'cat'
+      ? (['shell_clam', 'shell_cockle', 'forage_hed_fang', 'forage_bamboo'] as const)
+      : (['forage_bamboo', 'forage_hed_khon', 'shell_scallop', 'forage_honey'] as const);
+  const item = pick(s, pool);
+  const g = grantItem(s, item, 1, { allowOverflow: true });
+  if (!g.ok) return { ok: false };
+  s.flags.petGiftDay = s.time.day;
+  return { ok: true, item };
 }

@@ -27,7 +27,7 @@ function collectStrings(obj: unknown, out: string[] = []): string[] {
 
 describe('v5.3.0 Phase 1 Regressions — Thai Copy Polish, WebAudio Foley/Ducking & DEV Gates', () => {
   it('1. APP_VERSION is v5.x and TH dictionary contains zero em-dashes (—)', () => {
-    expect(APP_VERSION).toMatch(/^v5\.\d+\.\d+$/);
+    expect(APP_VERSION).toMatch(/^v[56]\.\d+\.\d+$/);
     const allThai = collectStrings(TH);
     const withEmDash = allThai.filter(s => s.includes('—'));
     expect(withEmDash).toEqual([]);

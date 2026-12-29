@@ -11,7 +11,19 @@ export type LivestockKind = 'cow' | 'sheep';
 export type PetKind = 'cat' | 'dog';
 export type SpiritType = 'hom' | 'niao' | 'berry';
 export type SpiritJob = 'water' | 'fish';
-export type CropId = 'morning_glory' | 'corn' | 'pumpkin';
+export type CropId =
+  | 'morning_glory'
+  | 'corn'
+  | 'pumpkin'
+  | 'chili'
+  | 'holy_basil'
+  | 'tomato'
+  | 'watermelon'
+  | 'jasmine_rice'
+  | 'lemongrass'
+  | 'cabbage'
+  | 'strawberry'
+  | 'garlic';
 export type OrchardTreeId = 'mango' | 'durian' | 'mangosteen';
 export type ToolId = 'hand' | 'hoe' | 'can' | 'seed' | 'feed' | 'medicine' | 'broom' | 'rod' | 'hammer';
 export type UpgradableToolId = 'hoe' | 'can' | 'rod' | 'hammer';
@@ -172,11 +184,14 @@ export interface RockDef {
   minFloor: number;
 }
 
+export type FoodBuffKind = 'speed' | 'luck';
+
 export interface RecipeDef {
   ing: Record<string, number>;
   stamina: number;
   sell: number;
   learn: number;
+  buff?: FoodBuffKind;
 }
 
 export interface CraftDef {

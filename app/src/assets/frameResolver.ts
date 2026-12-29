@@ -29,6 +29,9 @@ export function preloadWorldAtlases(scene: Phaser.Scene): void {
   if (!scene.textures.exists('world_tileset')) {
     scene.load.image('world_tileset', `${base}world_tileset.webp`);
   }
+  if (!scene.textures.exists('thai_v6')) {
+    scene.load.atlas('thai_v6', `${base}thai_v6_atlas.webp`, `${base}thai_v6_atlas.json`);
+  }
 }
 
 export function atlasForKey(key: string): AtlasKey | null {

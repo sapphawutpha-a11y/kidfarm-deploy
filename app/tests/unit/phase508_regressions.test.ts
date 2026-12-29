@@ -12,7 +12,7 @@ import { APP_VERSION } from '../../src/ui/uiManager';
 
 describe('Phase 5.08 Regressions — Fishing UX & Side-Wall Calendar', () => {
   it('uses valid v5.x APP_VERSION', () => {
-    expect(APP_VERSION).toMatch(/^v5\.\d+\.\d+$/);
+    expect(APP_VERSION).toMatch(/^v[56]\.\d+\.\d+$/);
   });
 
   it('embeds perspective side-wall calendar texture in pack423', () => {

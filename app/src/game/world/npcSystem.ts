@@ -5,7 +5,7 @@
  *   L4  Fisher WORK_OFF behind hut counter
  *   L5  Vet nudged down below ceiling beam */
 import type Phaser from 'phaser';
-import { CARP_JOBS, NPC_HOURS, NPC_IDS, NPCS, weekdayOf, type AllNpcId, type GameState } from '../../core';
+import { CARP_JOBS, getVillageGathering, NPC_HOURS, NPC_IDS, NPCS, weekdayOf, type AllNpcId, type GameState } from '../../core';
 import { addImg, applyTex, hasFrame, WALK_FRAMES } from '../../assets';
 import { SHOP_LAYOUT_STD, SHOP_NPC_ROOM } from './interiors';
 import { findPath, roomAt, TS, type WorldMap } from './map';
@@ -66,6 +66,30 @@ export function computeNpcTarget(id: AllNpcId, s: GameState, map: WorldMap): Npc
   const wd = weekdayOf(s.time.day);
   const asleep = min >= 21 * 60 || min < 6 * 60;
   const storm = s.weather.today === 'rain' || s.weather.today === 'storm';
+
+  const gathering = !asleep && !storm ? getVillageGathering(s) : null;
+  if (gathering === 'friday_supper') {
+    const fridaySpots: Partial<Record<AllNpcId, [number, number]>> = {
+      cook: [38, 18],
+      pha: [37, 19],
+      vet: [39, 19],
+      carpenter: [40, 19],
+      smith: [36, 19],
+    };
+    const gs = fridaySpots[id];
+    if (gs) return { spot: gs, phase: 'leisure' };
+  }
+  if (gathering === 'sunday_plaza') {
+    const sundaySpots: Partial<Record<AllNpcId, [number, number]>> = {
+      pha: [41, 12],
+      cook: [43, 12],
+      vet: [40, 12],
+      rancher: [44, 12],
+      carpenter: [42, 13],
+    };
+    const gs = sundaySpots[id];
+    if (gs) return { spot: gs, phase: 'leisure' };
+  }
 
   if (id === 'pha') {
     if (asleep) return { spot: map.spots.pha_home ?? map.spots.pha_work, phase: 'sleep' };

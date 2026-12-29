@@ -86,11 +86,13 @@ export function giftPha(s: GameState, eggK: string): ActionResult {
   if (isStarred(s, `egg:${eggK}`)) return { ok: false, reason: 'starred' }; // Bug #12 fix!
   const e = parseEggKey(eggK);
   if (!e || !takeEgg(s, eggK, 1)) return { ok: false, reason: 'none' };
-  const rawGain = { C: 15, B: 25, A: 40, S: 80 }[e.grade] + (e.breed === 'golden' ? 100 : 0);
+  const baseGain = { C: 15, B: 25, A: 40, S: 80 }[e.grade] + (e.breed === 'golden' ? 100 : 0);
+  // Phase 5 (v6.0.0): Silkie silk eggs double NPC gift affection
+  const rawGain = e.breed === 'silkie' ? baseGain * 2 : baseGain;
   const gain = affGain(s, rawGain);
   p.aff = clamp(p.aff + gain, 0, 1000);
   p.giftedToday = true;
-  return { ok: true, gain };
+  return { ok: true, gain, silkieBonus: e.breed === 'silkie' };
 }
 
 export function giftNpc(s: GameState, id: AllNpcId, key: string): ActionResult {
@@ -101,10 +103,12 @@ export function giftNpc(s: GameState, id: AllNpcId, key: string): ActionResult {
   if (!isGiftable(key) || !invTake(s, key, 1)) return { ok: false, reason: 'none' };
   let r = giftReaction(id, key);
   if (key.startsWith('egg:golden|')) r = 'loved';
-  const gain = affGain(s, GIFT_AFF[r]);
+  const isSilkieEgg = key.startsWith('egg:silkie|');
+  const baseAff = GIFT_AFF[r] > 0 && isSilkieEgg ? GIFT_AFF[r] * 2 : GIFT_AFF[r];
+  const gain = affGain(s, baseAff);
   n.aff = clamp(n.aff + gain, 0, 1000);
   n.giftedToday = true;
-  return { ok: true, reaction: r, gain };
+  return { ok: true, reaction: r, gain, silkieBonus: isSilkieEgg };
 }
 
 export function craftRing(s: GameState): ActionResult {
@@ -201,19 +205,27 @@ export function sellFishToFisher(s: GameState, key: string, rawQty: number = 1):
 
 export function bless(s: GameState, key: string): ActionResult {
   if (s.blessDay === s.time.day) return { ok: false, reason: 'already' };
-  if (!(key.startsWith('crop_') || key.startsWith('dish_'))) return { ok: false, reason: 'offering' };
+  const isSilkieEgg = key.startsWith('egg:silkie|');
+  if (!(key.startsWith('crop_') || key.startsWith('dish_') || isSilkieEgg)) return { ok: false, reason: 'offering' };
   if (isStarred(s, key)) return { ok: false, reason: 'starred' }; // Bug #12 fix!
   if (!invTake(s, key, 1)) return { ok: false, reason: 'none' };
   s.blessDay = s.time.day;
+  const shrineRestored = !!s.p50?.prestige?.prestige_fountain;
+  const xpGain = 2 + (isSilkieEgg ? 2 : 0) + (shrineRestored ? 2 : 0);
   for (const sp of s.spirits) {
     sp.happy = 100;
-    sp.xp += 2;
+    sp.xp += xpGain;
     const th = BALANCE.SPIRIT_STAGE_XP;
     const target = sp.xp >= th[2] ? 2 : sp.xp >= th[1] ? 1 : 0;
     if (target > sp.stage && sp.happy >= 50) sp.stage = target;
   }
-  s.npc.phosop.aff = clamp(s.npc.phosop.aff + affGain(s, 20), 0, 1000);
-  return { ok: true, n: s.spirits.length };
+  if (isSilkieEgg) {
+    s.luck.today = clamp(s.luck.today + 1, -2, 2);
+    s.luck.known = true;
+  }
+  const phosopAff = 20 + (isSilkieEgg ? 15 : 0) + (shrineRestored ? 10 : 0);
+  s.npc.phosop.aff = clamp(s.npc.phosop.aff + affGain(s, phosopAff), 0, 1000);
+  return { ok: true, n: s.spirits.length, silkieBonus: isSilkieEgg, shrineRestored };
 }
 
 export function upgradeInfo(s: GameState, tool: UpgradableToolId) {

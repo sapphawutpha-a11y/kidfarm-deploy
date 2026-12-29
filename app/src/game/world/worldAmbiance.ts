@@ -2,9 +2,10 @@
  * Ports v4.36 game8.js:178-194,348-357 + world.js:292-317,1080-1106,1385-1393 + game4.js:71-116,157-183 + game12.js:90-94. */
 import Phaser from 'phaser';
 import { addImg, getFrameSize, hasFrame } from '../../assets';
-import { buildingStatus, CARP_JOBS, contestDay, isChickenFestDay, isFestivalDay, type GameState } from '../../core';
+import { buildingStatus, CARP_JOBS, contestDay, isChickenFestDay, isFestivalDay, weekdayOf, type GameState, type PrestigeId } from '../../core';
 import { isThai, t } from '../../i18n';
 import { isWater, nearestWalkable, roomAt, TS, type WorldMap } from './map';
+import { THAI_NATURE_SCALE, isThaiNatureKey } from './thaiNature';
 
 const SHOP_SIGNS: Array<[string, number, number]> = [
   ['shop',       35.9,  6.5],
@@ -79,9 +80,17 @@ interface BirdCritter {
   alpha: number;
 }
 
+interface RestorationProp {
+  project: PrestigeId;
+  weekendOnly?: boolean;
+  sp: Phaser.GameObjects.Image;
+  shadow: Phaser.GameObjects.Ellipse;
+}
+
 export class WorldAmbiance {
   private signs: SignEntry[] = [];
   private lanterns: Phaser.GameObjects.Image[] = [];
+  private restorationProps: RestorationProp[] = [];
   private festBunting: Phaser.GameObjects.Graphics | null = null;
   private scaffold: Phaser.GameObjects.Image | null = null;
   private butterflies: CritterFly[] = [];
@@ -99,6 +108,7 @@ export class WorldAmbiance {
     this.destroyAll();
     this.buildSigns();
     this.buildLanterns();
+    this.buildRestorationProps();
     this.buildFestivalDecor();
     this.buildScaffold();
     this.buildCritters();
@@ -193,6 +203,39 @@ export class WorldAmbiance {
         .setAlpha(0)
         .setVisible(false);
       this.lanterns.push(glow);
+    }
+  }
+
+  private buildRestorationProps(): void {
+    // Phase 5 (v6.0.0): Each Village Restoration project visibly enriches the outdoor countryside
+    const specs: ReadonlyArray<{ project: PrestigeId; key: string; tx: number; ty: number; weekendOnly?: boolean }> = [
+      // 1) Riverside Weekend Market (prestige_festival): market stalls by the village bridge on Sat/Sun & festivals
+      { project: 'prestige_festival', key: 'thai_market_stall', tx: 50.5, ty: 10.6, weekendOnly: true },
+      { project: 'prestige_festival', key: 'thai_market_stall', tx: 50.5, ty: 14.4, weekendOnly: true },
+      // 2) Village Botanical Garden (prestige_garden): blooming herbs & blossoms framing Grand Rain Tree Plaza
+      { project: 'prestige_garden', key: 'thai_herb_pots', tx: 39.2, ty: 10.6 },
+      { project: 'prestige_garden', key: 'thai_herb_pots', tx: 45.2, ty: 10.6 },
+      { project: 'prestige_garden', key: 'bushFlower', tx: 39.2, ty: 13.4 },
+      { project: 'prestige_garden', key: 'bushFlower', tx: 45.2, ty: 13.4 },
+      // 3) Restored Village Bridge & Walkways (prestige_monument): decorative planters flanking the river bridge
+      { project: 'prestige_monument', key: 'flowerPot', tx: 53.0, ty: 10.2 },
+      { project: 'prestige_monument', key: 'flowerPot', tx: 53.0, ty: 13.2 },
+      // 4) Restored Phosop Shrine (prestige_fountain): extra marigold garlands framing the shrine steps
+      { project: 'prestige_fountain', key: 'thai_garland_stand', tx: 63.5, ty: 26.2 },
+      { project: 'prestige_fountain', key: 'thai_garland_stand', tx: 69.5, ty: 26.2 },
+      // 5) Mae Ploy's Homestay (prestige_estate): cozy welcome herb & flower planters along homestead path
+      { project: 'prestige_estate', key: 'flowerPot', tx: 3.8, ty: 7.4 },
+      { project: 'prestige_estate', key: 'flowerPot', tx: 7.2, ty: 7.4 },
+    ];
+    for (const spec of specs) {
+      if (!hasFrame(this.scene, spec.key)) continue;
+      const x = spec.tx * TS + 8;
+      const y = spec.ty * TS + TS;
+      const sc = isThaiNatureKey(spec.key) ? THAI_NATURE_SCALE[spec.key] : 0.28;
+      const sp = addImg(this.scene, x, y, spec.key).setOrigin(0.5, 1).setScale(sc).setDepth(y).setVisible(false);
+      const sw = Math.max(10, sp.displayWidth * 0.65);
+      const shadow = this.scene.add.ellipse(x, y - 2, sw, 4.4, 0x241936, 0.22).setDepth(y - 2).setVisible(false);
+      this.restorationProps.push({ project: spec.project, weekendOnly: spec.weekendOnly, sp, shadow });
     }
   }
 
@@ -346,10 +389,22 @@ export class WorldAmbiance {
       }
     }
 
-    // Festival bunting in village square on festival/contest days (R5-P2 #23)
+    // Festival bunting in village square on festival/contest days & restored weekend market days
+    const wd = weekdayOf(s.time.day);
+    const isWeekend = wd === 5 || wd === 6;
+    const hasFest = isFestivalDay(s) || isChickenFestDay(s) || contestDay(s, 'cow') || contestDay(s, 'sheep');
+    const prestige = s.p50?.prestige;
     if (this.festBunting) {
-      const hasFest = isFestivalDay(s) || isChickenFestDay(s) || contestDay(s, 'cow') || contestDay(s, 'sheep');
-      this.festBunting.setVisible(isOut && hasFest);
+      this.festBunting.setVisible(isOut && (hasFest || (Boolean(prestige?.prestige_festival) && isWeekend)));
+    }
+    for (let i = 0; i < this.restorationProps.length; i++) {
+      const rp = this.restorationProps[i];
+      const built = Boolean(prestige?.[rp.project]);
+      const show = isOut && built && (!rp.weekendOnly || isWeekend || hasFest);
+      if (rp.sp.visible !== show) {
+        rp.sp.setVisible(show);
+        rp.shadow.setVisible(show);
+      }
     }
 
     // Carpenter scaffold when job active
@@ -509,6 +564,11 @@ export class WorldAmbiance {
     this.signs = [];
     for (const e of this.lanterns) e.destroy();
     this.lanterns = [];
+    for (const rp of this.restorationProps) {
+      rp.sp.destroy();
+      rp.shadow.destroy();
+    }
+    this.restorationProps = [];
     if (this.festBunting) { this.festBunting.destroy(); this.festBunting = null; }
     if (this.scaffold) { this.scaffold.destroy(); this.scaffold = null; }
     for (const b of this.butterflies) b.sp.destroy();

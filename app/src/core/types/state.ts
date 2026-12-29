@@ -155,6 +155,9 @@ export interface NpcState {
 export interface FlagsState {
   passedOut: boolean;
   benchRestDay?: number;
+  foodBuff?: { kind: 'speed' | 'luck'; day: number } | null;
+  petGiftDay?: number;
+  homestayGiftDay?: number;
 }
 
 export interface SettingsState {

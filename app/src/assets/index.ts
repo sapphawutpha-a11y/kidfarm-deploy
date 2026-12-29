@@ -52,6 +52,11 @@ const DISH_SVG_URIS: Record<string, string> = {
   tom_hed: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M6 16h20c0 8-4.5 11-10 11S6 24 6 16z" fill="#8c5432" stroke="#3a2214" stroke-width="1.6"/><ellipse cx="16" cy="16" rx="10" ry="3.8" fill="#d48844" stroke="#3a2214" stroke-width="1.4"/><path d="M10 15c0-3 5-3 5 0z" fill="#f3dfc4" stroke="#3a2214" stroke-width="1.1"/><path d="M17 15.5c0-3 5-3 5 0z" fill="#e8cfa8" stroke="#3a2214" stroke-width="1.1"/><circle cx="15" cy="16.5" r="1.4" fill="#5aa854"/><path d="M12 9c0-2 1.5-2 1.5-4M19 9c0-2 1.5-2 1.5-4" stroke="#b89878" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>`),
   phat_hed_truffle: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><ellipse cx="15" cy="19" rx="11" ry="7" fill="#3b3238" stroke="#1e181c" stroke-width="1.6"/><rect x="24" y="17" width="6" height="3" rx="1.2" fill="#6e4730" stroke="#1e181c" stroke-width="1.2"/><ellipse cx="15" cy="18.5" rx="8.5" ry="4.8" fill="#5a3e2e"/><circle cx="12" cy="17.5" r="2.6" fill="#2d201c" stroke="#d8b26a" stroke-width="1"/><circle cx="17.5" cy="19" r="2.6" fill="#2d201c" stroke="#d8b26a" stroke-width="1"/><circle cx="16" cy="15.5" r="1.5" fill="#64b858"/></svg>`),
   som_tam: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><ellipse cx="16" cy="21" rx="13" ry="6.5" fill="#fff7e8" stroke="#3a2214" stroke-width="1.6"/><path d="M7 20c2-5 16-5 18 0-3 3-15 3-18 0z" fill="#f5b878" stroke="#c87838" stroke-width="1.1"/><path d="M10 18l5 1M13 16l6 2M11 20l8-1" stroke="#fff2d6" stroke-width="1.3" stroke-linecap="round"/><circle cx="11" cy="18.5" r="2" fill="#e04838" stroke="#3a2214" stroke-width="0.9"/><circle cx="20.5" cy="18" r="2.2" fill="#64c454" stroke="#3a2214" stroke-width="0.9"/><path d="M15 15c2-2 4-1 4 1" stroke="#e04838" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>`),
+  kaphrao_khai_dao: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><ellipse cx="16" cy="20" rx="13" ry="7.5" fill="#fff8ec" stroke="#3a2214" stroke-width="1.6"/><ellipse cx="12" cy="19" rx="6.5" ry="4.5" fill="#8b4d2b" stroke="#3a2214" stroke-width="1.2"/><circle cx="10" cy="18" r="1.8" fill="#4f9a46"/><circle cx="14" cy="20" r="1.4" fill="#d94238"/><ellipse cx="20" cy="19" rx="5.5" ry="4.2" fill="#ffffff" stroke="#c89e64" stroke-width="1.2"/><circle cx="20.2" cy="18.8" r="2.4" fill="#ffbe2e"/></svg>`),
+  tom_kha_gai: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M5 16h22c0 8-4.5 11-11 11S5 24 5 16z" fill="#7c4a2e" stroke="#3a2214" stroke-width="1.6"/><ellipse cx="16" cy="16" rx="11" ry="4.2" fill="#f7edd4" stroke="#3a2214" stroke-width="1.4"/><circle cx="12" cy="15.5" r="2" fill="#e5d0a8"/><circle cx="19.5" cy="16.2" r="1.6" fill="#5da84e"/><circle cx="16" cy="16.5" r="1.4" fill="#e04c38"/></svg>`),
+  watermelon_shake: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="18" y="3" width="2.4" height="10" rx="1" fill="#58a84e" stroke="#3a2214" stroke-width="1.1" transform="rotate(14 19 8)"/><path d="M9 11h14l-2 17H11z" fill="#f05a68" stroke="#3a2214" stroke-width="1.7" stroke-linejoin="round"/><ellipse cx="16" cy="11" rx="7" ry="2.5" fill="#ff8e99" stroke="#3a2214" stroke-width="1.3"/><circle cx="13" cy="17" r="1" fill="#3a2214"/><circle cx="18" cy="20" r="1" fill="#3a2214"/><circle cx="15" cy="23" r="1" fill="#3a2214"/></svg>`),
+  cabbage_fish_sauce: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><ellipse cx="16" cy="21" rx="13" ry="6.5" fill="#fff7e8" stroke="#3a2214" stroke-width="1.6"/><ellipse cx="12" cy="19" rx="5.5" ry="3.8" fill="#88c96c" stroke="#3a2214" stroke-width="1.2"/><ellipse cx="20" cy="19" rx="5.5" ry="3.8" fill="#a2dc7e" stroke="#3a2214" stroke-width="1.2"/><ellipse cx="16" cy="16.5" rx="5" ry="3.4" fill="#c4eb98" stroke="#3a2214" stroke-width="1.2"/><circle cx="16" cy="18" r="1.4" fill="#e8c87a"/></svg>`),
+  strawberry_chili_salt: svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><ellipse cx="16" cy="22" rx="12" ry="5.5" fill="#fff7e8" stroke="#3a2214" stroke-width="1.6"/><path d="M11 19c-2-2-2-6 1-7 3 0 4 4 2 7z" fill="#ec4c62" stroke="#3a2214" stroke-width="1.3"/><path d="M18 20c-2-2-2-6 1-7 3 0 4 4 2 7z" fill="#ec4c62" stroke="#3a2214" stroke-width="1.3"/><circle cx="23" cy="20" r="3.4" fill="#f2d8b4" stroke="#3a2214" stroke-width="1.1"/><circle cx="22.5" cy="19.5" r="0.9" fill="#d93e38"/></svg>`),
 };
 
 function saplingSvg(fruitColor: string, accentColor: string, shape: 'oval' | 'spiky' | 'round' | 'banana' | 'coconut'): string {
@@ -277,7 +282,7 @@ export function itemIconSrc(id: string): string {
   }
   if (id.startsWith('seed_')) {
     const crop = id.slice(5);
-    return firstIcon(`icon_${id}`, `i_${id}`, `icon_${crop}_seed`, `i_crop_${crop}`, `crop_${crop}_2`, 'tool_seed');
+    return firstIcon(id, `icon_${id}`, `i_${id}`, `icon_${crop}_seed`, `i_crop_${crop}`, `crop_${crop}_2`, 'tool_seed');
   }
   if (id.startsWith('fish_')) {
     const fid = id.slice(5);
@@ -286,7 +291,7 @@ export function itemIconSrc(id: string): string {
   if (id.startsWith('crop_')) {
     const crop = id.slice(5);
     if (crop === 'rice') return firstIcon('i_rice');
-    return firstIcon(`i_${id}`, `icon_${id}`, `${id}_2`);
+    return firstIcon(id, `i_${id}`, `icon_${id}`, `${id}_2`);
   }
   if (id.startsWith('forage_')) {
     const ft = id.slice(7);

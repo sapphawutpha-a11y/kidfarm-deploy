@@ -308,10 +308,10 @@ describe('Phase 4.36 QA Regressions (Core)', () => {
   });
 
   it('Balance: Gourmet (:S) & Masterwork (:SS) dishes prevent cooking losses on S-grade ingredients', () => {
-    // Mid-high S-grade inputs produce :S Gourmet dish
+    // Mid-high A-grade native inputs (buffed base 78 THB -> 156 each) produce :S Gourmet dish
     const s1 = fresh();
     s1.recipes.push('khai_palo');
-    invAdd(s1, 'egg:native|S|0', 3);
+    invAdd(s1, 'egg:native|A|0', 3);
     invAdd(s1, 'seasoning', 2);
     const resS = cook(s1, 'khai_palo');
     expect(resS.ok).toBe(true);

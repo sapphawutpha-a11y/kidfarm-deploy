@@ -5,6 +5,15 @@ export const CROPS: Record<CropId, CropDef> = {
   morning_glory: { seasons: [0, 1, 2], days: 3, regrow: 0, seed: 20,  sell: 75 },
   corn:          { seasons: [0, 1],    days: 7, regrow: 3, seed: 80,  sell: 120, feed: 14 },
   pumpkin:       { seasons: [2],       days: 9, regrow: 0, seed: 150, sell: 480 },
+  chili:         { seasons: [0, 1, 2], days: 5, regrow: 3, seed: 45,  sell: 95 },
+  holy_basil:    { seasons: [0, 1, 2], days: 4, regrow: 2, seed: 35,  sell: 80 },
+  tomato:        { seasons: [0, 1],    days: 6, regrow: 3, seed: 65,  sell: 115 },
+  watermelon:    { seasons: [1],       days: 8, regrow: 0, seed: 130, sell: 410 },
+  jasmine_rice:  { seasons: [2, 3],    days: 7, regrow: 0, seed: 90,  sell: 290, feed: 10 },
+  lemongrass:    { seasons: [1, 2],    days: 5, regrow: 3, seed: 55,  sell: 105 },
+  cabbage:       { seasons: [3],       days: 6, regrow: 0, seed: 70,  sell: 245 },
+  strawberry:    { seasons: [3],       days: 7, regrow: 3, seed: 120, sell: 185 },
+  garlic:        { seasons: [3],       days: 5, regrow: 0, seed: 50,  sell: 175 },
 };
 
 export const ORCHARD_TREES: Record<OrchardTreeId, OrchardDef> = {

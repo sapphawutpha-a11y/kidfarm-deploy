@@ -642,6 +642,30 @@ export function migrateState(raw: GameState): GameState {
     s.p420.slot = 'tool:food_pet';
   }
 
+  // Phase 5 / v6.0.0 optional flags sanitization (backward-compatible with v2/v3 saves)
+  if (s.flags.foodBuff != null) {
+    const fb = s.flags.foodBuff as unknown;
+    if (
+      fb &&
+      typeof fb === 'object' &&
+      ((fb as { kind?: unknown }).kind === 'speed' || (fb as { kind?: unknown }).kind === 'luck') &&
+      Number.isFinite((fb as { day?: unknown }).day)
+    ) {
+      s.flags.foodBuff = {
+        kind: (fb as { kind: 'speed' | 'luck' }).kind,
+        day: Math.max(1, Math.floor(Number((fb as { day: number }).day))),
+      };
+    } else {
+      delete s.flags.foodBuff;
+    }
+  }
+  if ('petGiftDay' in s.flags && (typeof s.flags.petGiftDay !== 'number' || !Number.isFinite(s.flags.petGiftDay))) {
+    delete s.flags.petGiftDay;
+  }
+  if ('homestayGiftDay' in s.flags && (typeof s.flags.homestayGiftDay !== 'number' || !Number.isFinite(s.flags.homestayGiftDay))) {
+    delete s.flags.homestayGiftDay;
+  }
+
   // Ensure quests exist for current day
   if (s.p3.questDay !== s.time.day) genQuests(s);
 

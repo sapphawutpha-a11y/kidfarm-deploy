@@ -161,7 +161,23 @@ export function previewCook(s: GameState, rid: string): {
   }
   const baseSell = RECIPES[rid].sell;
   const cost = cookCost(s, rid);
-  const tier = dishTierForCost(rid, cost);
+  let tier = dishTierForCost(rid, cost);
+  if (tier === 'base') {
+    const r = RECIPES[rid];
+    const needEgg = (r.ing.egg ?? 0) + (r.ing.eggA ?? 0);
+    if (needEgg > 0) {
+      const ks = eggKeysSorted(s, r.ing.eggA && !r.ing.egg ? 'A' : 'C');
+      let left = needEgg;
+      for (const ek of ks) {
+        if (parseEggKey(ek)?.breed === 'rir') {
+          tier = 'S';
+          break;
+        }
+        left -= s.eggs[ek] ?? 0;
+        if (left <= 0) break;
+      }
+    }
+  }
   const expectedSell =
     tier === 'SS'
       ? masterworkSellValue(rid)
@@ -221,7 +237,10 @@ export function cook(s: GameState, rid: string): ActionResult {
   }
 
   const consumedCost = plan.reduce((sum, p) => sum + p.cost, 0);
-  const tier = dishTierForCost(rid, consumedCost);
+  const usedRirEgg = plan.some(p => p.kind === 'egg' && parseEggKey(p.key)?.breed === 'rir');
+  let tier = dishTierForCost(rid, consumedCost);
+  // Phase 5 (v6.0.0): Rhode Island Red rich large eggs elevate standard dishes to Gourmet (:S, +25% stamina)
+  if (usedRirEgg && tier === 'base') tier = 'S';
   const outKey = tier === 'SS' ? `dish_${rid}:SS` : tier === 'S' ? `dish_${rid}:S` : `dish_${rid}`;
 
   // Commit ingredient deductions atomically
@@ -245,12 +264,13 @@ export function cook(s: GameState, rid: string): ActionResult {
     masterwork: tier === 'SS',
     tier,
     bonus,
+    rirBonus: usedRirEgg,
     consumedCost,
     where: grant.where,
   };
 }
 
-/** Eat dish or forage item. Blocks starred items (Bug #12 fix!). Supports :S and :SS dishes. */
+/** Eat dish or forage item. Blocks starred items (Bug #12 fix!). Supports :S, :SS dishes & daily food buffs. */
 export function eat(s: GameState, key: string): ActionResult {
   if (isStarred(s, key)) return { ok: false, reason: 'starred' };
   const maxSt = maxStamina(s);
@@ -269,17 +289,23 @@ export function eat(s: GameState, key: string): ActionResult {
   if (!key.startsWith('dish_')) return { ok: false };
   const parsed = parseDishKey(key);
   if (!parsed || !hasOwn(RECIPES, parsed.id)) return { ok: false };
-  if (s.player.stamina >= maxSt) return { ok: false, reason: 'full' };
-  if (!invTake(s, key, 1)) return { ok: false, reason: 'none' };
   const rec = RECIPES[parsed.id];
+  if (s.player.stamina >= maxSt && !rec.buff) return { ok: false, reason: 'full' };
+  if (!invTake(s, key, 1)) return { ok: false, reason: 'none' };
   const tierMult =
     parsed.tier === 'SS'
       ? BALANCE.GOURMET.MASTERWORK_STAMINA_MULT
       : parsed.tier === 'S'
         ? BALANCE.GOURMET.STAMINA_MULT
         : 1;
-  const raw = Math.round(rec.stamina * tierMult * fountainMult);
+  // RIR farm flock trait: egg-based dishes restore +25% stamina when raising Rhode Island Reds
+  const hasEggIng = Boolean(rec.ing.egg || rec.ing.eggA);
+  const rirMult = hasEggIng && parsed.tier === 'base' && s.chickens.some(c => c.alive && c.breed === 'rir') ? 1.25 : 1;
+  const raw = Math.round(rec.stamina * tierMult * fountainMult * rirMult);
   const before = s.player.stamina;
   s.player.stamina = Math.min(maxSt, before + raw);
-  return { ok: true, gain: s.player.stamina - before };
+  if (rec.buff) {
+    s.flags.foodBuff = { kind: rec.buff, day: s.time.day };
+  }
+  return { ok: true, gain: s.player.stamina - before, buff: rec.buff };
 }

@@ -1,107 +1,131 @@
-/* Rich Contextual NPC Dialogue (Phase 4.36 parity — TH/EN bilingual).
- * Modes: 'greet' | 'talk' | 'tip' | 'personal'. */
-import { BALANCE, HEART_EVENTS, weekdayOf, type AllNpcId, type GameState } from '../core';
-import { getLang, isThai, raw } from '../i18n';
+/* Rich Contextual NPC Dialogue with Distinct Character Voices, Weekly Gatherings & Reactive Lines (v6.0.0).
+ * Modes: 'greet' | 'talk' | 'tip' | 'personal'. Zero em-dashes, zero middots, natural TH/EN voice sheets. */
+import {
+  getVillageGathering,
+  HEART_EVENTS,
+  isChickenFestDay,
+  isFestivalDay,
+  weekdayOf,
+  type AllNpcId,
+  type GameState,
+} from '../core';
+import { isThai, raw } from '../i18n';
 
 export type NpcChatMode = 'greet' | 'talk' | 'tip' | 'personal';
 
 const TIPS: Record<AllNpcId, [string[], string[]]> = {
   pha: [
-    ['เคล็ดลับยาย: ไข่เกรด S ขายได้แพงกว่า C ตั้งหลายเท่า เลี้ยงไก่ให้อารมณ์ดีทุกวันนะจ๊ะ', 'อย่าลืมเติมอาหารในรางและกวาดเล้าให้สะอาด เช้ามาไข่จะออกมาสวย'],
-    ['Grandma’s tip: Grade S eggs sell for way more than Grade C — keep hens happy every day!', 'Keep the trough filled and coop swept clean for top-grade eggs each morning.'],
+    ['เอ้า ฟังยายนะ ไข่เกรด S ขายได้แพงกว่า C ตั้งหลายเท่า ขยันลูบไก่ทุกเช้าเดี๋ยวก็รวยเอง', 'หน้าหนาวปีนี้มีกะหล่ำปลี สตรอว์เบอร์รีดอย กับกระเทียมให้ปลูกด้วยนะ แวะมาเอาเมล็ดที่ร้านยายได้'],
+    ['Listen close: Grade S eggs sell for way more than Grade C. Pet your hens every morning!', 'Winter crops like cabbage, mountain strawberries, and garlic are in stock at my counter now.'],
   ],
   vet: [
-    ['หากไก่หรือวัวดูซึมและมีไอคอนป่วย รีบใช้ยารักษาหรือแวะคลินิกได้เลยนะ', 'แมวกับสุนัขช่วยเพิ่มกำลังใจให้ฟาร์ม ลูบและให้อาหารทุกวันด้วยล่ะ'],
-    ['If a chicken or cow looks sick, use medicine or visit the clinic right away.', 'Cats and dogs brighten the farm — pet and feed them daily!'],
+    ['ไก่พื้นเมืองไทยทนฝนปรอยได้ดีมากค่ะ แต่ถ้าพายุเข้าหรือหิมะตก หมอแนะนำให้รีบต้อนเข้าเล้าทันทีนะคะ', 'ถ้าหมาหรือแมวสนิทกับเราเกิน 5 หัวใจ ตอนเย็นๆ น้องมักแอบคาบของเล็กๆ มาฝากหน้าบ้านด้วยนะคะ'],
+    ['Thai native hens handle light rain well, though please bring everyone inside during storms or snow!', 'Once your dog or cat reaches 5 hearts, they often bring tiny evening gifts by the farm path.'],
   ],
   fisher: [
-    ['ปลาระดับสูงมักกินเบ็ดแถวทะเลและแม่น้ำตอนฝนตกหรือช่วงเย็นนะ', 'ขายปลาให้ลุงได้ราคาดีกว่าร้านทั่วไป +10% เสมอ!'],
-    ['Rare fish bite more often at the river or sea during rain and evenings.', 'Selling fish directly to me always pays +10% extra!'],
+    ['ปลาน้ำลึกแถวเกาะไกลๆ ออกแรงสู้สนุกกว่าเดิมเยอะ ถ้ากินต้มข่าหรือต้มยำก่อนออกเรือ ดวงตกปลาจะดีขึ้นด้วยนะ', 'ได้ปลาตัวโตเมื่อไหร่แวะมาขายให้ลุง ลุงให้ราคาดีกว่าส่งลังตั้งสิบเปอร์เซ็นต์'],
+    ['Eating hot tom kha or tom yum before sailing boosts your fishing luck out by the deep islands.', 'Bring your catches straight to my hut and I will pay ten percent above shipping rates.'],
   ],
   smith: [
-    ['อัปเกรดจอบและบัวรดน้ำจะช่วยรด/ขุดได้ทีละหลายช่อง ประหยัดแรงขึ้นเยอะ', 'ถ้าอยากขอแต่งงาน ต้องตีแหวนหมั้นที่นี่ด้วยแร่ทองและเงินนะ'],
-    ['Upgrading your hoe and watering can lets you work multiple tiles at once.', 'Ready to propose? I can forge an engagement ring from gold ore and cash.'],
+    ['จอบกับบัวรดน้ำถ้าตีบวกแล้วจะทุ่นแรงไปได้เยอะเลย โดยเฉพาะแปลงผักใหญ่ๆ ช่วงหน้าฝน', 'ถ้าอยากขอแต่งงาน หาแร่ทองมาให้ข้าตีแหวนหมั้นให้ได้ทุกเมื่อนะ'],
+    ['Upgraded hoes and watering cans save heaps of stamina across large seasonal fields.', 'Whenever you are ready to propose, bring gold ore and I will forge the ring.'],
   ],
   cook: [
-    ['อาหารที่ปรุงจากวัตถุดิบเกรดดีมีโอกาสได้ ★ กูร์เมต์ ขายแพงขึ้นและฟื้นแรงมากขึ้น', 'ลองซื้อสูตรอาหารใหม่ๆ ไปทำกินก่อนลงเหมืองจะคุ้มมาก'],
-    ['Dishes made from quality ingredients can turn out ★ Gourmet with bonus value and stamina.', 'Try learning new recipes — meals are super handy before mining!'],
+    ['โอ๊ย ลองเอาไข่ไก่โรดไอส์แลนด์มาทำกับข้าวดูสิ ฟองใหญ่มาก ทำผัดกะเพราไข่ดาวแล้วฟื้นแรงเพิ่มตั้งยี่สิบห้าเปอร์เซ็นต์เลยนะ!', 'เมนูเผ็ดๆ อย่างผัดกะเพราหรือน้ำแตงโมปั่นกินแล้วเดินไวขึ้นทั้งวัน ลองทำติดกระเป๋าไว้สิ!'],
+    ['Try cooking with Rhode Island Red eggs! Their rich yolks boost dish stamina by 25 percent!', 'Spicy basil stir-fry or chilled watermelon shake gives you a brisk walking speed boost all day!'],
   ],
   teller: [
-    ['ดวงดีทำให้เจอไข่ทอง หีบเหมือง และปลาหายากง่ายขึ้น แวะมาเช็คดวงตอนเช้าได้นะ', 'ถ้าอยากเสี่ยงโชคเล็กๆ แวะเซียมซีที่ศาลพระแม่โพสพก็สนุกดี'],
-    ['Good fortune boosts rare fish, mine chests, and golden eggs — check your luck in the morning!', 'You can also shake bamboo fortune sticks at Mae Phosop’s shrine.'],
+    ['ไข่ไก่ซิลกี้มีรัศมีอ่อนโยนมาก หากนำไปมอบให้ชาวบ้านจะได้ใจเป็นสองเท่า หรือถวายศาลแม่โพสพก็ช่วยเสริมดวงวันนั้นได้ด้วย', 'หากอยากรู้ดวงและฟ้าฝนวันพรุ่งนี้ แวะเข้ามาเปิดไพ่กับจันทร์ได้เสมอนะ'],
+    ['Silkie eggs carry gentle charm: gifting one doubles villager affection, and offering one to Mae Phosop lifts your luck.', 'Step beneath the indigo drapes whenever you wish to glimpse tomorrow’s weather and fortune.'],
   ],
   rancher: [
-    ['วัวกับแกะต้องใช้แปรงดูแลและให้อาหารทุกวันถึงจะให้นมและขนเกรดดี', 'วันไหนอากาศดี ลองสับคันโยกเปิดประตูโรงให้สัตว์ออกมากินหญ้าข้างนอกสิ'],
-    ['Cows and sheep need daily feed and brushing for high-grade milk and wool.', 'On sunny days, pull the barn lever so they can graze outside!'],
+    ['ไก่เล็กฮอร์นชอบเล้าสะอาดๆ ถ้ากวาดเล้าเกินแปดสิบเปอร์เซ็นต์ เช้ามาไข่มีลุ้นขยับเกรดขึ้นเองเลยนะ', 'วันไหนแดดดี ลองสับคันโยกเปิดประตูโรงนาให้วัวแกะออกมากินหญ้าสดกลางลานดูสิ'],
+    ['Leghorns love a spotless coop. Keep cleanliness above 80 percent for a bonus chance to upgrade egg grades!', 'Pull the barn lever on sunny mornings so the cows and sheep can graze fresh pasture.'],
   ],
   carpenter: [
-    ['ตัดไม้สะสมท่อนซุงไว้เยอะๆ จะได้ไม่ต้องซื้อเพิ่มเวลาขยายเล้าไก่หรือโรงวัว', 'อัปเกรดบ้านแล้วจะได้พื้นที่จัดเฟอร์นิเจอร์กว้างขึ้นและเพิ่มแรงสูงสุดด้วย'],
-    ['Keep stockpiling logs so coop and barn expansions stay affordable.', 'Upgrading your house gives more room for furniture and boosts max stamina!'],
+    ['ไม้สักดีๆ ต้องใจเย็น ขยันตัดท่อนซุงเก็บไว้ก่อน จะต่อเติมเล้าหรือบูรณะสะพานหมู่บ้านจะได้ไม่ขาดมือ', 'สะพานกับทางเดินหมู่บ้านถ้าบูรณะเสร็จแล้ว เดินคล่องขาขึ้นเยอะเลย เชื่อลุงสิ'],
+    ['Good teak takes patience. Stockpile logs early so coop expansions and village restorations go smoothly.', 'Once we restore the village bridge and walkways, getting around town feels noticeably faster.'],
   ],
   phosop: [
-    ['หากภูติเหนื่อยล้าจากการทำงาน แวะมาขอพรที่ศาลเพื่อฟื้นพลังให้พร้อมทำงานวันถัดไป', 'ภูติช่วยรดน้ำ เก็บไข่ และเก็บผลผลิตได้ ลองจัดลำดับงานในหน้าสถานะดูสิ'],
-    ['When spirits grow tired, pray at the shrine to restore their energy.', 'Sprites can water, gather eggs, and harvest — tweak their priority in Status!'],
+    ['ผืนดินที่ได้รับความเมตตาจะตอบแทนด้วยรวงทอง หากถวายไข่ซิลกี้หรือข้าวหอมมะลิ พลังแห่งภูติจะยิ่งเบ่งบาน', 'เมื่อใดที่ภูติข้าวล้าแรง จงนำมาพักพิงใต้ร่มเงาศาลแห่งนี้เถิด'],
+    ['Kindness shown to the soil returns as golden grain. Offer Silkie eggs or fragrant dishes to brighten the spirits.', 'Whenever the rice spirits grow weary, bring them to rest beneath the shrine’s quiet eaves.'],
   ],
   courier: [
-    ['ของที่สั่งทางทีวีจะส่งถึงหน้าบ้านตอนเช้า และช่วงกลางวัน 08:00–17:00 น. แวะทักทายผมแถวทางเข้าหมู่บ้านได้เลยครับ', 'รีบสะสมเงินสั่งจักรยานมาขี่สิ จะปั่นไปไหนมาไหนไวกว่าเดินเยอะเลย!'],
-    ['TV orders arrive at your door in the morning, and you can find me around the village gate 08:00–17:00!', 'Save up for the bicycle — it’s way faster outdoors than walking!'],
+    ['ถ้ามีผัดกะเพราหรือน้ำแตงโมปั่นติดกระเป๋าไว้ กินก่อนวิ่งส่งของในหมู่บ้านนี่ไวเกือบเท่าจักรยานเลยครับ!', 'ทุกเย็นวันศุกร์กับวันอาทิตย์ ชาวบ้านชอบออกมานั่งคุยกันหน้าร้านมะปรางกับใต้ต้นก้ามปู ลองแวะมาร่วมวงนะครับ'],
+    ['A plate of spicy basil stir-fry gives you a nice sprint boost around the village!', 'Folks gather outside Maprang’s kitchen on Friday evenings and under the Rain Tree on Sundays. Drop by!'],
   ],
 };
 
 const PERSONAL: Record<AllNpcId, [string, string]> = {
-  pha: ['ยายชอบไข่สดๆ เกรด S กับไข่พะโล้มากที่สุดเลยจ้ะ ขอบใจที่แวะมาคุยกับยายทุกวันนะ', 'I love fresh Grade S eggs and five-spice eggs most of all. Thanks for visiting every day!'],
-  vet: ['เวลาว่างหมอชอบอ่านตำราสมุนไพรกับดูแลสัตว์ ของโปรดคือไข่เกรด A/S และข้าวต้มปลาร้อนๆ', 'In my free time I read herbals and care for animals. I love Grade A/S eggs and warm fish congee!'],
-  fisher: ['นั่งมองคลื่นตอนเย็นๆ คือความสุขของลุงแล้ว ยิ่งได้ปลาหายากกับต้มยำร้อนๆ ยิ่งดี', 'Watching evening waves is my favorite pastime — especially with rare fish and hot tom yum!'],
-  smith: ['เสียงค้อนกระทบเหล็กฟังดูหนักแน่นดี แต่จริงๆ ข้าชอบอัญมณี แร่ทอง และไข่พะโล้ร้อนๆ หลังเลิกงานนะ', 'I love the ring of hammer on anvil, plus gems, gold ore, and five-spice eggs after work!'],
-  cook: ['ฝันอยากเปิดเทศกาลอาหารของหมู่บ้านสักครั้ง ของโปรดคือฟักทองสดและไข่เกรด S', 'I dream of hosting a village food festival. Fresh pumpkins and Grade S eggs always delight me!'],
-  teller: ['สายลมฤดูใบไม้ผลิมักพัดข่าวดีมาเสมอ หากนำมูนสโตนหรือข้าวปั้นรวงทองมาฝากจะดีใจมากเลย', 'Spring breezes always bring good omens. Moonstones and golden rice balls delight me most!'],
-  rancher: ['ลุงรักเสียงกระดิ่งวัวตอนเช้าที่สุด ถ้านม ขนแกะ ชีส หรือไข่เจียวมาฝากลุงก็ยินดีเสมอ', 'Morning cowbells are my favorite sound. Milk, wool, cheese, and omelettes are always welcome!'],
-  carpenter: ['กลิ่นขี้เลื่อยไม้ใหม่ๆ มันทำให้มีไฟทำงานนะ ชอบท่อนซุง ข้าวปั้น และไข่เจียว ส่วนวันอังคารร้านหยุดออกเดินเล่นในหมู่บ้าน', 'Fresh cedar shavings keep me energized! I love logs, rice balls, and omelettes — Tuesdays are my day off.'],
-  phosop: ['ขอให้ผืนดินอุดมสมบูรณ์และพืชผลงอกงาม ข้าชอบข้าวปั้นรวงทอง ข้าวต้มปลา และข้าวไข่เจียวที่ปรุงด้วยใจ', 'May your soil stay rich and your harvests bright. Rice dishes cooked with care please me most.'],
-  courier: ['ปั่นจักรยานส่งของทุกวันทำให้ได้เห็นรอยยิ้มของทุกคน ของโปรดผมคือข้าวปั้นรวงทองกับนมสดครับ', 'Delivering parcels by bike lets me see everyone’s smiles — my favorites are golden rice balls and fresh milk!'],
+  pha: ['ยายแก่แล้วไม่ต้องการอะไรหรอก ขอแค่เห็นไก่ในฟาร์มแม่พลอยเดินกันเต็มลาน กับไข่พะโล้ร้อนๆ สักถ้วยก็ชื่นใจแล้ว', 'I do not ask for much these days, just healthy hens across the yard and a warm bowl of five-spice eggs.'],
+  vet: ['เวลาว่างหมอชอบจดบันทึกอาการไก่กับผสมยาสมุนไพรค่ะ จริงๆ แอบกังวลแทนสัตว์ทุกตัวในหมู่บ้านเลย ถ้าได้ข้าวต้มปลาอุ่นๆ คงหายเหนื่อย', 'In my quiet hours I update herbal notes and worry over every animal in town. Warm fish congee always calms me.'],
+  fisher: ['นั่งมองเรือประมงลอยลำตอนแดดร่มลมตกนี่แหละความสุขของลุง ยิ่งมีต้มยำร้อนๆ ซดคล่องคอยิ่งดีใหญ่', 'Watching the boats sway at dusk is all the peace I need, especially with a steaming bowl of tom yum.'],
+  smith: ['เสียงค้อนตีเหล็กมันดังหน่อย แต่ใจข้านิ่งนะ เลิกงานแล้วชอบนั่งกินไข่พะโล้เงียบๆ ดูประกายแร่ทองในโรงตีเหล็ก', 'The hammer rings loud, yet my mind stays steady. After dusk I unwind with five-spice eggs and polished ore.'],
+  cook: ['มะปรางกำลังลองปรับสูตรผัดกะเพราพริกสวนกับน้ำแตงโมปั่นอยู่ค่ะ เมื่อวานเกือบทำกระทะไหม้แน่ะ แต่รสชาติออกมาเด็ดสุดๆ เลย!', 'I have been testing garden chili basil stir-fry and watermelon shakes! Nearly scorched the wok yesterday, yet it tasted amazing!'],
+  teller: ['กลิ่นกำยานกับแสงเทียนช่วยให้ใจสงบเสมอ หากนำมูนสโตนหรือข้าวปั้นรวงทองมาฝาก จันทร์จะดีใจมากเลยค่ะ', 'Incense smoke and soft candlelight quiet the mind. Moonstones and golden rice balls always brighten my tent.'],
+  rancher: ['ได้ยินเสียงกระดิ่งวัวตอนเช้ามืดทีไร ลุงรู้สึกเหมือนหมู่บ้านนี้มีชีวิตชีวาขึ้นมาทันที นมสดกับไข่เจียวคือของโปรดลุงเลย', 'Hearing cowbells at dawn makes the whole valley feel alive. Fresh milk and a fluffy omelette are my favorites.'],
+  carpenter: ['ปวดหลังนิดหน่อยเวลาแบกซุง แต่พอเห็นบ้านกับโรงนาที่สร้างเสร็จตั้งตระหง่านทีไร มันหายเหนื่อยเป็นปลิดทิ้งเลยนะ', 'Hauling teak beams makes my back grumble, yet seeing a finished barn standing proud cures every ache.'],
+  phosop: ['สายน้ำคดเคี้ยวและทุ่งรวงทองคือลมหายใจของหมู่บ้านนี้ จงรักษาความอบอุ่นนี้ไว้ตราบนานเท่านาน', 'Winding waters and golden rice fields are the breath of this village. Guard this gentle warmth well.'],
+  courier: ['ปั่นจักรยานข้ามสะพานไม้ทุกเช้าได้เห็นต้นคูนกับกอไผ่ริมน้ำแล้วสดชื่นมากครับ ผมชอบข้าวปั้นรวงทองกับนมสดที่สุดเลย', 'Cycling across the wooden bridge past golden shower blossoms makes every morning a joy. I love rice balls and milk!'],
 };
 
 const GREET_AND_TALK: Record<AllNpcId, [string[], string[]]> = {
   pha: [
-    ['สวัสดีจ้ะ {name} วันนี้อากาศน่านั่งดูไก่เดินเล่นหน้าเล้าเชียว', 'มีของสดมาขายหรืออยากได้เมล็ดพันธุ์ บอกยายได้เลยนะจ๊ะ'],
-    ['Hello {name}! Such lovely weather for watching the hens roam outside.', 'Bring fresh produce or grab seeds anytime, dear!'],
+    ['เอ้า {name} ตื่นสายเหรอเรา แดดออกแล้วอย่าลืมใส่หมวกตอนลงแปลงผักนะ', 'มีไข่สดหรือผักสวนครัวมาขายก็วางบนเคาน์เตอร์ได้เลย เดี๋ยวยายคิดราคาให้อย่างงาม'],
+    ['Well look who finally rolled out of bed, {name}! Put your hat on before heading to the fields.', 'Set your fresh eggs or veggies on the counter and Grandma will sort you out.'],
   ],
   vet: [
-    ['สวัสดี {name} วันนี้สัตว์ในฟาร์มสบายดีกันไหม', 'ถ้ามีตัวไหนซึมหรือไม่สบาย แวะพาหมอช่วยดูได้ตลอดนะ'],
-    ['Hi {name}! Are all your farm animals feeling lively today?', 'Stop by anytime if any animal looks under the weather.'],
+    ['สวัสดีค่ะ {name} วันนี้อาหารสัตว์กับยาพร้อมครบหรือยังคะ ถ้าไก่ตัวไหนหงอยรีบมาบอกหมอแพรนะ', 'หมอเพิ่งบดสมุนไพรไพลกับตะไคร้เสร็จใหม่ๆ แวะมาตรวจสุขภาพสัตว์เลี้ยงได้เสมอนะคะ'],
+    ['Hello {name}! Did everyone eat well this morning? Please call me right away if any hen looks quiet.', 'I just finished grinding fresh herbal tonics. Bring your animals by anytime for a checkup.'],
   ],
   fisher: [
-    ['วันนี้น้ำใสลมดี น่าตกปลาชะมัดเลย {name}', 'ได้ปลาตัวใหญ่ๆ มาฝากขายให้ลุงได้ราคาดีเสมอนะ!'],
-    ['Clear water and a fine breeze today, {name} — great fishing weather!', 'Sell your big catches to me for an extra +10% bonus!'],
+    ['ลมทะเลพัดมาถึงตลิ่งเลยวันนี้ {name} น้ำขึ้นกำลังดี น่าพายเรือออกไปตกปลาชะมัด', 'เห็นเกาะทรายกลางแม่น้ำไหม ต้นกล้วยตรงนั้นโตไวเชียว วันหลังแวะเอาปลามาขายลุงได้นะ'],
+    ['Sea breeze reaches right up the riverbank today, {name}. Prime tide for casting a line.', 'See that banana tree on the river sandbar? Growing fast. Bring your catches by my hut anytime.'],
   ],
   smith: [
-    ['เครื่องมือยังคมดีอยู่ไหม {name} มีแร่เมื่อไหร่แวะมาตีบวกได้', 'งานเหล็กต้องใช้ทั้งแรงและความใจเย็น ถึงจะออกมาดีที่สุด'],
-    ['How are your tools holding up, {name}? Bring ore anytime for upgrades!', 'Good metalwork takes both patience and a steady hammer.'],
+    ['อ้าว {name} จอบหรือค้อนเริ่มทื่อหรือยัง เอาแร่มาให้ข้าลับให้คมกริบได้นะ', 'เตาหลอมวันนี้ไฟแรงดีจริง ทำงานหนักก็อย่าลืมพักกินข้าวบ้างล่ะ'],
+    ['Hey {name}. Hoe or hammer getting dull? Bring ore and I will forge a sharper edge.', 'The forge fire burns bright today. Remember to eat properly between mine runs.'],
   ],
   cook: [
-    ['กลิ่นกับข้าวหอมไหม {name} วันนี้ลองทำเมนูใหม่ๆ ดูสิ', 'ใช้วัตถุดิบเกรดดี อาหารจะอร่อยขึ้นและขายได้ราคาดีมากเลยนะ'],
-    ['Smells delicious in here, doesn’t it, {name}? Try cooking a new dish!', 'Better ingredients make ★ Gourmet dishes worth way more.'],
+    ['อุ๊ย {name} มาพอดีเลย! หม้อซุปต้มยำหน้าร้านกำลังเดือดหอมฉุย ลองชิมสูตรใหม่ของมะปรางไหมคะ', 'ช่วงนี้ได้พริกกับกะเพราสดจากแปลงผักมาเยอะเลย มะปรางตื่นเต้นอยากคิดเมนูเพิ่มทุกวันเลยค่ะ!'],
+    ['Oh {name}, perfect timing! The tom-yum pot outside is simmering away. Ready to learn a fresh recipe?', 'With so many garden chilies and holy basil coming in, I keep inventing new dishes every morning!'],
   ],
   teller: [
-    ['วันนี้ดวงดาวเปล่งประกายสวยจังนะ {name} อยากเปิดดูชะตาไหม', 'สายลมมักกระซิบข่าวดีให้คนที่ดูแลฟาร์มด้วยใจเสมอ'],
-    ['The stars shimmer brightly today, {name}. Care to glimpse your fortune?', 'Gentle breezes bring good omens to caring farmers.'],
+    ['สายลมพัดพา {name} มาถึงหน้ากระโจมพอดี วันนี้อยากให้จันทร์ช่วยตรวจดวงชะตาไหมคะ', 'แสงเทียนวับแวมบอกว่าฟาร์มของ {name} กำลังจะมีเรื่องน่ายินดีเร็วๆ นี้นะ'],
+    ['The breeze guided you right to my drapes, {name}. Care to read today’s omens?', 'The candlelight flickers gently. Something joyful is gathering around your farm, {name}.'],
   ],
   rancher: [
-    ['โอ้โห วันนี้ {name} ขยันแต่เช้าเลยนะ วัวแกะเป็นยังไงบ้าง', 'อยากขยายฝูงหรือซื้อหญ้าแห้งเพิ่ม แวะเข้ามาคุยในร้านลุงได้นะ'],
-    ['Early riser today, {name}! How are the cows and sheep doing?', 'Come inside the shop anytime for livestock or hay!'],
+    ['โอ้โห {name} ขยันแต่เช้าเลยนะ วัวกับแกะในโรงนาส่งเสียงคึกคักกันใหญ่', 'อยากได้แม่พันธุ์ไก่หรือหญ้าแห้งเพิ่ม เดินเข้ามาคุยในร้านลุงเสกได้เลย'],
+    ['Up bright and early, {name}! The cows and sheep are in high spirits today.', 'Step into my ranch shop anytime you need fresh hay or new breeds for your coop.'],
   ],
   carpenter: [
-    ['สวัสดี {name} วันนี้มีงานไม้หรืออยากต่อเติมฟาร์มไหม', 'ถ้ามีท่อนซุงพอแล้วบอกได้เลย จะได้รีบลงมือสร้างให้!'],
-    ['Hey {name}! Planning any farm expansions or upgrades today?', 'Bring enough logs and I’ll get right to work!'],
+    ['ว่าไง {name} วันนี้มีงานต่อเติมหรืออยากให้ลุงช่วยซ่อมอะไรในหมู่บ้านไหม', 'ท่อนซุงดีๆ หายากขึ้นทุกวัน แต่ถ้าเป็นงานฟาร์มแม่พลอย ลุงจัดให้เต็มฝีมือเสมอ'],
+    ['Hey {name}. Got any farm expansions or village woodwork on your mind today?', 'Good teak is never cheap, yet for Mae Ploy’s farm I always bring my best chisel.'],
   ],
   phosop: [
-    ['ขอให้พืชผลงอกงามและหมู่บ้านร่มเย็นเป็นสุขนะ {name}', 'เหล่าภูติยินดีช่วยเหลือผู้ที่หมั่นดูแลผืนดินด้วยความรัก'],
-    ['May your crops thrive and your farm stay peaceful, {name}.', 'The sprites gladly aid those who tend the land with care.'],
+    ['ขอความร่มเย็นจงมีแด่เรือนและแปลงนาของเจ้า {name} จงดูแลเมล็ดพันธุ์ด้วยใจอันสงบเถิด', 'สายฝนและแสงตะวันล้วนหมุนเวียนเกื้อกูลกัน เฉกเช่นน้ำใจของชาวบ้านแห่งนี้'],
+    ['May quiet abundance bless your fields and homestead, {name}. Tend each seed with a calm heart.', 'Sun and monsoon turn in gentle harmony, just like the kindness shared across this valley.'],
   ],
   courier: [
-    ['พัสดุสั่งจากทีวีพร้อมส่งเสมอครับ {name}!', 'ขี่จักรยานส่งของตอนเช้าสดชื่นสุดๆ ไปเลยครับ'],
-    ['TV orders are always ready for morning delivery, {name}!', 'Cycling around delivering parcels makes every morning bright!'],
+    ['สวัสดีครับ {name}! ถนนโค้งผ่านต้นก้ามปูร่มรื่นมาก ปั่นจักรยานผ่านทีไรหายร้อนเลยครับ', 'ถ้าสั่งของจากทีวีไว้ ผมจะรีบปั่นไปส่งถึงหน้าบ้านตั้งแต่เช้าตรู่เลยครับ!'],
+    ['Hi {name}! The shade under the plaza Rain Tree makes my morning bike route feel so cool.', 'Whenever you order from TV Shopping, I will pedal it right to your porch at dawn!'],
   ],
+};
+
+const FRIDAY_SUPPER_LINES: Partial<Record<AllNpcId, [string, string]>> = {
+  cook: ['เย็นวันศุกร์ทีไร มะปรางต้มซุปหม้อใหญ่ไว้ต้อนรับทุกคนเลยค่ะ ยายผากับลุงแก้วชอบแวะมานั่งคุยกันตรงนี้ประจำ!', 'Every Friday evening I brew a giant tom-yum pot for the whole village! Grandma Pha and Uncle Kaew never miss it!'],
+  pha: ['เฮ้อ มะปรางใส่พริกขี้หนูหนักมือไปหน่อยนะวันนี้ แต่ซดร้อนๆ กับชาวบ้านแบบนี้ก็อร่อยดีเหมือนกัน', 'Maprang went a bit heavy on the bird’s-eye chilies tonight, yet sharing a hot bowl with everyone hits the spot.'],
+  vet: ['หมอแพรเตือนเพชรไปแล้วนะคะว่าอย่าถือถ้วยซุปร้อนๆ ด้วยมือเปล่าหลังเพิ่งจับค้อนเหล็กมา วันศุกร์แบบนี้ได้พักคุยกันค่อยคลายกังวลหน่อย', 'I just reminded Petch not to grab scalding bowls right after leaving the forge. Friday suppers help me unwind too.'],
+  carpenter: ['นั่งพักหลังเลิกงานกับซุปอุ่นๆ ของมะปรางนี่แหละสุดยอด ยายผายังแอบบ่นลุงเรื่องปวดหลังอยู่เลย', 'Nothing beats Maprang’s warm broth after a long week of timber work. Even Grandma Pha is teasing me about my sore back.'],
+  smith: ['หลังหน้าเตาหลอมทั้งสัปดาห์ ออกมารับลมเย็นหน้าร้านมะปรางพร้อมเพื่อนบ้านนี่สบายใจชะมัด {name} มานั่งด้วยกันสิ', 'After a week beside the glowing forge, catching the Friday breeze outside Maprang’s kitchen feels great. Pull up a seat, {name}!'],
+};
+
+const SUNDAY_PLAZA_LINES: Partial<Record<AllNpcId, [string, string]>> = {
+  pha: ['เย็นวันอาทิตย์ใต้ต้นก้ามปูร่มเย็นจริงเชียว ยายเห็นลุงเสกกับมะปรางคุยกันเรื่องสูตรชีสใหม่ตั้งนานแล้ว', 'Sunday shade under the Rain Tree is unbeatable. Uncle Sek and Maprang have been debating new cheese recipes for an hour!'],
+  cook: ['วันอาทิตย์แบบนี้คนออกมาเดินใต้ต้นก้ามปูเยอะจังค่ะ มะปรางกำลังขอซื้อนมสดจากลุงเสกมาทำขนมไข่รอบหน้าด้วย!', 'The Rain Tree plaza is so lively on Sundays! I am talking Uncle Sek into saving his freshest milk for my next batch of egg cakes!'],
+  vet: ['อากาศเย็นวันอาทิตย์ดีมากเลยค่ะ เห็นชาวบ้านยิ้มแย้มกันใต้ร่มก้ามปูแล้วหมอแพรพลอยสบายใจไปด้วย', 'Such a lovely Sunday evening breeze. Seeing everyone smile beneath the Rain Tree puts my heart at ease.'],
+  rancher: ['ลุงกำลังโม้ให้ยายผาฟังอยู่เลยว่าวัวที่โรงนาอารมณ์ดีขึ้นเยอะตั้งแต่หมู่บ้านร่มรื่นขึ้นแบบนี้ {name} มาคุยด้วยกันสิ', 'I was just telling Grandma Pha how happy the herd has been lately. Come join us under the Rain Tree, {name}!'],
+  carpenter: ['ต้นก้ามปูกลางลานกับแคร่ไม้ไผ่ตรงนี้ดูลงตัวจริงๆ แฮะ เย็นวันอาทิตย์ได้มานั่งชมหมู่บ้านแบบนี้หายเหนื่อยเลย', 'That Rain Tree and bamboo bench really tie the village square together. Best place to rest on a Sunday evening.'],
 };
 
 export function npcRichChat(id: AllNpcId, mode: NpcChatMode, s: GameState, heartsNow: number): string {
@@ -124,36 +148,84 @@ export function npcRichChat(id: AllNpcId, mode: NpcChatMode, s: GameState, heart
     return th ? pair[0] : pair[1];
   }
 
+  // Weekly Village Social Gathering cross-NPC chatter!
+  const gathering = getVillageGathering(s);
+  if (gathering === 'friday_supper' && FRIDAY_SUPPER_LINES[id]) {
+    const line = th ? FRIDAY_SUPPER_LINES[id]![0] : FRIDAY_SUPPER_LINES[id]![1];
+    return line.replace(/\{name\}/g, name);
+  }
+  if (gathering === 'sunday_plaza' && SUNDAY_PLAZA_LINES[id]) {
+    const line = th ? SUNDAY_PLAZA_LINES[id]![0] : SUNDAY_PLAZA_LINES[id]![1];
+    return line.replace(/\{name\}/g, name);
+  }
+
   if (mode === 'greet') {
     if (isSpouse) {
       return th
-        ? `กลับมาแล้วเหรอ ${name} วันนี้เหนื่อยไหม ดูแลตัวเองด้วยนะ`
-        : `Welcome back, ${name}! Don’t push yourself too hard today.`;
+        ? `กลับมาแล้วเหรอ ${name} วันนี้เหนื่อยไหม นั่งพักดื่มน้ำก่อนนะ`
+        : `Welcome home, ${name}! Come sit down and catch your breath.`;
     }
-    if (id === 'pha') {
-      if (wx === 'rain' || wx === 'storm') {
+    // Reactive Festival Day excitement
+    if (isFestivalDay(s) || isChickenFestDay(s)) {
+      if (id === 'pha') {
         return th
-          ? `ฝนตกนะจ๊ะ ${name} รีบพาไก่เข้าเล้าอย่าให้เปียกฝนล่ะ`
-          : `It’s raining, ${name} — bring the hens inside so they stay dry!`;
+          ? `วันนี้วันงานเทศกาลแล้วนะ ${name} รีบคัดไก่กับไข่ตัวเก่งมาลงประกวดกับยายเร็ว!`
+          : `Festival day is finally here, ${name}! Bring your finest hen or egg to enter!`;
       }
-      if (h < 11) {
+      if (id === 'cook') {
         return th
-          ? `อรุณสวัสดิ์จ้ะ ${name} วันนี้แดดดีน่านำไก่เดินเล่นหน้าเล้าเชียว`
-          : `Good morning, ${name}! Lovely sunshine for letting the hens out today.`;
+          ? `วันเทศกาลคึกคักสุดๆ เลยค่ะ ${name}! มะปรางเตรียมของอร่อยไว้เพียบเลย!`
+          : `Festival day is so exciting, ${name}! I cooked heaps of treats for everyone!`;
       }
-      if (h >= 17) {
+    }
+    // Reactive Weather dialogue (rain / storm / snow)
+    if (wx === 'rain' || wx === 'storm') {
+      if (id === 'pha') {
         return th
-          ? `เย็นแล้วนะจ๊ะ ${name} อย่าลืมปิดประตูเล้าและพักผ่อนเร็วๆ ล่ะ`
-          : `Evening already, ${name}. Remember to close the coop door and get some rest!`;
+          ? `ฝนเทลงมาแล้ว ${name} ไก่พื้นเมืองพอทนฝนปรอยได้ แต่ถ้าพายุแรงรีบต้อนเข้าเล้านะ`
+          : `Rain is pouring, ${name}. Native hens shrug off drizzle, though bring everyone in if it storms!`;
       }
+      if (id === 'vet') {
+        return th
+          ? `ฝนตกแบบนี้ระวังสัตว์เป็นหวัดนะคะ ${name} อย่าลืมเช็กสุขภาพในเล้ากับโรงนาด้วยนะ`
+          : `Keep an eye out for chills in this rain, ${name}. Check your coop and barn animals today!`;
+      }
+      if (id === 'cook') {
+        return th
+          ? `ฝนตกพรำๆ แบบนี้ต้องซดต้มข่าหรือต้มยำร้อนๆ เลยค่ะ ${name} อุ่นท้องแน่นอน!`
+          : `Rainy weather calls for steaming hot tom kha or tom yum, ${name}!`;
+      }
+    }
+    if (wx === 'snow') {
+      if (id === 'pha') {
+        return th
+          ? `ลมหนาวมาเยือนแล้ว ${name} อย่าลืมลองปลูกกะหล่ำปลีกับสตรอว์เบอร์รีดอยดูนะ กำลังงามเลย`
+          : `Chilly winter breeze today, ${name}! Perfect time to plant winter cabbage and mountain strawberries.`;
+      }
+      if (id === 'carpenter') {
+        return th
+          ? `อากาศหนาวจับไม้ทีไรเย็นมือชะมัด ดูแลเตาผิงในบ้านให้อุ่นๆ ด้วยล่ะ ${name}`
+          : `Timber feels icy in this cold, ${name}. Keep your homestead warm and cozy!`;
+      }
+    }
+    // Reactive celebration for winning a festival / contest
+    if (mode === 'greet' && (s.stats.festivalWins > 0 || s.stats.chickenFestWins > 0) && (s.time.day % 5 === 0)) {
+      if (id === 'pha' || id === 'rancher') {
+        return th
+          ? `ชาวบ้านยังชมไม่ขาดปากเรื่องที่ฟาร์มของ ${name} ชนะประกวดอยู่เลย ยายภูมิใจแทนแม่พลอยจริงๆ`
+          : `Everyone is still talking about your festival victory, ${name}! Mae Ploy would be so proud.`;
+      }
+    }
+    // Reactive celebration for Village Restoration projects
+    if (s.p50?.prestige?.prestige_festival && (wd === 5 || wd === 6) && (id === 'pha' || id === 'cook')) {
       return th
-        ? `สวัสดีจ้ะ ${name} ฟาร์มเป็นยังไงบ้าง มีอะไรให้ยายช่วยบอกได้เลยนะ`
-        : `Hello, ${name}! How’s the farm going? Let Grandma know if you need anything.`;
+        ? `ตลาดนัดริมน้ำสุดสัปดาห์คึกคักมากเลย ${name} ขอบใจที่ช่วยฟื้นฟูหมู่บ้านของพวกเรานะ`
+        : `The weekend riverside market is buzzing, ${name}! Thank you for bringing our village back to life.`;
     }
     if (id === 'carpenter' && wd === 1) {
       return th
-        ? 'วันนี้วันอังคารเป็นวันหยุดร้านนะ ออกมาเดินสูดอากาศในหมู่บ้านสักหน่อย'
-        : 'It’s Tuesday — my shop’s day off! Enjoying a quiet walk around the village.';
+        ? 'วันอังคารร้านหยุดนะ ออกมาเดินยืดเส้นยืดสายดูหมู่บ้านสักหน่อย'
+        : 'Tuesday is my day off. Stretching my legs around the village.';
     }
     const pair = GREET_AND_TALK[id] ?? GREET_AND_TALK.pha;
     const lines = th ? pair[0] : pair[1];
@@ -178,7 +250,5 @@ export function checkHeartEventLine(id: AllNpcId, s: GameState, eventLevel: numb
     }
   }
   void s;
-  void getLang;
-  void BALANCE;
   return null;
 }

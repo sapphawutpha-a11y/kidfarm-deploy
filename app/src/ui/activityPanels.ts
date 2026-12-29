@@ -529,6 +529,17 @@ export class ActivityPanels {
           summaryVillageSingle.push(r);
           break;
         }
+        case 'rpt_homestay_gift': {
+          const gKey = String(p.item ?? 'forage_honey');
+          const r: MrRow = {
+            ic: itemIconSrc(gKey) || coinIc,
+            text: t('act.homestay_morning_gift', { item: safeItemName(gKey) }),
+            tone: 'good',
+          };
+          villageRows.push(r);
+          summaryVillageSingle.push(r);
+          break;
+        }
         case 'rpt_festival_today': {
           const fk = String(p.fest ?? 'fest_egg');
           const fname = t(`p42.${fk}`);
@@ -935,7 +946,7 @@ export class ActivityPanels {
       <div class="mr-kpi">
         <div class="mr-kpi-box">
           <div class="mr-kpi-lbl">${th ? 'การเงินเมื่อคืน' : 'Finance'}</div>
-          <div class="mr-kpi-val${incomeTotal > 0 ? ' good' : ''}">${incomeTotal > 0 ? `+${incomeTotal.toLocaleString()}` : '0'} ${unit}</div>
+          <div class="mr-kpi-val${incomeTotal > 0 ? ' good' : ''}" id="mrAbacusIncome">${incomeTotal > 0 ? `+${incomeTotal.toLocaleString()}` : '0'} ${unit}</div>
           <div class="mr-kpi-sub">${th ? 'คงเหลือ' : 'Balance'} ${s.player.money.toLocaleString()} ${unit}</div>
         </div>
         <div class="mr-kpi-box">
@@ -952,6 +963,32 @@ export class ActivityPanels {
     `;
     const foot = `<button type="button" class="btn pink" id="mrOk">${th ? 'เริ่มวันใหม่' : 'Start New Day'}</button>`;
     const p = this.ui.modal({ title: th ? 'รายงานเช้าวันใหม่' : 'Morning Report', body, foot, hideMoney: true, onClose: onDone });
+    // Phase 5 (v6.0.0) Micro-Delight: wooden abacus rolling counter for overnight shipping income
+    const abacusEl = p?.querySelector<HTMLElement>('#mrAbacusIncome');
+    if (abacusEl && incomeTotal > 0 && typeof requestAnimationFrame === 'function') {
+      const startMs = performance.now();
+      const durMs = 520;
+      let lastTickStep = -1;
+      const stepAbacus = (now: number) => {
+        if (!abacusEl.isConnected) return;
+        const prog = Math.min(1, (now - startMs) / durMs);
+        const eased = 1 - Math.pow(1 - prog, 3);
+        const cur = Math.round(incomeTotal * eased);
+        abacusEl.textContent = `+${cur.toLocaleString()} ${unit}`;
+        const tickStep = Math.floor(prog * 4);
+        if (tickStep > lastTickStep && prog < 1) {
+          lastTickStep = tickStep;
+          this.act.sfx?.('ui');
+        }
+        if (prog < 1) requestAnimationFrame(stepAbacus);
+        else {
+          abacusEl.textContent = `+${incomeTotal.toLocaleString()} ${unit}`;
+          this.act.sfx?.('coin');
+        }
+      };
+      abacusEl.textContent = `+0 ${unit}`;
+      requestAnimationFrame(stepAbacus);
+    }
     const tabBody = p?.querySelector('#mrTabBody');
     p?.querySelectorAll<HTMLButtonElement>('[data-mrtab]').forEach(btn =>
       btn.addEventListener('click', () => {
@@ -975,10 +1012,12 @@ export class ActivityPanels {
     if (!c) return;
     const th = isThai();
     const bName = t(`breeds.${c.breed}`);
+    const traitTxt = t(`breed_trait.${c.breed}`);
     const stageLbl = c.stage === 'chick' ? (th ? 'ลูกเจี๊ยบ' : 'Chick') : c.stage === 'elder' ? (th ? 'วัยชรา' : 'Elder') : (th ? 'โตเต็มวัย' : 'Adult');
     const ckIc = itemIconSrc(`${c.stage === 'chick' ? 'chick_' : c.sex === 'rooster' ? 'roo_' : 'hen_'}${c.breed}`) || itemIconSrc(`hen_${c.breed}_0`);
     const body = `
       <div class="row">${ckIc ? `<img class="ic" src="${ckIc}" alt="">` : ''}<div class="grow"><b>${esc(c.name)}</b><div class="sub">${esc(bName)} · ${c.sex === 'rooster' ? (th ? 'ตัวผู้' : 'Rooster') : (th ? 'ตัวเมีย' : 'Hen')} · ${esc(stageLbl)} (${c.ageDays}d)</div></div><span>${this.ui.heartsHTML(c.aff)}</span></div>
+      ${traitTxt !== `breed_trait.${c.breed}` ? `<div class="note" style="margin:2px 0 6px;">${esc(traitTxt)}</div>` : ''}
       <div class="row"><span class="grow">${th ? 'สุขภาพ' : 'Health'}</span><b>${c.health}% ${c.sick ? `<span class="tag sick">${th ? 'ป่วย' : 'Sick'}</span>` : ''}</b></div>
       <div class="row"><span class="grow">${th ? 'หัวใจ' : 'Hearts'}</span><b>${hearts(c)}/10</b></div>
       <div class="row"><span class="grow">${th ? 'อาหารวันนี้' : 'Fed today'}</span><b>${c.fedToday ? '✓' : '—'}</b></div>

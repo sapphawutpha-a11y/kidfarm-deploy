@@ -8,6 +8,7 @@ import {
   carriedChicken,
   carriedPet,
   chop,
+  claimHighHeartPetGift,
   cleanCoop,
   clearWilted,
   collectNest,
@@ -548,7 +549,23 @@ export class InteractionHandler {
       return;
     }
 
+    const isEvening = (((s.time.min % 1440) + 1440) % 1440) >= 17 * 60;
     const pr = petPet(s, pk);
+    if (isEvening) {
+      const gift = claimHighHeartPetGift(s, pk);
+      if (gift.ok && gift.item) {
+        scene.playToolAnim('pet', tgt.tx, tgt.ty);
+        scene.fx.spawnHeart(pp.x, pp.y - 12);
+        scene.fx.spawnItemPop(pp.x, pp.y - 8, gift.item, scene.playerPos.x, scene.playerPos.y - 6);
+        this.h.audio.sfx('win');
+        this.h.ui.toast(
+          t('act.pet_evening_gift', { name: pName, item: itemName(gift.item) }),
+          'good',
+          itemIconSrc(gift.item) || pIc,
+        );
+        return this.h.after(true);
+      }
+    }
     if (pr.ok) {
       scene.playToolAnim('pet', tgt.tx, tgt.ty);
       scene.fx.spawnHeart(pp.x, pp.y - 12);

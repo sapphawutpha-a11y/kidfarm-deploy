@@ -27,6 +27,7 @@ import {
   hasPrivateBoat,
   liftOptions,
   mineGen,
+  playerWalkSpeedMult,
   readyMachineItems,
   type GameState,
   type MachineKind,
@@ -1981,7 +1982,9 @@ export class WorldScene extends Phaser.Scene {
       // Bug #2 fix: flat 1.85x ONLY while actively riding bicycle outdoors (never stacks with sprint!)
       const targetSprint = !this.ridingBike && this.hooks.isSprinting() ? 1 : 0;
       this.sprintBlend += (targetSprint - this.sprintBlend) * Math.min(1, dt * 8);
-      const speedMult = this.ridingBike ? BALANCE.BIKE_SPEED_MULT : 1 + this.sprintBlend * SPRINT_BOOST;
+      const speedMult = this.ridingBike
+        ? BALANCE.BIKE_SPEED_MULT
+        : (1 + this.sprintBlend * SPRINT_BOOST) * playerWalkSpeedMult(s, this.room);
       const step = BASE_SPEED * speedMult * mag * dt;
 
       const nx = this.playerPos.x + dx * step;
@@ -2542,12 +2545,34 @@ export class WorldScene extends Phaser.Scene {
         ent.tx = rx;
         ent.ty = ry;
       }
+      // Phase 5 (v6.0.0) Micro-Delights: hungry/curious chickens trot toward player holding feed;
+      // non-native outdoor chickens hurry under coop eaves during rain/storm
+      const holdingFeed = this.hooks?.getActiveTool?.() === 'feed' && expectedRoom === this.room;
+      if (holdingFeed) {
+        const pdx = this.playerPos.x - ent.img.x;
+        const pdy = this.playerPos.y - ent.img.y;
+        const pdist = Math.hypot(pdx, pdy);
+        if (pdist > 15 && pdist < 76) {
+          ent.tx = this.playerPos.x - (pdx / pdist) * 14;
+          ent.ty = this.playerPos.y - (pdy / pdist) * 14;
+          ent.wait = 0.25;
+        }
+      } else if (expectedRoom === 'out' && (s.weather.today === 'rain' || s.weather.today === 'storm') && c.breed !== 'native') {
+        const shelterX = 13 * TS + 8;
+        const shelterY = 6 * TS + 12;
+        if (Math.hypot(shelterX - ent.img.x, shelterY - ent.img.y) > 22) {
+          ent.tx = shelterX + ((cid % 3) - 1) * 7;
+          ent.ty = shelterY;
+          ent.wait = 0.4;
+        }
+      }
       ent.wait -= dt;
       const dx = ent.tx - ent.img.x;
       const dy = ent.ty - ent.img.y;
       const dist = Math.hypot(dx, dy);
       if (dist > 1) {
-        const step = Math.min(20 * dt, dist);
+        const speed = holdingFeed ? 30 : 20;
+        const step = Math.min(speed * dt, dist);
         const vx = (dx / dist) * step;
         const vy = (dy / dist) * step;
         const ntx = Math.floor((ent.img.x + vx) / TS);
@@ -2556,7 +2581,7 @@ export class WorldScene extends Phaser.Scene {
           ent.img.x += vx;
           ent.img.y += vy;
           ent.img.flipX = dx < 0;
-          ent.t += dt * 6;
+          ent.t += dt * (holdingFeed ? 9 : 6);
         } else {
           ent.tx = ent.img.x;
           ent.ty = ent.img.y;
@@ -2578,6 +2603,24 @@ export class WorldScene extends Phaser.Scene {
       ent.img.setDepth(ent.img.y);
       ent.shadow.setPosition(ent.img.x, ent.img.y - 1).setDepth(ent.img.y - 1);
       ent.icon?.setPosition(ent.img.x, ent.img.y - ent.img.displayHeight - 3).setDepth(ent.img.y + 1);
+    }
+    // Gentle crop brush sway when the player walks past planted field tiles (zero per-frame alloc)
+    if (this.room === 'out' && this.cropSprites.size > 0) {
+      const px = this.playerPos.x;
+      const py = this.playerPos.y;
+      for (const sp of this.cropSprites.values()) {
+        const cdx = sp.x - px;
+        const cdy = sp.y - py;
+        const d2 = cdx * cdx + cdy * cdy;
+        if (d2 < 324) {
+          const target = cdx >= 0 ? 8.5 : -8.5;
+          sp.angle += (target - sp.angle) * Math.min(1, dt * 14);
+        } else if (Math.abs(sp.angle) > 0.15) {
+          sp.angle *= Math.max(0, 1 - dt * 8);
+        } else if (sp.angle !== 0) {
+          sp.angle = 0;
+        }
+      }
     }
     // Gentle pairwise separation so chickens don't stack on top of each other
     for (let i = 0; i < visibleList.length; i++) {
