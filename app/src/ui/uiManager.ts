@@ -14,7 +14,7 @@ import { $, esc, type DialogState, type ModalOptions, type NotifEntry, type Port
 import { coalesceNotif } from './notifUtils';
 import { pxIcon } from './pixelIcons';
 
-export const APP_VERSION = 'v6.5.0';
+export const APP_VERSION = 'v6.6.0';
 
 const SVG_LUCK =
   '<svg class="luck-ic" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="8.5" r="5.5" fill="#d9c2ff" stroke="currentColor" stroke-width="1.6"/><path d="M8 6.5a2.4 2.4 0 0 1 2.2-1.2" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/><path d="M6.2 14.5h7.6l1 2.5H5.2z" fill="#b47a44" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -503,6 +503,24 @@ export class UIManager {
       this.setSpBoxOpen(false);
       this.setToolbarOpen(false);
       this.refreshHUD();
+    } else {
+      this.showHUD(true);
+      this.refreshHUD();
+    }
+  }
+
+  /** Hides World HUD, dock, and touch controls cleanly while full-screen mini scenes (e.g. ChickenRaceScene) run. */
+  setMiniSceneHudMode(on: boolean): void {
+    document.body.classList.toggle('mini-scene-mode', on);
+    if (on) {
+      $('#hud')?.classList.add('hidden');
+      $('#rightDock')?.classList.add('hidden');
+      $('#toolname')?.classList.add('hidden');
+      this.showTouch(false);
+      this.setHub(false);
+      this.setNotifOpen(false);
+      this.setSpBoxOpen(false);
+      this.setToolbarOpen(false);
     } else {
       this.showHUD(true);
       this.refreshHUD();

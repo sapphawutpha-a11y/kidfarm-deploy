@@ -13,6 +13,7 @@ import Phaser from 'phaser';
 import {
   BALANCE,
   CROPS,
+  ORCHARD_TREES,
   aliveAnimals,
   aliveChickens,
   barnReady,
@@ -89,6 +90,7 @@ export interface WorldSceneHooks {
   onEmergencySave: () => void;
   onReady: () => void;
   onCycleSpirit: () => void;
+  onSpiritClick?: (id: number) => void;
   onDirty: () => void;
   onMineLadderDown: (nextFloor: number) => void;
   onMineChest: () => void;
@@ -203,6 +205,9 @@ export class WorldScene extends Phaser.Scene {
   private chickenByIdScratch = new Map<number, ReturnType<typeof aliveChickens>[number]>();
   private chickenVisScratch: Array<{ ent: CritterEnt; area: RoomRect }> = [];
   private animalVisScratch: CritterEnt[] = [];
+  private orchardTagBg!: Phaser.GameObjects.Graphics;
+  private orchardTagText!: Phaser.GameObjects.Text;
+  private lastOrchardTagKey = '';
 
   constructor() {
     super({ key: 'World' });
@@ -243,6 +248,19 @@ export class WorldScene extends Phaser.Scene {
       this.add.rectangle(38 * TS + 8, 17 * TS - 2, 2.5, 2, 0xfff8eb, 0.65).setDepth(17.5 * TS + 20).setVisible(false)
     );
     this.arrangeBox = this.add.graphics().setDepth(148000);
+    this.orchardTagBg = this.add.graphics().setDepth(149200).setVisible(false);
+    this.orchardTagText = this.add
+      .text(0, 0, '', {
+        fontFamily: '"Prompt", "Kanit", sans-serif',
+        fontSize: '18px',
+        color: '#3f2814',
+        align: 'center',
+      })
+      .setOrigin(0.5, 0.5)
+      .setScale(0.28)
+      .setResolution(2)
+      .setDepth(149201)
+      .setVisible(false);
     this.masks = [0, 1, 2, 3].map(() => this.add.rectangle(0, 0, 10, 10, 0x2b2140).setOrigin(0).setDepth(200000));
 
     this.fx = new ActionFxManager(this);
@@ -257,7 +275,8 @@ export class WorldScene extends Phaser.Scene {
       (px, py) => this.solidAt(px, py),
       (msg, kind) => this.hooks?.onToast(msg, kind),
       name => this.hooks?.onSfx(name),
-      () => { this.dirty = true; this.hooks?.onDirty(); }
+      () => { this.dirty = true; this.hooks?.onDirty(); },
+      id => this.hooks?.onSpiritClick?.(id)
     );
     this.pets = new PetSystem(this, this.map, (px, py) => this.solidAt(px, py));
 
@@ -1882,20 +1901,25 @@ export class WorldScene extends Phaser.Scene {
     if (wildId !== null) return { ...base, type: 'wild', id: wildId };
 
     const obj = this.map.interact[`${tx},${ty}`];
+    // Fixed objects (except pasture) win over following spirits, animals, and chickens standing nearby
+    const objFirst = !!obj && obj.type !== 'pasture';
+
     // R6B-P3-07 fix: pier sailing interaction wins over following Berry spirits when standing at the pier
     if (obj?.type === 'pier') return { ...base, type: 'obj', obj };
 
-    // Always allow talking to owned spirits regardless of equipped tool (fixes angry spirits being unclickable!)
-    const sp = this.spirits.at(px, py, this.room) ?? this.spirits.at(feetX, feetY, this.room);
-    if (sp) return { ...base, type: 'spirit', id: sp.id };
+    // v6.6.0 fix: never hijack work-tool actions to talk to a following spirit; with bare hands,
+    // check ONLY the facing tile (not under feet) and let fixed objects win first. Direct tap/click
+    // on a spirit sprite or the Spirit Squad HUD still opens its card anytime (even when angry!).
+    const canTalkSpirit = (!activeTool || activeTool === 'hand') && !objFirst;
+    if (canTalkSpirit) {
+      const sp = this.spirits.at(px, py, this.room);
+      if (sp) return { ...base, type: 'spirit', id: sp.id };
+    }
 
     if (this.room === 'out') {
       const pk = this.pets.at(px, py, this.room) ?? this.pets.at(feetX, feetY, this.room);
       if (pk) return { ...base, type: 'pet', id: pk };
     }
-
-    // Fixed objects (except pasture) win over animals/chickens standing in front of them
-    const objFirst = !!obj && obj.type !== 'pasture';
 
     if (!objFirst) {
       let bestCk: { id: number; d: number } | null = null;
@@ -2482,9 +2506,96 @@ export class WorldScene extends Phaser.Scene {
     // Overlay ambient tint & weather
     this.overlay?.setLighting(s.time.min, this.room === 'out', s.weather.today, Math.floor((s.time.day - 1) / 28) % 4, this.room === 'mine');
 
+    // v6.6.0: automatic cozy floating label above nearest orchard tree within proximity
+    this.updateOrchardLabel(s, blocking);
+
     if (this.dirty) {
       this.dirty = false;
       this.refreshWorld(s);
+    }
+  }
+
+  /** Cozy floating label above the nearest orchard plot when walking near or inside the orchard (dirty-guarded, 0 GC). */
+  private updateOrchardLabel(s: GameState, blocking: boolean): void {
+    if (!this.orchardTagBg || !this.orchardTagText) return;
+    if (this.room !== 'out' || blocking) {
+      if (this.lastOrchardTagKey !== '') {
+        this.lastOrchardTagKey = '';
+        this.orchardTagBg.setVisible(false);
+        this.orchardTagText.setVisible(false);
+      }
+      return;
+    }
+    const px = this.playerPos.x;
+    const py = this.playerPos.y - 4;
+    let bestIdx = -1;
+    let bestDist = 36;
+    for (let i = 0; i < this.map.orchardSpots.length; i++) {
+      const [ox, oy] = this.map.orchardSpots[i];
+      const cx = (ox + 0.5) * TS;
+      const cy = (oy + 0.5) * TS;
+      const d = Math.hypot(px - cx, py - cy);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) {
+      if (this.lastOrchardTagKey !== '') {
+        this.lastOrchardTagKey = '';
+        this.orchardTagBg.setVisible(false);
+        this.orchardTagText.setVisible(false);
+      }
+      return;
+    }
+
+    const [ox, oy] = this.map.orchardSpots[bestIdx];
+    const slot = s.orchard[bestIdx];
+    const season = calendar(s.time.day).season;
+    let label = '';
+    let accentColor = 0x7b532f;
+    let fillColor = 0xfdf6e3;
+    if (!slot) {
+      label = t('orchard_tag_empty');
+      accentColor = 0x8b6b48;
+    } else {
+      const treeName = t(`orchard_trees.${slot.type}`);
+      const def = ORCHARD_TREES[slot.type];
+      if (season === 3) {
+        label = `${treeName} (${t('orchard_tag_winter')})`;
+        accentColor = 0x5c7c99;
+        fillColor = 0xf2f7fc;
+      } else if (slot.stage >= 2) {
+        label = `${treeName} - ${t('orchard_tag_ready')}`;
+        accentColor = 0x4f8a2b;
+        fillColor = 0xf7fde8;
+      } else {
+        const daysLeft = Math.max(1, (slot.stage === 0 ? def.growDays : def.fruitDays) - slot.age);
+        label = `${treeName} (${t('orchard_tag_days', { n: daysLeft })})`;
+      }
+    }
+
+    const tagKey = `${bestIdx}|${label}|${isThai() ? 'th' : 'en'}`;
+    if (tagKey !== this.lastOrchardTagKey) {
+      this.lastOrchardTagKey = tagKey;
+      const cx = (ox + 0.5) * TS;
+      const yOffset = slot ? (slot.stage === 0 ? 18 : 28) : 13;
+      const cy = oy * TS - yOffset;
+      this.orchardTagText.setText(label).setPosition(cx, cy).setVisible(true);
+      const tw = this.orchardTagText.displayWidth;
+      const th = this.orchardTagText.displayHeight;
+      const padX = 4;
+      const padY = 2.2;
+      const w = Math.max(24, tw + padX * 2);
+      const h = Math.max(9, th + padY * 2);
+      this.orchardTagBg.clear();
+      this.orchardTagBg.fillStyle(0x2d1b0e, 0.22);
+      this.orchardTagBg.fillRoundedRect(cx - w / 2 + 0.6, cy - h / 2 + 0.9, w, h, 3);
+      this.orchardTagBg.fillStyle(fillColor, 0.96);
+      this.orchardTagBg.fillRoundedRect(cx - w / 2, cy - h / 2, w, h, 3);
+      this.orchardTagBg.lineStyle(0.85, accentColor, 0.95);
+      this.orchardTagBg.strokeRoundedRect(cx - w / 2, cy - h / 2, w, h, 3);
+      this.orchardTagBg.setVisible(true);
     }
   }
 
@@ -2688,6 +2799,7 @@ export class WorldScene extends Phaser.Scene {
     if (!this.animalSprites.size) return;
     const area = s.ranch.doorOpen ? this.map.areas.pasture : this.map.areas.barnFloor;
     const nowSec = (this.time?.now ?? 0) / 1000;
+    const hasCowWalk4 = this.hasTex('cow_walk_0');
     const visibleList = this.animalVisScratch;
     visibleList.length = 0;
     for (const ent of this.animalSprites.values()) {
@@ -2703,21 +2815,25 @@ export class WorldScene extends Phaser.Scene {
       const dx = ent.tx - ent.img.x;
       const dy = ent.ty - ent.img.y;
       const dist = Math.hypot(dx, dy);
+      const isAdultCow = ent.base === 'cow';
+      const useCowWalk4 = isAdultCow && hasCowWalk4;
       let moving = false;
-      if (dist > 1.5) {
-        const step = Math.min(16 * dt, dist);
+      if (dist > 2.2) {
+        const moveSpeed = isAdultCow ? 14.5 : 15.5;
+        const step = Math.min(moveSpeed * dt, dist);
         const vx = (dx / dist) * step;
         const vy = (dy / dist) * step;
         if (!this.isBlockedInArea(ent.img.x + vx, ent.img.y + vy, area)) {
           ent.img.x += vx;
           ent.img.y += vy;
           moving = true;
-          ent.img.flipX = dx < 0;
-          ent.t += dt * 3.4;
+          // v6.6.0 anti-jitter deadzone: never flip left/right on tiny horizontal wobble
+          if (Math.abs(dx) > 4.5) ent.img.flipX = dx < 0;
+          ent.t += dt * (useCowWalk4 ? 4.2 : 3.4);
         } else {
           ent.tx = ent.img.x;
           ent.ty = ent.img.y;
-          ent.wait = 0.5 + Math.random() * 0.8;
+          ent.wait = 0.6 + Math.random() * 0.9;
           ent.graze = Math.random() < 0.35;
         }
       } else {
@@ -2726,23 +2842,29 @@ export class WorldScene extends Phaser.Scene {
           const [nx, ny] = this.randIn(area);
           ent.tx = nx;
           ent.ty = ny;
-          ent.wait = 0.8 + Math.random() * 1.4;
+          ent.wait = 0.9 + Math.random() * 1.5;
           ent.graze = Math.random() < 0.35;
         }
       }
       const tk = moving
-        ? `${ent.base}_${Math.floor(ent.t) % 2}`
+        ? useCowWalk4
+          ? `cow_walk_${Math.floor(ent.t) % 4}`
+          : `${ent.base}_${Math.floor(ent.t) % 2}`
         : ent.graze && ent.wait > 0.35 && this.hasTex(`${ent.base}_graze`)
           ? `${ent.base}_graze`
           : `${ent.base}_0`;
       applyTex(this, ent.img, tk);
-      const strideBob = moving ? Math.abs(Math.sin(ent.t * Math.PI)) * 0.7 : Math.sin(nowSec * 2 + ent.tx * 0.05) * 0.25;
+      const strideBob = moving
+        ? useCowWalk4
+          ? 0
+          : Math.abs(Math.sin(ent.t * Math.PI)) * 0.55
+        : Math.sin(nowSec * 2 + ent.tx * 0.05) * 0.22;
       ent.img.setOrigin(0.5, 1 + strideBob * 0.012);
       ent.img.setDepth(ent.img.y);
       ent.shadow.setPosition(ent.img.x, ent.img.y - 1).setDepth(ent.img.y - 1);
       ent.icon?.setPosition(ent.img.x, ent.img.y - ent.img.displayHeight - 4).setDepth(ent.img.y + 1);
     }
-    // Pairwise separation so cows & sheep don't overlap each other
+    // Gentle anti-jitter pairwise separation so cows & sheep part smoothly without vibrating
     for (let i = 0; i < visibleList.length; i++) {
       for (let j = i + 1; j < visibleList.length; j++) {
         const a = visibleList[i];
@@ -2750,10 +2872,10 @@ export class WorldScene extends Phaser.Scene {
         const dx = b.img.x - a.img.x;
         const dy = b.img.y - a.img.y;
         const d = Math.hypot(dx, dy);
-        if (d < 20) {
+        if (d < 22) {
           const nx = d > 0.1 ? dx / d : 1;
           const ny = d > 0.1 ? dy / d : 0;
-          const push = (20 - d) * Math.min(1, dt * 6) * 0.5;
+          const push = (22 - d) * Math.min(1, dt * 3.2) * 0.45;
           if (!this.isBlockedInArea(a.img.x - nx * push, a.img.y - ny * push, area)) {
             a.img.x -= nx * push;
             a.img.y -= ny * push;

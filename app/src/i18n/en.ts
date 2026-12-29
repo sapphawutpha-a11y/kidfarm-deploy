@@ -2749,5 +2749,31 @@ export const EN: WidenedTranslationDict = {
       "rancher": "Golden hay bales sit beside leather saddles and brass herd bells. The crisp scent of fresh straw welcomes every visitor to Uncle Sek's ranch.",
       "barn": "A tidy dairy and wool corner with oak cheese presses and spools of clean yarn, bathed in warm sunlight from the hayloft vents."
     }
-  }
+  },
+  "orchard_tag_empty": "Empty Orchard Plot (Interact)",
+  "orchard_tag_ready": "Ready!",
+  "orchard_tag_days": "{n}d left",
+  "orchard_tag_winter": "Winter Dormant",
+  "race_scene_title": "Village Chicken Race",
+  "race_scene_hint": "Press Cheer or Space in the Golden Zone for a Turbo Dash!",
+  "race_cup_village": "Village Cup",
+  "race_cup_district": "District Cup",
+  "race_cup_royal": "Royal Cup",
+  "race_exit_btn": "Exit",
+  "race_go_banner": "GO!",
+  "race_gauge_label": "Golden-Zone Timing Cheer",
+  "race_cheer_btn": "CHEER! [Space]",
+  "race_turbo_dash": "TURBO DASH!",
+  "race_cheer_go": "GO GO!",
+  "race_forfeit_prompt": "Leave this race early? Your entry fee will not be refunded.",
+  "race_keep_racing": "Keep Racing",
+  "race_forfeit_confirm": "Forfeit",
+  "race_forfeited_toast": "Race forfeited",
+  "race_podium_win": "1st Place Champion!",
+  "race_podium_place": "Finished #{n}",
+  "race_podium_prize": "Prize +{money} {unit}",
+  "race_podium_refund": "Fee Refunded +{money} {unit}",
+  "race_podium_no_prize": "No prize this run. Try again next race!",
+  "race_again_btn": "Race Again",
+  "race_back_village": "Back to Village"
 };

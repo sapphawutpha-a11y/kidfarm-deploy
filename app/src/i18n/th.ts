@@ -2738,7 +2738,33 @@ export const TH = {
       "rancher": "ฟ่อนหญ้าแห้งสีทองซ้อนคู่กับอานหนังและกระดิ่งทองเหลืองสำหรับต้อนฝูงวัวแกะ กลิ่นฟางใหม่ช่วยให้บรรยากาศร้านลุงเสกอบอุ่นเสมอ",
       "barn": "มุมแปรรูปนมสดและขนแกะสะอาดเอี่ยม ถังไม้โอ๊คกับม้วนด้ายขาววางเรียงพร้อมใช้งานใต้แสงแดดอุ่นที่ลอดช่องลมโรงนา"
     }
-  }
+  },
+  "orchard_tag_empty": "หลุมผลไม้ว่าง (กดเพื่อปลูก)",
+  "orchard_tag_ready": "พร้อมเก็บ!",
+  "orchard_tag_days": "อีก {n} วัน",
+  "orchard_tag_winter": "พักตัวฤดูหนาว",
+  "race_scene_title": "สนามแข่งวิ่งไก่บ้านแม่พลอย",
+  "race_scene_hint": "กดเชียร์หรือ Space ตอนเข็มอยู่โซนสีทองเพื่อพุ่งเต็มสปีด!",
+  "race_cup_village": "ถ้วยหมู่บ้าน",
+  "race_cup_district": "ถ้วยอำเภอ",
+  "race_cup_royal": "ถ้วยหลวง",
+  "race_exit_btn": "ออก",
+  "race_go_banner": "วิ่งเลย!",
+  "race_gauge_label": "จังหวะเชียร์โซนสีทอง",
+  "race_cheer_btn": "เชียร์! [Space]",
+  "race_turbo_dash": "พุ่งเต็มสปีด!",
+  "race_cheer_go": "สู้ๆ!",
+  "race_forfeit_prompt": "ออกจากการแข่งกลางคันใช่ไหม? ค่าสมัครจะไม่ได้รับคืนนะ",
+  "race_keep_racing": "แข่งต่อ",
+  "race_forfeit_confirm": "ยืนยันออก",
+  "race_forfeited_toast": "ออกจากการแข่งกลางคันแล้ว",
+  "race_podium_win": "ชนะเลิศอันดับ 1!",
+  "race_podium_place": "เข้าเส้นชัยอันดับ {n}",
+  "race_podium_prize": "รับรางวัล +{money} {unit}",
+  "race_podium_refund": "คืนค่าสมัคร +{money} {unit}",
+  "race_podium_no_prize": "รอบนี้ไม่ได้รางวัล ลองใหม่รอบหน้านะ",
+  "race_again_btn": "แข่งอีกครั้ง",
+  "race_back_village": "กลับหมู่บ้าน"
 };
 
 export type TranslationDict = typeof TH;

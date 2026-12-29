@@ -77,6 +77,7 @@ import { AdaptiveQualityController, type QualityPref } from '../power/quality';
 import { maybeInstallQaHook } from '../qa/qaHook';
 import { HouseArrangeController } from '../world/houseArrange';
 import { canPlaceSprinklerAt, getSprinklerTile } from '../world/houseFurniture';
+import { ChickenRaceScene } from '../world/ChickenRaceScene';
 import { FishingScene } from '../world/FishingScene';
 import { OverlayScene } from '../world/OverlayScene';
 import { WorldScene, type WorldActionTarget } from '../world/WorldScene';
@@ -116,6 +117,8 @@ export class GameController {
   protected scene: WorldScene | null = null;
   private fishingScene: FishingScene | null = null;
   public inFishingScene = false;
+  private raceScene: ChickenRaceScene | null = null;
+  public inRaceScene = false;
   private webglLost = false;
   private arrange: HouseArrangeController | null = null;
   private interactions!: InteractionHandler;
@@ -242,6 +245,7 @@ export class GameController {
       },
       setModalActionHook: fn => { this.input.onModalAction = fn; },
       onEnterDeepSea: (island, hasBoat, charter) => this.enterFishingSpot(island, hasBoat, charter),
+      onEnterChickenRace: (cid, tierIdx, youSpd, aiSpds) => this.enterChickenRace(cid, tierIdx, youSpd, aiSpds),
     });
     this.saveManager = new SaveManagerModal(this.ui, {
       getSaveOverview: refresh => this.getSaveOverview(refresh),
@@ -347,14 +351,14 @@ export class GameController {
       isSeedToolAt: i => this.tools[i] === 'seed',
       isSprinklerMoveMode: () => this.sprinklerMoveMode,
       onCancelSprinklerMove: () => this.cancelSprinklerMove(),
-      isFishingActive: () => this.inFishingScene,
+      isFishingActive: () => this.inFishingScene || this.inRaceScene,
     });
     this.power.attach({
       getGame: () => this.game,
       isBusy: () => this.sleeping || !!(this.scene && this.input.dir().x !== 0) || !!(this.scene && this.input.dir().y !== 0),
       isTitleVisible: () => this.ui.isTitleVisible(),
       isBlockingUI: () => this.ui.isBlocking(),
-      isFishingActive: () => this.inFishingScene,
+      isFishingActive: () => this.inFishingScene || this.inRaceScene,
     });
 
     const onBeforeUnload = () => {
@@ -926,6 +930,7 @@ export class GameController {
       this.passoutRafId = null;
     }
     if (this.inFishingScene) this.exitFishingSpot();
+    if (this.inRaceScene) this.exitChickenRace(false);
     this.audio.stopSeaAmbiance();
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
@@ -1051,6 +1056,11 @@ export class GameController {
             this.after(true);
           },
           onLeverClick: actionType => this.interactions.onObject({ type: actionType }),
+          onSpiritClick: id => {
+            if (!this.ui.isBlocking() && !this.sprinklerMoveMode) {
+              this.panels.npcModals.openSpiritCard(id);
+            }
+          },
           onMineLiftPrompt: () => {
             if (!this.s || !this.scene) return;
             this.activity.openMineLift(f => {
@@ -1083,6 +1093,8 @@ export class GameController {
         this.power.setMaxFpsOverride(initialProf.worldFpsCap);
         const fishingScene = new FishingScene();
         this.fishingScene = fishingScene;
+        const raceScene = new ChickenRaceScene();
+        this.raceScene = raceScene;
         this.game = new Phaser.Game({
           type: /[?&]canvas\b/.test(window.location.search) ? Phaser.CANVAS : Phaser.AUTO,
           parent: 'game',
@@ -1103,7 +1115,7 @@ export class GameController {
             height: window.innerHeight,
           },
           fps: { limit: 0 },
-          scene: [worldScene, OverlayScene, fishingScene],
+          scene: [worldScene, OverlayScene, fishingScene, raceScene],
         });
         // Apply initial quality to OverlayScene once ready & handle WebGL context loss/restore
         this.game.events.once(Phaser.Core.Events.READY, () => {
@@ -1117,7 +1129,7 @@ export class GameController {
             });
             rend.on(Phaser.Renderer.Events.RESTORE_WEBGL, () => {
               this.webglLost = false;
-              if (this.scene && this.s && !this.inFishingScene) {
+              if (this.scene && this.s && !this.inFishingScene && !this.inRaceScene) {
                 this.scene.interiors?.syncActiveRoom(this.scene.room);
                 this.scene.refreshWorld(this.s);
               }
@@ -1623,6 +1635,63 @@ export class GameController {
     this.quality.resetWarmup();
     this.ui.setFishingHudMode(false);
     void this.saveNow(true);
+  }
+
+  /** Sleep World + Overlay and launch decoupled live 4-lane ChickenRaceScene (~0 MB extra RAM!). */
+  enterChickenRace(cid: number, tierIdx: number, youSpd: number, aiSpds: number[]): void {
+    if (!this.s || !this.game || this.inFishingScene || this.inRaceScene) return;
+    this.cancelSprinklerMove();
+    if (this.scene?.ridingBike) {
+      this.scene.toggleBike();
+      this.ui.refreshBikeButton();
+    }
+    this.ui.closeModal(true);
+    this.ui.closeDialog();
+    this.input.clear();
+    this.inRaceScene = true;
+    this.game.scene.sleep('World');
+    this.game.scene.sleep('Overlay');
+    this.ui.setMiniSceneHudMode(true);
+    const prof = this.quality.getProfile();
+    this.power.setMaxFpsOverride(prof.fishingFpsCap);
+    this.power.tick();
+    this.game.scene.start('ChickenRaceScene', {
+      cid,
+      tierIdx,
+      youSpd,
+      aiSpds,
+      getState: () => this.s,
+      onFinish: () => {
+        this.after(true);
+      },
+      onExit: (reopenMenu?: boolean) => this.exitChickenRace(reopenMenu),
+      onSfx: (n: string) => this.audio.sfx(n),
+      onToast: (m: string, k?: '' | 'good' | 'bad', ic?: string) => this.ui.toast(m, k, ic),
+    });
+  }
+
+  exitChickenRace(reopenMenu = false): void {
+    if (!this.inRaceScene) return;
+    this.inRaceScene = false;
+    this.game?.scene.stop('ChickenRaceScene');
+    this.game?.scene.wake('World');
+    this.game?.scene.wake('Overlay');
+    this.game?.scale.resize(window.innerWidth, window.innerHeight);
+    if (this.scene && this.s) {
+      this.scene.fitZoom(undefined, true);
+      this.scene.interiors.syncActiveRoom(this.scene.room);
+      this.scene.refreshWorld(this.s);
+    }
+    const prof = this.quality.getProfile();
+    this.power.setMaxFpsOverride(prof.worldFpsCap);
+    this.power.tick();
+    this.ui.setMiniSceneHudMode(false);
+    void this.saveNow(true);
+    if (reopenMenu) this.activity.openRace();
+  }
+
+  getRaceScene(): ChickenRaceScene | null {
+    return this.raceScene;
   }
 
   destroy(): void {

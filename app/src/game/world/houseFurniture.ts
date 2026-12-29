@@ -400,11 +400,11 @@ export class HouseFurnitureRenderer {
     const bowlFilled = (petOwned(s, 'dog') && s.p42.pets.dog.fed) || (petOwned(s, 'cat') && s.p42.pets.cat.fed);
     const bowlTex = !bowlFilled && hasFrame(this.scene, 'pet_bowl_empty') ? 'pet_bowl_empty' : 'p_pet_bowl';
     if (hasPet) {
-      this.map.interact['6,5'] = { type: 'petBowl' };
-      if (this.map.solid[5]) this.map.solid[5][6] = true;
+      this.map.interact['6,6'] = { type: 'petBowl' };
+      if (this.map.solid[6]) this.map.solid[6][6] = true;
     } else {
-      if (this.map.interact['6,5']?.type === 'petBowl') delete this.map.interact['6,5'];
-      if (this.map.solid[5]) this.map.solid[5][6] = false;
+      if (this.map.interact['6,6']?.type === 'petBowl') delete this.map.interact['6,6'];
+      if (this.map.solid[6]) this.map.solid[6][6] = false;
     }
     // Clear previous sprinkler interact & solid spot, then register current so player can interact reliably from all 4 sides
     if (this.lastSprinklerKey && this.map.interact[this.lastSprinklerKey]?.type === 'sprinkler') {
@@ -431,7 +431,7 @@ export class HouseFurnitureRenderer {
     const OUT_PROPS: Array<{ id: string; tex: string; x: number; y: number; wTiles: number; show: boolean }> = [
       { id: 'scarecrow', tex: 'p_scarecrow', x: 7.5 * TS, y: 12.2 * TS, wTiles: 1.05, show: !!s.p42.owned.scarecrow },
       { id: 'sprinkler', tex: 'p_sprinkler', x: spTx * TS, y: spTy * TS, wTiles: 0.9, show: !!s.p42.owned.sprinkler },
-      { id: 'pet_bowl', tex: bowlTex, x: 6.2 * TS, y: 5.5 * TS, wTiles: 0.72, show: hasPet },
+      { id: 'pet_bowl', tex: bowlTex, x: 6.5 * TS, y: 6.85 * TS, wTiles: 0.72, show: hasPet },
       { id: 'pet_ball', tex: 'p_petball', x: 10.6 * TS, y: 6.6 * TS, wTiles: 0.52, show: !!s.p42.owned.ball },
     ];
     for (const op of OUT_PROPS) {

@@ -71,7 +71,8 @@ export class SpiritSystem {
     private solidAt: (px: number, py: number) => boolean,
     private onToast: (msg: string, kind?: '' | 'good' | 'bad') => void,
     private onSfx: (name: string) => void,
-    private onDirty: () => void
+    private onDirty: () => void,
+    private onSpiritClick?: (id: number) => void
   ) {
     this.whistleFx = scene.add.circle(0, 0, 10).setStrokeStyle(2, 0xffffff, 0.9).setDepth(150000).setVisible(false);
   }
@@ -109,6 +110,14 @@ export class SpiritSystem {
       const tk = `sp_${sp.type}_${sp.stage}_0`;
       const useKey = hasFrame(this.scene, tk) ? tk : hasFrame(this.scene, `sp_${sp.type}_walk_0`) ? `sp_${sp.type}_walk_0` : `sp_${sp.type}`;
       const img = addImg(this.scene, hx, hy, useKey).setOrigin(0.5, 1).setScale(this.scaleForTex(useKey, sp.stage));
+      if (this.onSpiritClick) {
+        const spId = sp.id;
+        img.setInteractive({ useHandCursor: true });
+        img.on('pointerdown', (_ptr: Phaser.Input.Pointer, _lx: number, _ly: number, ev: Phaser.Types.Input.EventData) => {
+          ev?.stopPropagation?.();
+          this.onSpiritClick?.(spId);
+        });
+      }
       this.ents.set(sp.id, {
         id: sp.id, img, mode: 'home', task: null, timer: 0, swimTimer: 18, stuckTimer: 0, wetCooldown: 0,
         anchor: null, anim: Math.random() * 3, moving: false, lastX: hx, lastY: hy,
@@ -450,13 +459,14 @@ export class SpiritSystem {
 
     const fol = this.followers(s);
     fol.forEach((e, i) => {
-      const back = 20 + i * 13;
-      const side = (i % 2 ? 1 : -1) * (5 + Math.min(7, i * 2));
+      // Phase 6.6.0: give comfortable trailing room (~1.6 tiles behind) so following spirits never crowd feet during tool use
+      const back = 26 + i * 14;
+      const side = (i % 2 ? 1 : -1) * (6 + Math.min(8, i * 2));
       const gx = px - faceX * back + (faceY ? side : 0);
       const gy = py - faceY * back + (faceX ? side * 0.7 : 0) + 1;
-      this.moveTo(e, gx, gy, FOLLOW_SPEED, dt, 4);
+      this.moveTo(e, gx, gy, FOLLOW_SPEED, dt, 5);
       if (Math.hypot(e.img.x - px, e.img.y - py) > 160) {
-        const [wx, wy] = nearestWalkable(this.map, Math.floor((px - faceX * 18) / TS), Math.floor((py - faceY * 18) / TS));
+        const [wx, wy] = nearestWalkable(this.map, Math.floor((px - faceX * 24) / TS), Math.floor((py - faceY * 24) / TS));
         e.img.setPosition(wx * TS + 8, wy * TS + 14);
       }
     });

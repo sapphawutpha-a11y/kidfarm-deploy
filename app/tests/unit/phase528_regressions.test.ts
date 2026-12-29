@@ -66,7 +66,7 @@ describe('v5.2.8 Regressions — Quick-Swap Tools, 10x10 Field, Fenced Orchard, 
     expect(map.ground[20][13]).toBe('fence');
     expect(map.ground[20][17]).toBe('path');
     expect(map.ground[25][17]).toBe('path');
-    expect(map.interact['14,19']?.type).toBe('signOrchard');
+    expect(map.interact['15,19']?.type).toBe('signOrchard');
     expect(map.solid[23][18]).toBe(false);
   });
 

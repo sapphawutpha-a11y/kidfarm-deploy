@@ -213,6 +213,64 @@ export function raceFinish(s: GameState, cid: number, tierIdx: number, place: nu
   return { money, place };
 }
 
+export interface RaceTrackGimmick {
+  lane: number;
+  kind: 'gust' | 'mud';
+  start: number;
+  end: number;
+}
+
+export const RACE_TRACK_CONFIG = {
+  GOLD_MIN: 0.37,
+  GOLD_MAX: 0.63,
+  TURBO_BOOST: 8.5,
+  TURBO_DURATION: 1.25,
+  COZY_CHEER_BOOST: 2.6,
+  COZY_CHEER_DURATION: 0.72,
+  CHEER_COOLDOWN: 0.82,
+  GUST_MULT: 1.38,
+  MUD_MULT: 0.72,
+} as const;
+
+/** Evaluate single-button Golden-Zone timing cheer (Cozy rule: zero penalty on miss!). */
+export function evaluateRaceCheer(cursorPos: number): { golden: boolean; boost: number; duration: number } {
+  const pos = clamp(cursorPos, 0, 1);
+  if (pos >= RACE_TRACK_CONFIG.GOLD_MIN && pos <= RACE_TRACK_CONFIG.GOLD_MAX) {
+    return { golden: true, boost: RACE_TRACK_CONFIG.TURBO_BOOST, duration: RACE_TRACK_CONFIG.TURBO_DURATION };
+  }
+  return { golden: false, boost: RACE_TRACK_CONFIG.COZY_CHEER_BOOST, duration: RACE_TRACK_CONFIG.COZY_CHEER_DURATION };
+}
+
+/** Speed multiplier from track gimmicks in a lane (Turbo Dash skims cleanly over mud puddles!). */
+export function raceGimmickSpeedMult(
+  progressPct: number,
+  laneGimmicks: ReadonlyArray<{ kind: 'gust' | 'mud'; start: number; end: number }>,
+  turboActive: boolean
+): { mult: number; activeKind: 'gust' | 'mud' | null } {
+  for (const g of laneGimmicks) {
+    if (progressPct >= g.start && progressPct <= g.end) {
+      if (g.kind === 'gust') return { mult: RACE_TRACK_CONFIG.GUST_MULT, activeKind: 'gust' };
+      return { mult: turboActive ? 1.0 : RACE_TRACK_CONFIG.MUD_MULT, activeKind: 'mud' };
+    }
+  }
+  return { mult: 1.0, activeKind: null };
+}
+
+/** Generate balanced per-lane tailwind gusts and mud puddles so every 4-lane race feels fair and lively. */
+export function buildRaceTrackGimmicks(tierIdx: number): RaceTrackGimmick[] {
+  const shift = (tierIdx % 3) * 4;
+  return [
+    { lane: 0, kind: 'gust', start: 26 + shift, end: 37 + shift },
+    { lane: 0, kind: 'mud',  start: 62 + shift, end: 72 + shift },
+    { lane: 1, kind: 'mud',  start: 30 + shift, end: 40 + shift },
+    { lane: 1, kind: 'gust', start: 66 + shift, end: 77 + shift },
+    { lane: 2, kind: 'gust', start: 22 + shift, end: 33 + shift },
+    { lane: 2, kind: 'mud',  start: 56 + shift, end: 66 + shift },
+    { lane: 3, kind: 'mud',  start: 35 + shift, end: 45 + shift },
+    { lane: 3, kind: 'gust', start: 69 + shift, end: 80 + shift },
+  ];
+}
+
 // ---------- Daily Quests ----------
 export function genQuests(s: GameState): void {
   const p = s.p3;

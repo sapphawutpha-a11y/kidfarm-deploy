@@ -7,7 +7,7 @@ import { FRAME_ATLAS, type AtlasKey } from './atlasIndex';
 
 export interface ResolvedTex {
   texture: string;
-  frame?: string;
+  frame?: string | number;
 }
 
 export function getAssetBaseUrl(): string {
@@ -32,6 +32,12 @@ export function preloadWorldAtlases(scene: Phaser.Scene): void {
   if (!scene.textures.exists('thai_v6')) {
     scene.load.atlas('thai_v6', `${base}thai_v6_atlas.webp`, `${base}thai_v6_atlas.json`);
   }
+  if (!scene.textures.exists('cow_walk')) {
+    scene.load.spritesheet('cow_walk', `${getAssetBaseUrl()}assets/sprites/cow_walk.webp`, {
+      frameWidth: 128,
+      frameHeight: 104,
+    });
+  }
 }
 
 export function atlasForKey(key: string): AtlasKey | null {
@@ -40,6 +46,12 @@ export function atlasForKey(key: string): AtlasKey | null {
 
 export function resolveTex(scene: Phaser.Scene, key: string): ResolvedTex | null {
   if (!key || !scene.textures) return null;
+  if (key.startsWith('cow_walk_') && scene.textures.exists?.('cow_walk')) {
+    const idx = Number(key.slice(9));
+    if (Number.isInteger(idx) && idx >= 0 && idx < 4) {
+      return { texture: 'cow_walk', frame: idx };
+    }
+  }
   const atlas = FRAME_ATLAS[key];
   if (atlas && scene.textures.exists?.(atlas)) {
     if (typeof scene.textures.get === 'function') {
@@ -59,7 +71,10 @@ export function hasFrame(scene: Phaser.Scene, key: string): boolean {
 
 export function texKeyOf(img: Phaser.GameObjects.Image): string {
   const fn = img.frame?.name;
-  return fn && fn !== '__BASE' ? fn : img.texture.key;
+  if (img.texture.key === 'cow_walk' && fn !== undefined && fn !== '__BASE') {
+    return `cow_walk_${fn}`;
+  }
+  return fn && fn !== '__BASE' ? String(fn) : img.texture.key;
 }
 
 export function getFrameSize(scene: Phaser.Scene, key: string): { width: number; height: number } | null {
@@ -67,7 +82,7 @@ export function getFrameSize(scene: Phaser.Scene, key: string): { width: number;
   if (!res || typeof scene.textures?.get !== 'function') return null;
   const tex = scene.textures.get(res.texture);
   if (!tex) return null;
-  if (res.frame) {
+  if (res.frame !== undefined) {
     const f = tex.get(res.frame);
     if (f) {
       return { width: f.realWidth || f.width, height: f.realHeight || f.height };
@@ -84,7 +99,10 @@ export function applyTex(scene: Phaser.Scene, img: Phaser.GameObjects.Image, key
   const res = resolveTex(scene, key);
   if (!res) return false;
   const curFrame = img.frame?.name;
-  if (img.texture.key === res.texture && (res.frame ? curFrame === res.frame : curFrame === '__BASE' || !curFrame)) {
+  if (
+    img.texture.key === res.texture &&
+    (res.frame !== undefined ? String(curFrame) === String(res.frame) : curFrame === '__BASE' || !curFrame)
+  ) {
     return true;
   }
   img.setTexture(res.texture, res.frame);

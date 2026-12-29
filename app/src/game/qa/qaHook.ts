@@ -97,6 +97,9 @@ export interface KidFarmQaApi {
   enterFishingSpot: (island: 'coral_bay' | 'deep_trench' | 'emerald_abyss', hasBoat?: boolean) => void;
   exitFishingSpot: () => void;
   fishingControl: (action: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'cast_aim' | 'catch_card' | 'skills' | 'companions0' | 'companions1' | 'companions3' | 'skill_vfx_1' | 'skill_vfx_2' | 'skill_vfx_3', fishId?: string) => boolean;
+  enterChickenRace: (tierIdx?: number) => boolean;
+  exitChickenRace: () => void;
+  raceControl: (action: 'mid_turbo' | 'podium_win' | 'state') => unknown;
 }
 
 declare global {
@@ -466,6 +469,21 @@ export function maybeInstallQaHook(ctl: GameController): void {
       if (!fs?.qaDebugControl) return false;
       fs.qaDebugControl(action, fishId);
       return true;
+    },
+    enterChickenRace: (tierIdx = 0) => {
+      if (!ctl.s) return false;
+      const ck = ctl.s.chickens.find(c => c.alive && (c.stage === 'adult' || c.stage === 'elder') && !c.sick) ?? ctl.s.chickens.find(c => c.alive);
+      if (!ck) return false;
+      ctl.enterChickenRace(ck.id, tierIdx, 15.5, [13.2, 13.8, 14.4]);
+      return true;
+    },
+    exitChickenRace: () => ctl.exitChickenRace(false),
+    raceControl: action => {
+      const rs = ctl.getRaceScene();
+      if (!rs) return null;
+      if (action === 'mid_turbo') { rs.qaForceMidRace(true); return rs.qaState(); }
+      if (action === 'podium_win') { rs.qaForcePodium(1); return rs.qaState(); }
+      return rs.qaState();
     },
   };
 

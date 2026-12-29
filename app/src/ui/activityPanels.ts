@@ -83,6 +83,7 @@ export interface ActivityPanelActions {
   onFishingPhase?: (phase: 'wait' | 'bite' | 'reel' | 'stop') => void;
   setModalActionHook?: (fn: (() => void) | null) => void;
   onEnterDeepSea?: (island: IslandId, hasBoat: boolean, charter?: { usedTicket?: boolean; paid?: number }) => void;
+  onEnterChickenRace?: (cid: number, tierIdx: number, youSpd: number, aiSpds: number[]) => void;
 }
 
 export class ActivityPanels {
@@ -1631,7 +1632,14 @@ export class ActivityPanels {
         }
         const st = raceStart(s, cid, ti);
         if (!st.ok) return;
-        this.runRaceTrack(cid, ti, Number(st.you ?? 14), (st.ai as number[]) ?? [12, 13, 14]);
+        const youSpd = Number(st.you ?? 14);
+        const aiSpds = (st.ai as number[]) ?? [12, 13, 14];
+        if (this.act.onEnterChickenRace) {
+          this.ui.closeModal(true);
+          this.act.onEnterChickenRace(cid, ti, youSpd, aiSpds);
+        } else {
+          this.runRaceTrack(cid, ti, youSpd, aiSpds);
+        }
       });
     });
   }

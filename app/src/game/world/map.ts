@@ -330,7 +330,7 @@ export function buildWorldMap(): WorldMap {
   // Thai props around Mae Ploy's homestead (100% non-blocking)
   solidObj('thai_dragon_jar', 2, 5);
   solidObj('thai_clothesline', 1, 7);
-  solidObj('thai_herb_pots', 6, 5);
+  solidObj('thai_herb_pots', 3, 5);
   solidObj('thai_coop_basket', 10, 5);
   solidObj('thai_coop_basket', 16, 6);
   solidObj('thai_bamboo_bench', 12, 9, 'bambooBench');
@@ -376,8 +376,8 @@ export function buildWorldMap(): WorldMap {
   solidObj('thai_garland_stand', 68, 24);
   for (const [fx, fy] of [[35, 9], [40, 9], [46, 9], [51, 9], [39, 14], [45, 14]]) solidObj('flowerPot', fx, fy);
 
-  // Dedicated Fenced Orchard Zone (6 fruit tree plots clearly separated from scenery trees)
-  const ORCH = { x0: 13, y0: 20, x1: 21, y1: 25 };
+  // Dedicated Fenced Orchard Zone (6 fruit tree plots flanking an unobstructed central garden boulevard)
+  const ORCH = { x0: 13, y0: 20, x1: 21, y1: 26 };
   for (let x = ORCH.x0; x <= ORCH.x1; x++) {
     set(x, ORCH.y0, 'fence', true);
     set(x, ORCH.y1, 'fence', true);
@@ -390,15 +390,24 @@ export function buildWorldMap(): WorldMap {
     reserved.add(k(ORCH.x0, y));
     reserved.add(k(ORCH.x1, y));
   }
-  // Wide north entrance + south pass-through + neat central garden walkway
-  for (const gx of [16, 17, 18]) { set(gx, ORCH.y0, 'path', false); reserved.add(k(gx, ORCH.y0)); }
-  set(17, ORCH.y1, 'path', false);
-  reserved.add(k(17, ORCH.y1));
-  for (let x = 15; x <= 19; x++) { set(x, 22, 'path', false); reserved.add(k(x, 22)); }
-  set(17, 21, 'grass', false); // orchard plot at (17,21) overrides below
-  set(17, 23, 'path', false);
-  reserved.add(k(17, 23));
-  solidObj('sign', 14, 19, 'signOrchard');
+  // Wide unobstructed 3-tile north & south gates (x=16..18) + central paved walkway (ZERO trees blocking entrance!)
+  for (const gx of [16, 17, 18]) {
+    set(gx, ORCH.y0, 'path', false);
+    set(gx, ORCH.y1, 'path', false);
+    reserved.add(k(gx, ORCH.y0));
+    reserved.add(k(gx, ORCH.y1));
+  }
+  for (let y = ORCH.y0; y <= ORCH.y1; y++) {
+    set(17, y, 'path', false);
+    reserved.add(k(17, y));
+  }
+  for (const gy of [21, 23, 25]) {
+    for (const gx of [15, 16, 18, 19]) {
+      set(gx, gy, 'path', false);
+      reserved.add(k(gx, gy));
+    }
+  }
+  solidObj('sign', 15, 19, 'signOrchard');
 
   const put = (key: string, x: number, y: number, big?: boolean) => {
     if (!free(x, y)) return;
@@ -436,7 +445,8 @@ export function buildWorldMap(): WorldMap {
     if (free(xx, 31) && free(xx, 32)) addDecor('thai_beach_shell', xx, 32, { anchorBottom: true, flat: true });
   }
 
-  const orchardSpots: Array<[number, number]> = [[14, 21], [17, 21], [20, 21], [14, 24], [17, 24], [20, 24]];
+  // 6 fruit tree plots neatly flanking left (x=14) and right (x=20) of the wide central walkway (indices 0..5 save-compatible!)
+  const orchardSpots: Array<[number, number]> = [[14, 21], [20, 21], [14, 23], [20, 23], [14, 25], [20, 25]];
   orchardSpots.forEach(([ox, oy], idx) => {
     set(ox, oy, 'soil', true);
     reserved.add(k(ox, oy));
