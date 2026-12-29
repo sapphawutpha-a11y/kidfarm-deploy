@@ -10,8 +10,8 @@ import { KARST_TEX_PREFIX, BOAT_BOW_TEX_KEY } from '../../src/game/world/fishing
 const ROOT = path.resolve(process.cwd());
 
 describe('v5.5.0 Phase 3 Regressions — 16-bit Pixel Unification, UI Fixes & 3-Layer Fishing Parallax', () => {
-  it('1. APP_VERSION is v5.5.x and UI fixes prevent giant NPC hearts, mixed buttons & unclear pet toast', () => {
-    expect(APP_VERSION).toMatch(/^v5\.5\.\d+$/);
+  it('1. APP_VERSION is v5.x and UI fixes prevent giant NPC hearts, mixed buttons & unclear pet toast', () => {
+    expect(APP_VERSION).toMatch(/^v5\.\d+\.\d+$/);
 
     const modalsCss = fs.readFileSync(path.join(ROOT, 'src/styles/modals.css'), 'utf-8');
     // Must restrict portrait rule strictly to direct child `.npc-head > img` so pixel hearts never scale to 72x72!

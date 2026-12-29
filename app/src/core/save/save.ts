@@ -1,11 +1,25 @@
-/* Save layer (100% compatible with Phase 4.36: prefix 'mae-ploy-chicken-v2:', SAVE_VERSION = 2). */
+/* Save layer (v3 with full backward compatibility for Phase 4.36/5.x v2 saves; prefix 'mae-ploy-chicken-v2:'). */
 import type { GameState, SaveEnvelope } from '../types/state';
 import { calendar } from '../sim/calendar';
 import { spawnForage } from '../sim/farm';
 import { migrateState } from '../sim/state';
 
 export const SAVE_PREFIX = 'mae-ploy-chicken-v2:';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
+
+/** Lightweight version check without running full deserialization or state migration. */
+export function peekSaveVersion(json: string | null | undefined): number | null {
+  if (!json) return null;
+  try {
+    const obj = JSON.parse(json, (k, v) =>
+      k === '__proto__' || k === 'constructor' || k === 'prototype' ? undefined : v
+    ) as Partial<SaveEnvelope> | null;
+    if (!obj || obj.app !== 'mae-ploy-chicken' || typeof obj.saveVersion !== 'number') return null;
+    return Number.isFinite(obj.saveVersion) ? obj.saveVersion : null;
+  } catch {
+    return null;
+  }
+}
 
 export interface StorageAdapter {
   load(slot: string): Promise<string | null>;

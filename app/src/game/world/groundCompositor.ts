@@ -252,7 +252,7 @@ export function buildBakedGround(
     c.height = ch * step;
     const g = c.getContext('2d');
     if (!g) continue;
-    g.imageSmoothingEnabled = true;
+    g.imageSmoothingEnabled = false;
 
     // Pass 1: Pre-baked seasonal terrain tiles + wooden pier + harmonious auto-connecting pastel fences
     for (let y = y0; y < y1; y++) {
@@ -566,7 +566,8 @@ export function buildBakedGround(
       }
 
       destroyGroundTexture(scene, key);
-      scene.textures.addCanvas(key, c);
+      const tex = scene.textures.addCanvas(key, c);
+      tex?.setFilter(1 as Phaser.Textures.FilterMode);
       keys.push(key);
       images.push(scene.add.image(x0 * TS, y0 * TS, key).setOrigin(0).setDepth(-1000));
   }

@@ -44,7 +44,9 @@ import { NpcManager } from './npcSystem';
 import { OverlayScene } from './OverlayScene';
 import { PetSystem } from './petSystem';
 import { applyRoomLevelsToMap, roomLevels, ZONES419 } from './roomZones';
+import { ROOM_PROFILES } from './roomProfiles';
 import { SpiritSystem } from './spiritSystem';
+import { ensureThaiNatureTextures, isThaiNatureKey, THAI_NATURE_SCALE } from './thaiNature';
 import { WorldAmbiance } from './worldAmbiance';
 
 const BASE_SPEED = 72;
@@ -171,6 +173,8 @@ export class WorldScene extends Phaser.Scene {
   private carrySprite!: Phaser.GameObjects.Image;
   private targetMarker!: Phaser.GameObjects.Rectangle;
   private roomBg45!: Phaser.GameObjects.Rectangle;
+  private roomMoodTint!: Phaser.GameObjects.Rectangle;
+  private soupSteam: Phaser.GameObjects.Rectangle[] = [];
   private arrangeBox!: Phaser.GameObjects.Graphics;
   private sprinklerGhost: Phaser.GameObjects.Image | null = null;
   private masks: Phaser.GameObjects.Rectangle[] = [];
@@ -207,6 +211,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   create(): void {
+    ensureThaiNatureTextures(this);
     this.map = buildWorldMap();
     this.drawGround();
     this.interiors = new InteriorRenderer(this, this.map);
@@ -231,6 +236,10 @@ export class WorldScene extends Phaser.Scene {
     this.carrySprite = addImg(this, 0, 0, 'hen_native_0').setOrigin(0.5, 1).setScale(INV_S).setVisible(false);
     this.targetMarker = this.add.rectangle(0, 0, TS, TS).setStrokeStyle(0.8, 0xffffff, 0.45).setFillStyle(0xffffff, 0.08).setOrigin(0).setDepth(-400).setVisible(false);
     this.roomBg45 = this.add.rectangle(0, 0, 10, 10, 0xc89f6d).setOrigin(0).setDepth(-1050).setVisible(false);
+    this.roomMoodTint = this.add.rectangle(0, 0, 10, 10, 0xffffff, 0).setOrigin(0).setDepth(134500).setVisible(false);
+    this.soupSteam = [0, 1, 2].map(() =>
+      this.add.rectangle(38 * TS + 8, 17 * TS - 2, 2.5, 2, 0xfff8eb, 0.65).setDepth(17.5 * TS + 20).setVisible(false)
+    );
     this.arrangeBox = this.add.graphics().setDepth(148000);
     this.masks = [0, 1, 2, 3].map(() => this.add.rectangle(0, 0, 10, 10, 0x2b2140).setOrigin(0).setDepth(200000));
 
@@ -377,7 +386,7 @@ export class WorldScene extends Phaser.Scene {
         if (texKeyOf(im) !== want && hasFrame(this, want)) applyTex(this, im, want);
       }
       const tk = texKeyOf(im);
-      if (/^(tree|treeDark|treeSakura|bush|bushFlower|palm)/.test(tk)) {
+      if (/^(tree|treeDark|treeSakura|bush|bushFlower|palm|thai_ratchaphruek|thai_flamboyant|thai_raintree|thai_bamboo|thai_banana)/.test(tk)) {
         if (foliageTint === 0xffffff) im.clearTint();
         else im.setTint(foliageTint);
       }
@@ -406,7 +415,12 @@ export class WorldScene extends Phaser.Scene {
       const src = getFrameSize(this, d.key);
       let scale = INV_S;
       let x = d.x;
-      if (d.key === 'p_carpenter_house' || d.key === 'p_rancher_house') {
+      if (isThaiNatureKey(d.key)) {
+        scale = THAI_NATURE_SCALE[d.key];
+        if (src && src.width) {
+          x = d.x + TS * 0.5 - (src.width * scale) / 2;
+        }
+      } else if (d.key === 'p_carpenter_house' || d.key === 'p_rancher_house') {
         scale = src && src.width ? (5 * TS) / src.width : INV_S;
       } else {
         const mul = DECOR_SCALE[d.key] ?? 1.0;
@@ -422,13 +436,15 @@ export class WorldScene extends Phaser.Scene {
       if (bldg) this.buildingSprites.set(d.key, im);
       const dtx = Math.floor(d.x / TS);
       const dty = Math.floor((d.y - (d.anchorBottom ? 2 : 0)) / TS);
-      const isTree = /^(tree|treeDark|treeSakura|palm)$/.test(d.key);
+      const isTree = /^(tree|treeDark|treeSakura|palm|thai_ratchaphruek|thai_flamboyant|thai_raintree|thai_bamboo|thai_banana)$/.test(d.key);
+      const isThaiProp = /^thai_(dragon_jar|coop_basket|bamboo_bench|clothesline|herb_pots|soup_pot|garland_stand)$/.test(d.key);
       let treeShadow: Phaser.GameObjects.Ellipse | null = null;
-      if (isTree && !d.flat) {
+      if ((isTree || isThaiProp) && !d.flat) {
         const cx = x + im.displayWidth * 0.5;
         const cy = d.anchorBottom ? d.y - 2 : d.y + im.displayHeight - 2;
-        const sw = Math.max(14, im.displayWidth * 0.58);
-        treeShadow = this.add.ellipse(cx, cy, sw, 6, 0x241936, 0.28).setDepth(cy - 3);
+        const sw = isTree ? Math.max(14, im.displayWidth * 0.58) : Math.max(10, im.displayWidth * 0.72);
+        const sh = isTree ? (d.key === 'thai_raintree' ? 9 : 6) : 4.2;
+        treeShadow = this.add.ellipse(cx, cy, sw, sh, 0x241936, isTree ? 0.28 : 0.24).setDepth(cy - 3);
         this.decorShadows.push(treeShadow);
       }
       if (chopSet.has(`${dtx},${dty}`)) {
@@ -515,6 +531,7 @@ export class WorldScene extends Phaser.Scene {
     const PAD = 2000;
     if (this.room === 'out') {
       this.roomBg45?.setVisible(false);
+      this.roomMoodTint?.setVisible(false);
       this.cameras.main.setBackgroundColor('#2b2140');
       mTop.setVisible(false);
       mLeft.setVisible(false);
@@ -536,6 +553,16 @@ export class WorldScene extends Phaser.Scene {
       .setSize(x1 - x0, y1 - y0)
       .setFillStyle(isMine ? 0x1e192b : 0xc89f6d)
       .setVisible(true);
+    const prof = ROOM_PROFILES[this.room];
+    if (prof && prof.moodAlpha > 0) {
+      this.roomMoodTint
+        ?.setPosition(x0, y0)
+        .setSize(x1 - x0, y1 - y0)
+        .setFillStyle(prof.moodTint, prof.moodAlpha)
+        .setVisible(true);
+    } else {
+      this.roomMoodTint?.setVisible(false);
+    }
     mTop.setPosition(x0 - PAD, y0 - PAD).setSize(x1 - x0 + PAD * 2, PAD).setVisible(true);
     mBot.setPosition(x0 - PAD, y1).setSize(x1 - x0 + PAD * 2, PAD).setVisible(true);
     mLeft.setPosition(x0 - PAD, y0).setSize(PAD, y1 - y0).setVisible(true);
@@ -573,7 +600,7 @@ export class WorldScene extends Phaser.Scene {
     this.syncRoomLevels(s, { noMove: true });
     this.unlockField2IfNeeded(s);
 
-    // Phase 4.23/4.36 pos423 guard: prevent void trap when loading saves from upgraded/mismatched zones
+    // Phase 4.23/5.6.0 pos423 guard: rescue player onto nearest walkable tile if organic map changes overlap saved coords
     let startRoom = this.map.spawn.room;
     let startX = this.map.spawn.x * TS + 8;
     let startY = this.map.spawn.y * TS + 14;
@@ -589,6 +616,16 @@ export class WorldScene extends Phaser.Scene {
         startRoom = saved.room;
         startX = saved.x;
         startY = saved.y;
+      } else if (inRect && saved.room !== 'mine') {
+        const [rx, ry] = nearestWalkable(this.map, tx, ty);
+        const rescuedX = rx * TS + 8;
+        const rescuedY = ry * TS + 14;
+        const rInRect = rx >= rm.x0 && rx <= rm.x1 && ry >= rm.y0 && ry <= rm.y1;
+        if (rInRect && !this.blocked(rescuedX, rescuedY) && !this.map.doors[`${rx},${ry}`]) {
+          startRoom = saved.room;
+          startX = rescuedX;
+          startY = rescuedY;
+        }
       }
     }
 
@@ -834,8 +871,17 @@ export class WorldScene extends Phaser.Scene {
     const owns = !!s.p42.owned.bicycle;
     const showParked = owns && !this.ridingBike && this.room === 'out' && this.hasTex('p_bicycle');
     if (showParked) {
-      const [bx, by] = s.p420.bikeAt ?? [6 * TS, 6.2 * TS];
-      if (!s.p420.bikeAt) s.p420.bikeAt = [Math.round(bx), Math.round(by)];
+      let [bx, by] = s.p420.bikeAt ?? [6 * TS, 6.2 * TS];
+      const btx = Math.floor(bx / TS);
+      const bty = Math.floor((by - 2) / TS);
+      if (isSolid(this.map, btx, bty, this.extraSolid) || isWater(this.map, btx, bty)) {
+        const [rx, ry] = nearestWalkable(this.map, btx, bty);
+        bx = rx * TS + 8;
+        by = ry * TS + 14;
+        s.p420.bikeAt = [Math.round(bx), Math.round(by)];
+      } else if (!s.p420.bikeAt) {
+        s.p420.bikeAt = [Math.round(bx), Math.round(by)];
+      }
       const src = getFrameSize(this, 'p_bicycle');
       const sc = src && src.width ? 17 / src.width : INV_S;
       this.parkedBikeSprite.setPosition(bx, by).setScale(sc).setDepth(by).setVisible(true);
@@ -2157,6 +2203,23 @@ export class WorldScene extends Phaser.Scene {
       const [spx, spy] = getSprinklerTile(s);
       const minOfDay = ((s.time.min % 1440) + 1440) % 1440;
       this.fx.emitSprinklerSpray(dt, spx * TS, spy * TS, minOfDay < 10 * 60);
+    }
+
+    // Gentle rising 16-bit steam puffs above Maprang's outdoor tom-yum soup pot (38, 17)
+    if (this.soupSteam.length) {
+      const showSteam = this.room === 'out';
+      for (let i = 0; i < this.soupSteam.length; i++) {
+        const puff = this.soupSteam[i];
+        if (!showSteam) {
+          puff.setVisible(false);
+          continue;
+        }
+        const phase = ((time * 0.00055 + i / this.soupSteam.length) % 1);
+        const px = 38 * TS + 8 + Math.sin(phase * Math.PI * 2 + i) * 2.2;
+        const py = 17 * TS - 1 - phase * 11;
+        const a = Math.sin(phase * Math.PI) * 0.62;
+        puff.setPosition(Math.round(px), Math.round(py)).setAlpha(a).setVisible(true);
+      }
     }
 
     // Save position in state in-place (pos423 compatibility, zero per-frame object allocation!)

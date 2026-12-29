@@ -10,7 +10,7 @@
  */
 import type { GameState, SaveEnvelope } from '../types/state';
 import { calendar } from '../sim/calendar';
-import { SAVE_PREFIX } from './save';
+import { peekSaveVersion, SAVE_PREFIX } from './save';
 
 export type SaveMode = 'local' | 'cloud';
 
@@ -20,7 +20,8 @@ export type BackupReason =
   | 'copy_to_local'
   | 'import'
   | 'cloud_sync'
-  | 'restore';
+  | 'restore'
+  | 'pre_v3_migration';
 
 export interface SaveSummary {
   year: number;
@@ -160,7 +161,8 @@ function readIndexRaw(): AutoBackupMeta[] {
         r.reason === 'copy_to_local' ||
         r.reason === 'import' ||
         r.reason === 'cloud_sync' ||
-        r.reason === 'restore'
+        r.reason === 'restore' ||
+        r.reason === 'pre_v3_migration'
           ? r.reason
           : 'new_game';
       out.push({
@@ -228,6 +230,30 @@ export function pushAutoBackup(
   }
   writeIndex(list);
   return entry;
+}
+
+/**
+ * Automatically snapshots a legacy saveVersion === 2 payload into backup_history
+ * before upgrading it to saveVersion === 3 (deduplicated against identical recent snapshots).
+ */
+export function backupBeforeV3Migration(
+  json: string | null | undefined,
+  source: SaveMode
+): AutoBackupMeta | null {
+  if (!json || peekSaveVersion(json) !== 2) return null;
+  const sum = summarizeJson(json);
+  if (!sum) return null;
+  const existing = listAutoBackups();
+  const dup = existing.find(
+    b =>
+      b.reason === 'pre_v3_migration' &&
+      b.source === source &&
+      b.summary.day === sum.day &&
+      b.summary.money === sum.money &&
+      b.summary.name === sum.name
+  );
+  if (dup) return dup;
+  return pushAutoBackup(json, source, 'pre_v3_migration');
 }
 
 /** List available Auto-Backups (newest first, max 3). Self-heals missing payload keys. */

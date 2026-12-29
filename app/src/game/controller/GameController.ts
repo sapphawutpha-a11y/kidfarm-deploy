@@ -18,6 +18,7 @@ import {
   TOOLS2,
   weekdayOf,
   autosaveDue,
+  backupBeforeV3Migration,
   checkStory,
   chestLoot,
   consumeItem,
@@ -403,6 +404,8 @@ export class GameController {
   async loadLocalSave(): Promise<GameState | null> {
     this.lastLocalCorrupt = false;
     try {
+      const raw = loadLocalRaw();
+      if (raw) backupBeforeV3Migration(raw, 'local');
       const save = await this.saver.load();
       this.saveIsDev = !!(save?.p41?.dev);
       return save;
@@ -752,6 +755,7 @@ export class GameController {
         if (cacheRaw && cacheRaw !== remote.data) {
           pushAutoBackup(cacheRaw, 'cloud', 'cloud_sync');
         }
+        backupBeforeV3Migration(remote.data, 'cloud');
         const st = deserialize(remote.data);
         saveCloudCacheRaw(user, remote.data);
         this.lastCloudRaw = remote.data;
@@ -763,6 +767,7 @@ export class GameController {
         return;
       }
       if (!remote.ok && cacheRaw) {
+        backupBeforeV3Migration(cacheRaw, 'cloud');
         const st = deserialize(cacheRaw);
         this.setActiveSaveMode('cloud');
         titleEl?.classList.add('hidden');
@@ -771,6 +776,7 @@ export class GameController {
         return;
       }
       if (remote.ok && !remote.data && cacheRaw) {
+        backupBeforeV3Migration(cacheRaw, 'cloud');
         const st = deserialize(cacheRaw);
         this.setActiveSaveMode('cloud');
         Cloud.queue(cacheRaw);
@@ -781,6 +787,7 @@ export class GameController {
     } catch {
       if (cacheRaw) {
         try {
+          backupBeforeV3Migration(cacheRaw, 'cloud');
           const st = deserialize(cacheRaw);
           this.setActiveSaveMode('cloud');
           titleEl?.classList.add('hidden');

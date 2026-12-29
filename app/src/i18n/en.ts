@@ -2589,6 +2589,7 @@ export const EN: WidenedTranslationDict = {
     "reason_import": "Before File Import",
     "reason_cloud_sync": "Before Cloud Sync",
     "reason_restore": "Before Restore",
+    "reason_pre_v3_migration": "Auto-Backup Before Save v3 Upgrade",
     "cloud_conflict_toast": "Cloud save was updated on another device. Open Save Manager to choose safely; your Local save is untouched.",
     "refresh_cloud": "Refresh Cloud"
   },
@@ -2669,6 +2670,23 @@ export const EN: WidenedTranslationDict = {
     "sign_orchard_title": "Farm Orchard",
     "coop_sign_title": "Coop Board",
     "egg_item": "Egg",
-    "pet_hearts_toast": "Petted {name} · {h}/10 Hearts"
+    "pet_hearts_toast": "Petted {name} ({h}/10 Hearts)",
+    "bench_title": "Shaded Bamboo Bench",
+    "bench_rest": "Rested in the breeze on the bamboo bench (+{n} stamina)",
+    "bench_rested": "You already caught your breath here today. Time to head back to the farm!",
+    "bench_fresh": "Refreshed"
+  },
+  "inspect": {
+    "room": {
+      "shop": "Teak shelves packed with local snacks and seed packets. Grandma Pha's old wall calendar is scribbled with regulars' orders.",
+      "clinic": "An apothecary cabinet lined with herbal jars and poultry tonics. Faint scents of lemongrass and ginger drift across Dr. Prae's exam table.",
+      "smithy": "A pile of glowing charcoal sits beside the quenching barrel. Petch keeps rows of freshly honed hammers ready around the warm forge.",
+      "restaurant": "A cozy spice corner stocked with fish sauce, roasted chili, and pickled garlic. Maprang's simmering tom-yum broth fills the room with warmth.",
+      "tent": "A brass incense brazier curls gentle smoke beneath indigo drapes. Candlelight flickers over Jan's bamboo fortune sticks and weathered almanacs.",
+      "hut": "Woven casting nets and coiled hemp rope line the timber walls. A cool sea breeze and faint salt spray drift through Ton's coastal window.",
+      "carpenter": "Seasoned teak beams and a worn sawhorse lean against the wall. Fresh wood shavings scent the workshop where Uncle Kaew crafts village homes.",
+      "rancher": "Golden hay bales sit beside leather saddles and brass herd bells. The crisp scent of fresh straw welcomes every visitor to Uncle Sek's ranch.",
+      "barn": "A tidy dairy and wool corner with oak cheese presses and spools of clean yarn, bathed in warm sunlight from the hayloft vents."
+    }
   }
 };

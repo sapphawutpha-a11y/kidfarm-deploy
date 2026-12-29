@@ -3,6 +3,7 @@
  *   #18 House Lv2 default lamp slot shifted clear of bed/pillow R(16,7,18,9) -> [14.0, 9.8]
  *   #20 isWater() and nearestWalkable() helpers shared by player, NPCs, spirits, and pets. */
 import { BALANCE, PASTURE2 } from '../../core';
+import { ROOM_PROFILES } from './roomProfiles';
 import { carveAllZones, type Base419Snapshot } from './roomZones';
 
 export const TS = 16;
@@ -27,6 +28,7 @@ export interface DecorItem {
 export interface InteractObj {
   type: string;
   npc?: string;
+  room?: string;
   i?: number;
   idx?: number;
   x?: number;
@@ -183,7 +185,27 @@ export function buildWorldMap(): WorldMap {
       if (x >= 4 && x <= 75 && y >= 31 && y <= 32 && (x < 54 || x > 56) && !isPalmTile) beachCells.push([x, y]);
     }
   }
-  for (let y = 0; y <= 33; y++) for (let x = 54; x <= 56; x++) { set(x, y, 'river', true); water[y][x] = 'river'; }
+  // ---------- Organic Meandering Thai River + Mini Sandbar Island ----------
+  for (let y = 0; y <= 33; y++) {
+    let rx0 = 54;
+    let rx1 = 56;
+    if (y <= 3) { rx0 = 53; rx1 = 55; }
+    else if (y >= 14 && y <= 15) { rx0 = 53; rx1 = 55; }
+    else if (y >= 16 && y <= 19) { rx0 = 52; rx1 = 54; }
+    else if (y >= 20 && y <= 21) { rx0 = 53; rx1 = 55; }
+    else if (y >= 22 && y <= 29) { rx0 = 53; rx1 = 57; }
+    for (let x = rx0; x <= rx1; x++) {
+      set(x, y, 'river', true);
+      water[y][x] = 'river';
+    }
+  }
+  // Scenic sandy river islet inside the wide southern river bend (y=25..26, x=55)
+  for (const iy of [25, 26]) {
+    set(55, iy, 'sand', true);
+    water[iy][55] = null;
+  }
+  addDecor('thai_banana', 54.6, 26.8, { anchorBottom: true });
+
   // Phase 5.2 Deep-Sea Wooden Pier (walkable bridge connecting beach to sea fishing charter/private boat)
   for (let y = 32; y <= 36; y++) {
     for (let x = 54; x <= 56; x++) {
@@ -196,15 +218,34 @@ export function buildWorldMap(): WorldMap {
     interact[k(x, 36)] = { type: 'pier' };
     interact[k(x, 37)] = { type: 'pier' };
   }
-  for (let x = 0; x < 54; x += 2) addDecor(x % 6 === 2 || x % 10 === 8 ? 'treeSakura' : 'tree', x - 0.5, 1.1, { anchorBottom: true });
-  for (let y = 2; y <= 30; y += 2) addDecor(y % 6 === 2 ? 'treeSakura' : 'tree', -0.6, y + 1, { anchorBottom: true });
+  // Organic Thai Countryside Border Trees (ZERO Sakura — Ratchaphruek, Flamboyant, Bamboo, Banana & Shade Trees)
+  for (let x = 1; x < 52; x += 3) {
+    const jitter = (x * 7) % 2;
+    const tk =
+      x % 9 === 1 ? 'thai_ratchaphruek'
+        : x % 12 === 4 ? 'thai_flamboyant'
+          : x % 15 === 7 ? 'thai_bamboo'
+            : 'tree';
+    addDecor(tk, x - 0.5 + jitter * 0.35, 1.15, { anchorBottom: true });
+  }
+  for (let y = 2; y <= 29; y += 3) {
+    const tk =
+      y % 9 === 2 ? 'thai_ratchaphruek'
+        : y % 9 === 5 ? 'thai_banana'
+          : 'tree';
+    addDecor(tk, -0.55, y + 1, { anchorBottom: true });
+  }
   for (let y = 0; y <= 3; y++) for (let x = 64; x <= 78; x++) set(x, y, 'cliff', true);
 
-  // ---------- Paths ----------
-  path(2, 11, 74, 11);
+  // ---------- Organic Curved Village & Forest Paths ----------
+  // West farm lane gently curves south past the yard & coop toward the village plaza
+  path(2, 10, 13, 10);
+  path(11, 11, 21, 11);
+  path(19, 12, 29, 12);
+  path(27, 11, 30, 11);
   path(5, 5, 5, 10);
   path(13, 5, 13, 10);
-  path(20, 9, 20, 10);
+  path(20, 9, 20, 11);
   path(26, 12, 26, 30);
   path(34, 7, 52, 7, 'stone');
   for (let x = 34; x <= 52; x++) {
@@ -212,17 +253,28 @@ export function buildWorldMap(): WorldMap {
     set(x, 8, 'stone', !stair);
     reserved.add(k(x, 8));
   }
+  // Village Plaza around Grand Rain Tree (ต้นก้ามปูกลางลาน)
   path(30, 9, 53, 13, 'stone');
-  path(30, 11, 53, 11);
+  path(30, 11, 40, 11);
+  path(40, 10, 44, 10);
+  path(40, 12, 44, 12);
+  path(45, 11, 53, 11);
   path(36, 14, 36, 14, 'stone');
   path(42, 14, 42, 17, 'stone');
   path(48, 14, 48, 14, 'stone');
   path(33, 18, 50, 19, 'stone');
   path(72, 4, 72, 10);
   for (let y = 10; y <= 12; y++) for (let x = 54; x <= 56; x++) { set(x, y, 'bridge', false); water[y][x] = null; reserved.add(k(x, y)); }
-  path(66, 12, 66, 25);
+  // Curving East Forest trails toward Mine & Shrine of Mae Phosop
+  path(57, 11, 61, 11);
+  path(60, 10, 66, 10);
+  path(65, 11, 70, 11);
+  path(69, 10, 74, 10);
+  path(66, 11, 66, 15);
+  path(65, 15, 65, 20);
+  path(66, 20, 66, 25);
   path(59, 12, 59, 12);
-  path(57, 13, 57, 20);
+  path(57, 12, 57, 20);
 
   // ---------- Buildings ----------
   const building = (key: string, x0: number, y0: number, w: number, doorX: number, door: DoorTarget) => {
@@ -271,10 +323,17 @@ export function buildWorldMap(): WorldMap {
   doors[k(72, 3)] = { to: [51, 45], room: 'mine' };
   solid[8][51] = true;
 
-  // ---------- Farm ----------
+  // ---------- Farm & Thai Village Storytelling Props ----------
   solidObj('bin', 7, 4, 'bin');
   solidObj('flowerPot', 2, 4);
   solidObj('granary', 9, 8, 'granary');
+  // Thai props around Mae Ploy's homestead (100% non-blocking)
+  solidObj('thai_dragon_jar', 2, 5);
+  solidObj('thai_clothesline', 1, 7);
+  solidObj('thai_herb_pots', 6, 5);
+  solidObj('thai_coop_basket', 10, 5);
+  solidObj('thai_coop_basket', 16, 6);
+  solidObj('thai_bamboo_bench', 12, 9, 'bambooBench');
   const P = { x0: 17, y0: 2, x1: 29, y1: 9 };
   for (let x = P.x0; x <= P.x1; x++) { set(x, P.y0, 'fence', true); set(x, P.y1, 'fence', true); }
   for (let y = P.y0; y <= P.y1; y++) { set(P.x0, y, 'fence', true); set(P.x1, y, 'fence', true); }
@@ -302,7 +361,19 @@ export function buildWorldMap(): WorldMap {
     interact[k(x, y)] = { type: 'pasture', x, y };
   }
 
-  solidObj('well', 42, 11);
+  // Grand Rain Tree (ต้นก้ามปูใหญ่กลางลานหมู่บ้าน) + Interactive Bamboo Bench + Village Well
+  solid[11][42] = true;
+  addDecor('thai_raintree', 41.35, 12.1, { anchorBottom: true });
+  solidObj('thai_bamboo_bench', 44, 11, 'bambooBench');
+  solidObj('well', 33, 12);
+  // Village shopfront Thai storytelling props (Maprang's soup pot, herb pots, clinic dragon jar, shrine marigold garlands)
+  solidObj('thai_dragon_jar', 40, 6);
+  solidObj('thai_herb_pots', 33, 17);
+  solidObj('thai_soup_pot', 38, 17);
+  solidObj('thai_dragon_jar', 39, 17);
+  solidObj('thai_garland_stand', 46, 17);
+  solidObj('thai_garland_stand', 64, 24);
+  solidObj('thai_garland_stand', 68, 24);
   for (const [fx, fy] of [[35, 9], [40, 9], [46, 9], [51, 9], [39, 14], [45, 14]]) solidObj('flowerPot', fx, fy);
 
   // Dedicated Fenced Orchard Zone (6 fruit tree plots clearly separated from scenery trees)
@@ -338,9 +409,22 @@ export function buildWorldMap(): WorldMap {
   [[24, 22], [29, 14], [40, 20], [32, 22], [50, 21], [6, 29]].forEach(([x, y], idx) =>
     put(idx % 2 === 0 ? 'bushFlower' : 'bush', x, y)
   );
-  [[30, 17], [39, 26], [46, 26], [32, 3], [39, 2], [46, 2], [52, 2], [12, 28]].forEach(([x, y], idx) =>
-    put(idx % 2 === 0 ? 'treeSakura' : 'tree', x, y, true)
-  );
+  // Thai Accent Trees across Village & Riverbank (Golden Shower, Flamboyant, Bamboo & Banana)
+  const villageTrees: Array<[number, number, string]> = [
+    [30, 17, 'thai_ratchaphruek'],
+    [39, 26, 'thai_flamboyant'],
+    [46, 26, 'thai_ratchaphruek'],
+    [32, 3, 'thai_flamboyant'],
+    [39, 2, 'thai_ratchaphruek'],
+    [46, 2, 'tree'],
+    [52, 2, 'thai_bamboo'],
+    [12, 28, 'thai_banana'],
+    [50, 16, 'thai_bamboo'],
+    [51, 24, 'thai_banana'],
+    [58, 22, 'thai_bamboo'],
+    [59, 27, 'thai_banana'],
+  ];
+  for (const [x, y, tk] of villageTrees) put(tk, x, y, true);
   for (let x = 4; x < 78; x += 7) {
     const xx = x + Math.floor(rnd() * 3);
     if (free(xx, 31)) addDecor('shell', xx, 32, { anchorBottom: true, flat: true });
@@ -371,7 +455,7 @@ export function buildWorldMap(): WorldMap {
       if (Math.abs(xx - 66) <= 1 && yy >= 12 && yy <= 26) continue;
       if (Math.abs(yy - 11) <= 1 || (Math.abs(xx - 72) <= 1 && yy <= 11) || (xx <= 62 && yy >= 12 && yy <= 21)) continue;
       const rF = rnd();
-      const tk = rF < 0.62 ? 'treeDark' : rF < 0.82 ? 'treeSakura' : 'bushFlower';
+      const tk = rF < 0.56 ? 'treeDark' : rF < 0.74 ? 'thai_bamboo' : rF < 0.86 ? 'thai_ratchaphruek' : 'bushFlower';
       if (free(xx, yy) && tk !== 'bushFlower') chopTrees.push({ x: xx, y: yy, key: tk });
       put(tk, xx, yy, true);
     }
@@ -435,8 +519,8 @@ export function buildWorldMap(): WorldMap {
   act([coopLayout.sign], { type: 'coopSign' });
   for (const x of [24, 25]) { solid[52][x] = false; doors[k(x, 52)] = { to: [13, 5], room: 'out' }; }
 
-  // 8 Standardized NPC Shop Interiors (12x9, 4:3 — rear NPC lane y0+3, side aisles x0+1/x0+10, straight counter x0+2..x0+9 at y0+4, open floor y0+5..y0+6, doorway x0+5..x0+6 at y0+7)
-  const buildStdShop = (x0: number, y0: number, counterObj: InteractObj, doorTo: [number, number]) => {
+  // 8 Distinct NPC Shop Interiors (each applies its own ROOM_PROFILES floor silhouette & craft inspect prop)
+  const buildStdShop = (roomName: string, x0: number, y0: number, counterObj: InteractObj, doorTo: [number, number]) => {
     room(x0, y0, x0 + 11, y0 + 8);
     open(x0 + 1, y0 + 5, x0 + 10, y0 + 6);
     open(x0 + 5, y0 + 7, x0 + 6, y0 + 7);
@@ -446,11 +530,19 @@ export function buildWorldMap(): WorldMap {
     const counterCells: Array<[number, number]> = [];
     for (let x = x0 + 2; x <= x0 + 9; x++) counterCells.push([x, y0 + 4]);
     act(counterCells, counterObj);
+    const prof = ROOM_PROFILES[roomName];
+    if (prof) {
+      for (const [dx, dy] of prof.blockedFixtures) {
+        solid[y0 + dy][x0 + dx] = true;
+        act([[x0 + dx, y0 + dy]], { type: 'shopInspect', room: roomName });
+      }
+      const [ix, iy] = prof.inspectOffset;
+      act([[x0 + ix, y0 + iy]], { type: 'shopInspect', room: roomName });
+    }
     for (const x of [x0 + 5, x0 + 6]) { solid[y0 + 8][x] = false; doors[k(x, y0 + 8)] = { to: doorTo, room: 'out' }; }
   };
 
-  // Shop (standardized 12x9 matching all 7 other NPC shops — eliminates left/right tan pillarbox bars)
-  buildStdShop(36, 42, { type: 'counter' }, [36, 7]);
+  buildStdShop('shop', 36, 42, { type: 'counter' }, [36, 7]);
 
   // Mine
   fill(49, 42, 66, 42, 'mineWall', true);
@@ -462,10 +554,10 @@ export function buildWorldMap(): WorldMap {
   const mineCells: Array<[number, number]> = [];
   for (let y = 43; y <= 54; y++) for (let x = 50; x <= 65; x++) if (!(x <= 53 && y <= 46)) mineCells.push([x, y]);
 
-  buildStdShop(1,  57, { type: 'npcCounter', npc: 'vet' },    [43, 7]);
-  buildStdShop(16, 57, { type: 'npcCounter', npc: 'smith' },  [49, 7]);
-  buildStdShop(31, 57, { type: 'npcCounter', npc: 'cook' },   [36, 18]);
-  buildStdShop(46, 57, { type: 'npcCounter', npc: 'teller' }, [42, 18]);
+  buildStdShop('clinic',     1,  57, { type: 'npcCounter', npc: 'vet' },    [43, 7]);
+  buildStdShop('smithy',     16, 57, { type: 'npcCounter', npc: 'smith' },  [49, 7]);
+  buildStdShop('restaurant', 31, 57, { type: 'npcCounter', npc: 'cook' },   [36, 18]);
+  buildStdShop('tent',       46, 57, { type: 'npcCounter', npc: 'teller' }, [42, 18]);
 
   room(67, 42, 78, 51);
   open(68, 46, 77, 49);
@@ -475,12 +567,13 @@ export function buildWorldMap(): WorldMap {
   act([[76, 45], [77, 45]], { type: 'cheesePress' });
   act([[77, 47], [77, 48]], { type: 'spinWheel' });
   act([[68, 49]], { type: 'barnDoor' });
+  act([[76, 49]], { type: 'shopInspect', room: 'barn' });
   act([[77, 49]], { type: 'barnSign' });
   for (const x of [72, 73]) { solid[50][x] = false; doors[k(x, 50)] = { to: [26, 6], room: 'out' }; }
 
-  buildStdShop(61, 57, { type: 'npcCounter', npc: 'fisher' }, [59, 16]);
-  buildStdShop(1,  69, { type: 'carpenter' },                 [29, 17]);
-  buildStdShop(16, 69, { type: 'rancher' },                   [22, 17]);
+  buildStdShop('hut',       61, 57, { type: 'npcCounter', npc: 'fisher' }, [59, 16]);
+  buildStdShop('carpenter', 1,  69, { type: 'carpenter' },                 [29, 17]);
+  buildStdShop('rancher',   16, 69, { type: 'rancher' },                   [22, 17]);
 
   // House Lv2 Zone (with Bug #18 fix: lamp shifted off bed/pillow R(16,7,18,9) -> [14.0, 9.8])
   const buildHouseZone = (ox: number, oy: number, tex: string, w: number, h: number, rawSlots: Record<string, { at: [number, number]; w: number; solid?: Array<[number, number]>; floor?: boolean; top?: boolean; alwaysOwned?: boolean }>, bedCells: Array<[number, number]>, arrive: [number, number], spawn: [number, number], spouse: [number, number], doorXs: number[]): HouseZoneDef => {
@@ -564,16 +657,16 @@ export function buildWorldMap(): WorldMap {
     pasture2: { x0: PASTURE2.x0, y0: PASTURE2.y0, x1: PASTURE2.x1, y1: PASTURE2.y1, room: 'out' },
   };
   const spots: Record<string, [number, number]> = {
-    pha_work: [42, 45], pha_home: [42, 45], pha_leisure: [38, 12],
-    vet_work: [6, 60], vet_home: [4, 62],
-    smith_work: [21, 60], smith_home: [20, 62],
-    cook_work: [36, 60], cook_home: [39, 62],
-    teller_work: [51, 60], teller_home: [50, 62],
-    fisher_work: [66, 60], fisher_home: [69, 62],
+    pha_work: [42, 45], pha_home: [38, 45], pha_leisure: [38, 12],
+    vet_work: [6, 60], vet_home: [9, 60],
+    smith_work: [21, 60], smith_home: [18, 60],
+    cook_work: [36, 60], cook_home: [40, 60],
+    teller_work: [51, 60], teller_home: [48, 60],
+    fisher_work: [66, 60], fisher_home: [63, 60],
     phosop_work: [68, 25],
     plaza: [40, 11], plaza2: [46, 12], beach: [30, 32], pond: [19, 17], shrine: [50, 19],
-    rancher_work: [21, 72], rancher_home: [19, 72], rancher_leisure: [25, 18],
-    carp_work: [6, 72], carp_home: [4, 72], carp_leisure: [31, 19],
+    rancher_work: [21, 72], rancher_home: [24, 72], rancher_leisure: [25, 18],
+    carp_work: [6, 72], carp_home: [9, 72], carp_leisure: [31, 19],
     courier_work: [5, 6], courier_home: [33, 11],
     spouse_home: [9, 48],
   };

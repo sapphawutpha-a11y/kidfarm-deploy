@@ -24,6 +24,7 @@ import {
   type MachineKind,
   readyMachineItems,
   hearts,
+  maxStamina,
   medicateAnimal,
   nextFestival,
   petAnimal,
@@ -58,6 +59,7 @@ import { itemName, t, tList } from '../../i18n';
 import type { ActivityPanels, PanelRenderer, UIManager } from '../../ui';
 import type { AudioManager } from '../audio/audio';
 import { isSolid, isWater } from '../world/map';
+import { ROOM_PROFILES } from '../world/roomProfiles';
 import type { WorldActionTarget, WorldScene } from '../world/WorldScene';
 
 export interface InteractionHost {
@@ -647,7 +649,7 @@ export class InteractionHandler {
     }
   }
 
-  onObject(o: { type: string; npc?: string; idx?: number; x?: number; y?: number }): void {
+  onObject(o: { type: string; npc?: string; idx?: number; x?: number; y?: number; room?: string }): void {
     const s = this.h.getState();
     const scene = this.h.getScene();
     if (!s || !scene) return;
@@ -821,6 +823,39 @@ export class InteractionHandler {
         if (o.x === undefined || o.y === undefined) return;
         const r = tools[toolIdx] === 'seed' ? plantGrass(s, o.x, o.y) : cutGrass(s, o.x, o.y);
         if (r.ok) { this.h.audio.sfx('till'); this.h.after(true); }
+        return;
+      }
+      case 'bambooBench': {
+        const rested = s.flags.benchRestDay === s.time.day;
+        if (rested) {
+          this.h.audio.sfx('ui');
+          this.h.ui.showSignPlate(t('act.bench_title'), t('act.bench_rested'));
+          return;
+        }
+        const mStam = maxStamina(s);
+        const before = s.player.stamina;
+        const gained = Math.min(12, Math.max(0, mStam - before));
+        s.player.stamina = Math.min(mStam, before + 12);
+        s.flags.benchRestDay = s.time.day;
+        this.h.audio.sfx('win');
+        scene.fx.spawnFloatingText(
+          scene.playerPos.x,
+          scene.playerPos.y - 16,
+          gained > 0 ? `+${gained} ST` : t('act.bench_fresh'),
+          '#9ef2a6',
+        );
+        this.h.ui.toast(t('act.bench_rest', { n: gained > 0 ? gained : 12 }), 'good');
+        this.h.after(false);
+        return;
+      }
+      case 'shopInspect': {
+        const roomKey = o.room ?? scene.room;
+        const prof = ROOM_PROFILES[roomKey];
+        if (!prof) return;
+        this.h.audio.sfx('ui');
+        const bName = t(`signs.${roomKey}.title`);
+        const title = bName !== `signs.${roomKey}.title` ? bName : t(`bld.${roomKey}`);
+        this.h.ui.showSignPlate(title, t(prof.inspectKey));
         return;
       }
     }

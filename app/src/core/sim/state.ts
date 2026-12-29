@@ -114,6 +114,9 @@ export function migrateState(raw: GameState): GameState {
 
   s.settings = Object.assign({ music: true, sfx: true, toasts: true, pauseOnBlur: true }, objOr(s.settings, {}));
   s.flags = Object.assign({ passedOut: false }, objOr(s.flags, {}));
+  if (s.flags.benchRestDay != null) {
+    s.flags.benchRestDay = Number.isFinite(s.flags.benchRestDay) ? Math.floor(s.flags.benchRestDay) : undefined;
+  }
   s.ship = objOr(s.ship, {});
   s.nest = Array.isArray(s.nest) ? s.nest.filter(x => Boolean(x && typeof x === 'object')) : [];
   s.incubator = Array.isArray(s.incubator) ? s.incubator.filter(x => Boolean(x && typeof x === 'object')) : [];
@@ -566,6 +569,19 @@ export function migrateState(raw: GameState): GameState {
     }
   } else {
     s.p420.bikeAt = null;
+  }
+  if (s.p420.bikeAt) {
+    const btx = Math.floor(s.p420.bikeAt[0] / 16);
+    const bty = Math.floor((s.p420.bikeAt[1] - 2) / 16);
+    const inCurvedRiver = btx >= 52 && btx <= 57 && bty >= 14 && bty <= 29;
+    const onNewLandmark =
+      (btx === 42 && bty === 11) ||
+      (btx === 44 && bty === 11) ||
+      (btx === 12 && bty === 9) ||
+      (btx === 38 && bty === 17);
+    if (inCurvedRiver || onNewLandmark) {
+      s.p420.bikeAt = [104, 110];
+    }
   }
 
   // Canonical v4.36 furniture schema (s.p42.furnPos[houseLv][id] & s.p42.furnDir[houseLv][id])

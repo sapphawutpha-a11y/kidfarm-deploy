@@ -20,7 +20,7 @@ const SHOP_SIGNS: Array<[string, number, number]> = [
 const LANTERN_ANCHORS: Array<[number, number]> = [
   [5, 4.5], [13, 4.5], [26, 5.5], [36, 6.2], [43, 6.2], [49, 6.2],
   [36, 17.2], [42, 17.2], [59, 15.2], [29, 16.2], [22, 16.2],
-  [72, 3.8],
+  [72, 3.8], [42.5, 11.2], [38.5, 17.2],
 ];
 
 interface SignEntry {

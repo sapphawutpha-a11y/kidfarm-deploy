@@ -154,6 +154,7 @@ export interface NpcState {
 
 export interface FlagsState {
   passedOut: boolean;
+  benchRestDay?: number;
 }
 
 export interface SettingsState {
