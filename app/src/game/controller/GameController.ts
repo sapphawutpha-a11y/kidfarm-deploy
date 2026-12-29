@@ -37,6 +37,7 @@ import {
   petOwned,
   pushAutoBackup,
   readAutoBackupRaw,
+  refundTicketOrPay,
   resolveQuickTools,
   rockDrop,
   saveCloudCacheRaw,
@@ -239,7 +240,7 @@ export class GameController {
         else this.scene.fx.setFishingState(phase);
       },
       setModalActionHook: fn => { this.input.onModalAction = fn; },
-      onEnterDeepSea: (island, hasBoat) => this.enterFishingSpot(island, hasBoat),
+      onEnterDeepSea: (island, hasBoat, charter) => this.enterFishingSpot(island, hasBoat, charter),
     });
     this.saveManager = new SaveManagerModal(this.ui, {
       getSaveOverview: refresh => this.getSaveOverview(refresh),
@@ -345,6 +346,7 @@ export class GameController {
       isSeedToolAt: i => this.tools[i] === 'seed',
       isSprinklerMoveMode: () => this.sprinklerMoveMode,
       onCancelSprinklerMove: () => this.cancelSprinklerMove(),
+      isFishingActive: () => this.inFishingScene,
     });
     this.power.attach({
       getGame: () => this.game,
@@ -1428,10 +1430,20 @@ export class GameController {
   }
 
   /** Sleep World + Overlay and launch decoupled 2.5D Deep-Sea FishingScene (0 World CPU/GPU cost!). */
-  enterFishingSpot(island: IslandId, hasBoat: boolean): void {
-    if (!this.s || !this.game || this.inFishingScene) return;
-    // R1-P2-03 fix: block deep-sea fishing when player is exhausted (stamina <= 0)
+  enterFishingSpot(island: IslandId, hasBoat: boolean, charter?: { usedTicket?: boolean; paid?: number }): void {
+    const refund = () => {
+      if (this.s && charter) {
+        refundTicketOrPay(this.s, charter.usedTicket, charter.paid);
+        this.ui.refreshHUD();
+      }
+    };
+    if (!this.s || !this.game || this.inFishingScene) {
+      refund();
+      return;
+    }
+    // R1-P2-03 + R6A-P1-01 fix: block deep-sea fishing when player is exhausted (stamina <= 0) & refund charter
     if (this.s.player.stamina <= 0) {
+      refund();
       this.audio.sfx('error');
       this.ui.toast(
         t('sys.out_of_stamina_sail'),
@@ -1439,8 +1451,9 @@ export class GameController {
       );
       return;
     }
-    // R2-P1-04 fix: block deep-sea fishing while rod is upgrading at Smithy
+    // R2-P1-04 + R6A-P1-01 fix: block deep-sea fishing while rod is upgrading at Smithy & refund charter
     if (toolBusy(this.s, 'rod')) {
+      refund();
       this.audio.sfx('error');
       this.ui.toast(
         t('sys.rod_upgrading'),
@@ -1484,6 +1497,7 @@ export class GameController {
       onHudSync: () => this.ui.refreshHUD(),
       onUpdate: (dtSec: number) => this.update(dtSec),
       onExit: () => this.exitFishingSpot(),
+      onRefundCharter: refund,
       onSfx: (n: string) => this.audio.sfx(n),
       onToast: (m: string, k?: '' | 'good' | 'bad', ic?: string) => this.ui.toast(m, k, ic),
     });

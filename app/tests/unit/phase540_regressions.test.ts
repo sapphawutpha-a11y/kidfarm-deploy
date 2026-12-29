@@ -145,7 +145,7 @@ describe('v5.4.2 Phase 2 Regressions — 9-Slice Teak UI, Offline Thai Pixel Fon
     // Unified indigo contact shadow across NPCs and pets too
     expect(readApp('src/game/world/npcSystem.ts')).toContain('0x241936');
     expect(readApp('src/game/world/petSystem.ts')).toContain('0x241936');
-    // Fishing HUD uses bundled Chakra Petch font
-    expect(readApp('src/game/world/FishingScene.ts')).toContain("font-family:'Chakra Petch'");
+    // Fishing HUD uses bundled Chakra Petch font (extracted cleanly to fishing.css in v6.1.0)
+    expect(readApp('src/styles/fishing.css')).toContain("font-family: 'Chakra Petch'");
   });
 });

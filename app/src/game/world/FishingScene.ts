@@ -1,9 +1,10 @@
-/* First-Person 16-bit Pixel Art Deep-Sea Fishing Scene (Phase 5.5.0).
- * - 3-Layer 16-bit Pixel Parallax: stepped sky + drifting pixel clouds, Thai limestone karst
- *   islands (เกาะหินปูน), stepped pixel ocean waves, and a 16-bit wooden Thai longtail boat bow.
- * - Stepped 16-bit pixel fishing rod at bottom-right bending dynamically by tension & tracking fish.
- * - Owned Rice Spirits (hom/niao/berry) seated on the wooden boat bow bobbing & cheering live.
- * - Teak-wood & parchment 16-bit HUD matching the main KidFarm UI. */
+/* First-Person Painterly Deep-Sea Fishing Scene (Phase 6.1.0).
+ * - Painterly Thai Andaman/Gulf limestone karst panoramas & wooden longtail boat bow
+ *   packed into ONE compact 512x512 WebP atlas (fishing_v61_atlas.webp, ~55 KB / 1 MB VRAM,
+ *   unloaded immediately on scene shutdown for zero farm-world memory footprint).
+ * - Strictly fishing-capable Riceberry ('berry') spirits sit on the boat cheering bench with
+ *   minimalist clickable skill medallions above their heads (charge ring + live spirit energy -5).
+ * - 1.7x enlarged non-obscuring airborne jump-counter swipe arrows + full 8-way keyboard parity. */
 import Phaser from 'phaser';
 import {
   BALANCE,
@@ -26,6 +27,9 @@ import {
   islandProgress,
   itemSellValue,
   project25D,
+  resolveKeyboardSwipeDir,
+  rollDeepSeaBaitBonus,
+  spendBerrySkillEnergy,
   treasureLoot,
   unlockedIslands,
   type ActiveSkillId,
@@ -64,12 +68,17 @@ export interface FishingSceneInitData {
   onHudSync?: () => void;
   onUpdate: (dtSec: number) => void;
   onExit: () => void;
+  onRefundCharter?: () => void;
   onSfx: (name: string) => void;
   onToast: (msg: string, kind?: '' | 'good' | 'bad', icon?: string) => void;
 }
 
-/** Toggle to `true` (or press F9 at runtime) to reveal the compact telemetry Debug HUD. */
+/** Internal dev telemetry toggle (dev builds may toggle via F9). */
 export const SHOW_DEBUG = false;
+
+const FISHING_V61_ATLAS_KEY = 'fishing_v61';
+const SKILL_RING_R = 23;
+const SKILL_RING_CIRC = 2 * Math.PI * SKILL_RING_R;
 
 interface SplashRing {
   sp: Phaser.GameObjects.Image;
@@ -123,7 +132,7 @@ const ROD_PALETTES: readonly RodPalette[] = [
   { handle: 0x2d4c36, cork: 0xd49538, blank: 0xf0c456, tip: 0xfff0a8, highlight: 0xfffaf0, eyelet: 0x3a2214 },
 ];
 
-// Two-layer 16-bit Brass & Teak Rotary Winch Dial: stationary brass plate + spinning wooden crank!
+// Two-layer Brass & Teak Rotary Winch Dial: stationary brass plate + spinning wooden crank!
 const SVG_REEL_DIAL =
   '<svg id="fReelDial" viewBox="0 0 64 64" width="58" height="58" aria-hidden="true" style="position:absolute;pointer-events:none;shape-rendering:crispEdges;" fill="none">' +
   '<circle cx="32" cy="32" r="24" stroke="#cfa25c" stroke-opacity="0.72" stroke-width="2" stroke-dasharray="4 4"/>' +
@@ -174,11 +183,9 @@ export class FishingScene extends Phaser.Scene {
   private slashGfx: Phaser.GameObjects.Graphics | null = null;
   private horizonImg: Phaser.GameObjects.Image | null = null;
   private boatBowImg: Phaser.GameObjects.Image | null = null;
-  private boatSpiritSprites: Array<{ sp: Phaser.GameObjects.Image; slot: number; type: string }> = [];
+  private boatSpiritSprites: Array<{ sp: Phaser.GameObjects.Image; slot: number; id: number | null; stage: number }> = [];
   private spiritCheerTimer = 0;
   private fishImg: Phaser.GameObjects.Image | null = null;
-  private bobberImg: Phaser.GameObjects.Image | null = null;
-  private caughtFishImg: Phaser.GameObjects.Image | null = null;
   private nightTint: Phaser.GameObjects.Rectangle | null = null;
 
   private splashRings: SplashRing[] = [];
@@ -192,8 +199,6 @@ export class FishingScene extends Phaser.Scene {
   private hudEl: HTMLDivElement | null = null;
   private topActionsEl: HTMLDivElement | null = null;
   private debugOpen = SHOW_DEBUG;
-  private portraitDismissed = false;
-  private catchBannerTimer: ReturnType<typeof setTimeout> | null = null;
   private catchCardOpen = false;
   private catchCardData: {
     fishId: FishId;
@@ -219,6 +224,7 @@ export class FishingScene extends Phaser.Scene {
   private reelSpinDeg = -35;
   private reelSpinVel = 0;
   private reelLineSpan = 0.55; // Smoothed 0..1 visual span for right-edge vertical dynamic reel gauge!
+  private heldMoveDirs = new Set<'up' | 'down' | 'left' | 'right'>();
 
   // Tracking & throttles
   private wavePhase = 0;
@@ -251,7 +257,6 @@ export class FishingScene extends Phaser.Scene {
     this.initData = data;
     this.quality = data.getQuality();
     this.ready = false;
-    this.portraitDismissed = false;
     this.debugOpen = SHOW_DEBUG;
     this.catchCardOpen = false;
     this.catchCardData = null;
@@ -261,6 +266,7 @@ export class FishingScene extends Phaser.Scene {
     this.reelSpinDeg = -35;
     this.reelSpinVel = 0;
     this.spiritCheerTimer = 0;
+    this.heldMoveDirs.clear();
   }
 
   private mountTopActionsEarly(): void {
@@ -306,7 +312,9 @@ export class FishingScene extends Phaser.Scene {
     this.mountTopActionsEarly();
     this.bindKeys();
 
-    if (this.textures.exists('fishing_25d')) {
+    const has25d = this.textures.exists('fishing_25d');
+    const hasV61 = this.textures.exists(FISHING_V61_ATLAS_KEY);
+    if (has25d && hasV61) {
       this.setupScene();
       return;
     }
@@ -315,20 +323,29 @@ export class FishingScene extends Phaser.Scene {
     this.loadCompleteHandler = () => {
       if (this.scene?.isActive('FishingScene')) {
         this.setupScene();
-      } else if (this.textures.exists('fishing_25d')) {
-        // R1-P1-02 fix: if player exited mid-load, immediately free the late-arriving atlas from VRAM!
-        this.textures.remove('fishing_25d');
+      } else {
+        // R1-P1-02 fix: if player exited mid-load, immediately free late-arriving atlases from VRAM!
+        if (this.textures.exists('fishing_25d')) this.textures.remove('fishing_25d');
+        if (this.textures.exists(FISHING_V61_ATLAS_KEY)) this.textures.remove(FISHING_V61_ATLAS_KEY);
       }
     };
-    this.loadErrorHandler = () => {
+    this.loadErrorHandler = (file?: { key?: string }) => {
       if (!this.scene?.isActive('FishingScene')) return;
+      // Only abort if primary fishing_25d fish atlas fails; fishing_v61 falls back gracefully to procedural textures
+      if (file?.key === FISHING_V61_ATLAS_KEY) return;
+      this.initData.onRefundCharter?.();
       const errMsg = t('deep_sea.load_error');
       this.initData.onToast(errMsg !== 'deep_sea.load_error' ? errMsg : t('deep_sea.btn_back'), 'bad');
       this.initData.onExit();
     };
-    this.load.atlas('fishing_25d', `${base}fishing_25d_atlas.webp`, `${base}fishing_25d_atlas.json`);
+    if (!has25d) {
+      this.load.atlas('fishing_25d', `${base}fishing_25d_atlas.webp`, `${base}fishing_25d_atlas.json`);
+    }
+    if (!hasV61) {
+      this.load.atlas(FISHING_V61_ATLAS_KEY, `${base}fishing_v61_atlas.webp`, `${base}fishing_v61_atlas.json`);
+    }
     this.load.once(Phaser.Loader.Events.COMPLETE, this.loadCompleteHandler);
-    this.load.once(Phaser.Loader.Events.FILE_LOAD_ERROR, this.loadErrorHandler);
+    this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, this.loadErrorHandler);
     this.load.start();
   }
 
@@ -381,17 +398,19 @@ export class FishingScene extends Phaser.Scene {
       this.sim.setCompanionSpirits([]);
       this.rebuildBoatSpirits([]);
     } else if (action === 'companions1') {
-      this.sim.setCompanionSpirits([{ id: 1, type: 'berry', stage: 1 }]);
+      const list: FishingCompanion[] = [{ id: 1, type: 'berry', stage: 1 }];
+      this.sim.setCompanionSpirits(list);
       this.sim.skillCharges[0] = 100;
-      this.rebuildBoatSpirits(['berry']);
+      this.rebuildBoatSpirits(list);
     } else if (action === 'companions3') {
-      this.sim.setCompanionSpirits([
+      const list: FishingCompanion[] = [
         { id: 1, type: 'berry', stage: 0 },
         { id: 2, type: 'berry', stage: 1 },
         { id: 3, type: 'berry', stage: 2 },
-      ]);
+      ];
+      this.sim.setCompanionSpirits(list);
       this.sim.skillCharges = [100, 100, 100];
-      this.rebuildBoatSpirits(['berry', 'hom', 'niao']);
+      this.rebuildBoatSpirits(list);
     }
     this.refreshHudMeta();
   }
@@ -411,49 +430,41 @@ export class FishingScene extends Phaser.Scene {
   }
 
   /**
-   * Seat up to 3 of the player's owned Rice Spirits (berry, hom, niao) on the wooden
-   * boat bow thwart bench using already-loaded world_entities frames (+0 B extra VRAM!).
+   * Phase 6.1.0: Seat STRICTLY swimming/fishing-capable Riceberry ('berry') companions (0..3)
+   * on the upgraded painterly Thai longtail boat deck! Clicking any cheering Berry spirit
+   * triggers its skill slot directly.
    */
-  private rebuildBoatSpirits(overrideTypes?: readonly string[]): void {
+  private rebuildBoatSpirits(overrideCompanions?: readonly FishingCompanion[]): void {
     for (const item of this.boatSpiritSprites) item.sp.destroy();
     this.boatSpiritSprites = [];
 
-    const types: string[] = [];
-    if (overrideTypes) {
-      for (const tp of overrideTypes.slice(0, 3)) types.push(tp);
-    } else {
-      const comps = this.initData.companionSpirits ?? [];
-      for (const c of comps) {
-        if (types.length < 3) types.push(c.type);
-      }
-      const s = this.initData.getState();
-      if (s && types.length < 3) {
-        for (const sp of s.spirits) {
-          if (types.length >= 3) break;
-          // Prioritize unique spirit kinds if not already represented, then any extra owned spirits
-          if (!types.includes(sp.type)) types.push(sp.type);
-        }
-        for (const sp of s.spirits) {
-          if (types.length >= 3) break;
-          if (types.length < s.spirits.length) types.push(sp.type);
-        }
-      }
-    }
+    const source = overrideCompanions ?? this.initData.companionSpirits ?? [];
+    const berryCrew = source.filter(c => c.type === 'berry').slice(0, 3);
 
     const hasWorldAtlas = this.textures.exists('world_entities');
     if (!hasWorldAtlas) return;
     const atlasTex = this.textures.get('world_entities');
 
-    for (let i = 0; i < types.length; i++) {
-      const tp = types[i];
-      const frameName = atlasTex.has(`sp_${tp}_walk_0`)
-        ? `sp_${tp}_walk_0`
-        : atlasTex.has(`sp_${tp}`)
-          ? `sp_${tp}`
+    for (let i = 0; i < berryCrew.length; i++) {
+      const comp = berryCrew[i];
+      const stage = Math.max(0, Math.min(2, comp.stage ?? 0));
+      const frameName = atlasTex.has(`sp_berry_walk_0`)
+        ? `sp_berry_walk_0`
+        : atlasTex.has(`sp_berry`)
+          ? `sp_berry`
           : null;
       if (!frameName) continue;
-      const sp = this.add.image(0, 0, 'world_entities', frameName).setOrigin(0.5, 1).setDepth(34);
-      this.boatSpiritSprites.push({ sp, slot: i, type: tp });
+      const slotNum = (i + 1) as ActiveSkillId;
+      const sp = this.add
+        .image(0, 0, 'world_entities', frameName)
+        .setOrigin(0.5, 1)
+        .setDepth(34)
+        .setInteractive({ useHandCursor: true });
+      sp.on('pointerdown', (_ptr: Phaser.Input.Pointer, _lx: number, _ly: number, ev: Phaser.Types.Input.EventData) => {
+        ev?.stopPropagation?.();
+        this.handleSkill(slotNum);
+      });
+      this.boatSpiritSprites.push({ sp, slot: i, id: typeof comp.id === 'number' ? comp.id : null, stage });
     }
     this.positionBoatAndSpirits();
   }
@@ -462,41 +473,102 @@ export class FishingScene extends Phaser.Scene {
     if (!this.boatBowImg) return;
     const { width, height } = this.scale;
     const land = width >= height;
-    const scale = Math.max(2, Math.min(4, Math.round(Math.min((width * (land ? 0.36 : 0.66)) / 160, (height * 0.24) / 56))));
-    const bx = -Math.round(scale * 4);
-    const by = Math.round(height + scale * 2 + bobY);
-    this.boatBowImg.setScale(scale).setPosition(bx, by);
+    const usePainterlyBoat = this.boatBowImg.texture.key === FISHING_V61_ATLAS_KEY;
 
-    // Seat spirits evenly along the wooden thwart bench (x=54, 84, 114 in 160x56 boat coords; bench top y=37 -> 19px above bottom)
-    const benchSlots = [56, 86, 114];
-    const cheer = this.spiritCheerTimer;
-    for (const item of this.boatSpiritSprites) {
-      const localX = benchSlots[item.slot] ?? 86;
-      const sx = Math.round(bx + localX * scale);
-      const hop = cheer > 0 ? -Math.round(Math.abs(Math.sin(cheer * 16 + item.slot * 1.1)) * (scale * 4)) : 0;
-      const idleBob = Math.round(Math.sin(this.wavePhase * 2.2 + item.slot * 1.4) * 1.2);
-      const sy = Math.round(by - 17 * scale + hop + idleBob);
-      const spScale = Math.max(0.55, Math.min(1.15, scale * 0.30));
-      item.sp.setScale(spScale).setPosition(sx, sy);
+    let bx = 0;
+    let by = 0;
+    let spiritScale = 0.85;
+    let spiritPositions: Array<{ sx: number; sy: number; headY: number }> = [];
+
+    if (usePainterlyBoat) {
+      // Painterly boat_bow_v61 is 351x168; size comfortably at bottom-left with full prow visible!
+      const targetW = land ? Math.min(410, Math.max(290, width * 0.34)) : Math.min(278, width * 0.68);
+      const scale = Math.min(targetW / 351, (height * (land ? 0.28 : 0.21)) / 168);
+      bx = Math.round(scale * 4);
+      by = Math.round(height + scale * 12 + bobY);
+      this.boatBowImg.setScale(scale).setPosition(bx, by);
+
+      // Spacious deck & thwart bench coordinates in 351x168 boat space (clear of lantern/basket at x<150!)
+      const deckSlots = [
+        { x: 176, yFromBottom: 60 },
+        { x: 232, yFromBottom: 56 },
+        { x: 288, yFromBottom: 62 },
+      ];
+      spiritScale = Math.max(0.54, Math.min(1.05, scale * 0.82));
+      const cheer = this.spiritCheerTimer;
+      spiritPositions = this.boatSpiritSprites.map(item => {
+        const anchor = deckSlots[item.slot] ?? deckSlots[1];
+        const sx = Math.round(bx + anchor.x * scale);
+        const hop = cheer > 0 ? -Math.round(Math.abs(Math.sin(cheer * 16 + item.slot * 1.1)) * Math.max(6, scale * 14)) : 0;
+        const idleBob = Math.round(Math.sin(this.wavePhase * 2.2 + item.slot * 1.4) * 1.5);
+        const sy = Math.round(by - anchor.yFromBottom * scale + hop + idleBob);
+        const stageBoost = 1 + item.stage * 0.06;
+        item.sp.setScale(spiritScale * stageBoost).setPosition(sx, sy);
+        const headY = sy - Math.round(item.sp.displayHeight * 0.96);
+        return { sx, sy, headY };
+      });
+    } else {
+      const scale = Math.max(2, Math.min(4, Math.round(Math.min((width * (land ? 0.36 : 0.66)) / 160, (height * 0.24) / 56))));
+      bx = -Math.round(scale * 4);
+      by = Math.round(height + scale * 2 + bobY);
+      this.boatBowImg.setScale(scale).setPosition(bx, by);
+
+      const benchSlots = [56, 86, 114];
+      const cheer = this.spiritCheerTimer;
+      spiritScale = Math.max(0.55, Math.min(1.15, scale * 0.30));
+      spiritPositions = this.boatSpiritSprites.map(item => {
+        const localX = benchSlots[item.slot] ?? 86;
+        const sx = Math.round(bx + localX * scale);
+        const hop = cheer > 0 ? -Math.round(Math.abs(Math.sin(cheer * 16 + item.slot * 1.1)) * (scale * 4)) : 0;
+        const idleBob = Math.round(Math.sin(this.wavePhase * 2.2 + item.slot * 1.4) * 1.2);
+        const sy = Math.round(by - 17 * scale + hop + idleBob);
+        item.sp.setScale(spiritScale).setPosition(sx, sy);
+        const headY = sy - Math.round(item.sp.displayHeight * 0.96);
+        return { sx, sy, headY };
+      });
     }
+
+    // Anchor minimalist skill medallion badges cleanly ABOVE each cheering Berry spirit's head!
+    if (this.hudEl) {
+      const badgeHalfW = width <= 520 ? 26 : 30;
+      const badgeH = width <= 520 ? 64 : 70;
+      for (let i = 0; i < 3; i++) {
+        const btn = this.hudEl.querySelector<HTMLButtonElement>(`#fSkill${i + 1}`);
+        if (!btn) continue;
+        const pos = spiritPositions[i];
+        if (!pos) continue;
+        const x = Math.max(8, Math.min(width - badgeHalfW * 2 - 8, Math.round(pos.sx - badgeHalfW)));
+        const y = Math.max(66, Math.round(pos.headY - badgeH - 4));
+        btn.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      }
+    }
+  }
+
+  private resolveHorizonTexture(island: IslandId): { key: string; frame?: string } {
+    const frame = `karst_${island}`;
+    if (this.textures.exists(FISHING_V61_ATLAS_KEY) && this.textures.get(FISHING_V61_ATLAS_KEY).has(frame)) {
+      return { key: FISHING_V61_ATLAS_KEY, frame };
+    }
+    return { key: ensureKarstParallaxTexture(this, island) };
   }
 
   private setupScene(): void {
     const s = this.initData.getState();
     const ownedSpirits = s ? Array.from(new Set(s.spirits.map(sp => sp.type))) : [];
+    const berryCompanions = (this.initData.companionSpirits ?? []).filter(c => c.type === 'berry').slice(0, 3);
     this.sim = new DeepSeaFishingSim({
       island: this.initData.island,
       rodLevel: s?.tools.rod ?? 0,
       ownedSpirits,
-      companionSpirits: this.initData.companionSpirits ?? [],
+      companionSpirits: berryCompanions,
       baitKind: this.resolveActiveBait(s),
       seed: (Date.now() ^ Math.floor(Math.random() * 1e6)) >>> 0,
     });
 
     this.bgGfx = this.add.graphics().setDepth(0);
     this.cloudGfx = this.add.graphics().setDepth(2);
-    const karstKey = ensureKarstParallaxTexture(this, this.sim.island);
-    this.horizonImg = this.add.image(0, 0, karstKey).setOrigin(0.5, 1).setDepth(5);
+    const hTex = this.resolveHorizonTexture(this.sim.island);
+    this.horizonImg = this.add.image(0, 0, hTex.key, hTex.frame).setOrigin(0.5, 1).setDepth(5);
     this.waterFxGfx = this.add.graphics().setDepth(12);
 
     this.splashRings = [];
@@ -510,14 +582,16 @@ export class FishingScene extends Phaser.Scene {
       this.droplets.push({ active: false, x: 0, y: 0, vx: 0, vy: 0, r: 3, life: 0, maxLife: 0.6 });
     }
 
-    this.bobberImg = this.add.image(0, 0, 'fishing_25d', 'bobber').setDepth(20).setVisible(false);
     this.fishImg = this.add.image(0, 0, 'fishing_25d', 'fish_snapper_red').setDepth(24).setVisible(false);
-    this.boatBowImg = this.add.image(0, 0, ensureBoatBowTexture(this)).setOrigin(0, 1).setDepth(32);
-    this.rebuildBoatSpirits();
+    const hasPainterlyBoat =
+      this.textures.exists(FISHING_V61_ATLAS_KEY) && this.textures.get(FISHING_V61_ATLAS_KEY).has('boat_bow_v61');
+    this.boatBowImg = hasPainterlyBoat
+      ? this.add.image(0, 0, FISHING_V61_ATLAS_KEY, 'boat_bow_v61').setOrigin(0, 1).setDepth(32)
+      : this.add.image(0, 0, ensureBoatBowTexture(this)).setOrigin(0, 1).setDepth(32);
+    this.rebuildBoatSpirits(berryCompanions);
     this.rodGfx = this.add.graphics().setDepth(40);
     this.nightTint = this.add.rectangle(0, 0, 100, 100, 0x16123b, 0).setOrigin(0).setDepth(44);
     this.slashGfx = this.add.graphics().setDepth(46);
-    this.caughtFishImg = this.add.image(0, 0, 'fishing_25d', 'fish_snapper_red').setDepth(50).setVisible(false);
 
     // Full-screen 8-way slash directly on canvas (ONLY triggers during airborne JUMPING, ignoring reelPointerId!)
     this.input.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
@@ -563,6 +637,10 @@ export class FishingScene extends Phaser.Scene {
     this.syncViewportSize();
     this.ready = true;
     this.refreshHudMeta();
+    // Phase 6.1.0: When sailing with 0 Berry spirits, show a single gentle cozy hint on clean empty deck!
+    if (berryCompanions.length === 0) {
+      this.initData.onToast(t('deep_sea.bring_berry_hint'), '');
+    }
   }
 
   setQuality(opts: FishingQualityOpts): void {
@@ -717,12 +795,22 @@ export class FishingScene extends Phaser.Scene {
     this.nightTint?.setSize(width, height);
 
     if (this.horizonImg) {
-      // Scale 320x72 16-bit karst panorama by crisp integer multiplier so it fills horizon with parallax margin!
-      const intScaleX = Math.max(2, Math.ceil((width * 1.14) / 320));
-      const maxScaleY = Math.max(1, Math.floor((horizonY - 10) / 72));
-      const kScale = Math.max(2, Math.min(intScaleX, Math.max(2, maxScaleY)));
-      this.horizonImg.setScale(Math.max(intScaleX, kScale), kScale);
-      this.horizonImg.setPosition(Math.round(width * 0.5), horizonY + 2);
+      if (this.horizonImg.texture.key === FISHING_V61_ATLAS_KEY) {
+        const fw = Math.max(1, this.horizonImg.frame?.width ?? 508);
+        const fh = Math.max(1, this.horizonImg.frame?.height ?? 80);
+        // Fit full painterly Andaman/Gulf panorama spanning viewport + parallax sway margin
+        const sx = (width * 1.14) / fw;
+        const maxSy = Math.max(1, (horizonY - 12) / fh);
+        const sy = Math.min(maxSy, Math.max(sx * 0.92, Math.min(maxSy, 2.2)));
+        this.horizonImg.setScale(sx, sy);
+        this.horizonImg.setPosition(Math.round(width * 0.5), horizonY + 2);
+      } else {
+        const intScaleX = Math.max(2, Math.ceil((width * 1.14) / 320));
+        const maxScaleY = Math.max(1, Math.floor((horizonY - 10) / 72));
+        const kScale = Math.max(2, Math.min(intScaleX, Math.max(2, maxScaleY)));
+        this.horizonImg.setScale(Math.max(intScaleX, kScale), kScale);
+        this.horizonImg.setPosition(Math.round(width * 0.5), horizonY + 2);
+      }
     }
 
     this.positionBoatAndSpirits();
@@ -764,13 +852,14 @@ export class FishingScene extends Phaser.Scene {
   }
 
   private switchIsland(next: IslandId): void {
-    if (!this.sim || !this.initData.hasBoat) return;
+    // R6A-P3-06 fix: never allow switching islands mid-fight!
+    if (!this.sim || !this.initData.hasBoat || this.sim.state === 'FIGHT') return;
     const s = this.initData.getState();
     if (!s || !isIslandUnlocked(s, next)) return;
     this.dismissCatchCard(false);
     this.sim.setIsland(next);
-    const karstKey = ensureKarstParallaxTexture(this, this.sim.island);
-    this.horizonImg?.setTexture(karstKey);
+    const hTex = this.resolveHorizonTexture(this.sim.island);
+    this.horizonImg?.setTexture(hTex.key, hTex.frame);
     this.layout();
     this.initData.onSfx('boat_horn');
     this.refreshHudMeta();
@@ -940,7 +1029,6 @@ export class FishingScene extends Phaser.Scene {
         this.initData.onToast(t('tired'), 'bad');
         return;
       }
-      this.caughtFishImg?.setVisible(false);
       // R4-P1-02 fix: sync active unstarred bait before each cast so rollFightFish() & resistance bonuses apply!
       this.sim.setBaitKind(this.resolveActiveBait(s));
       this.sim.startAim();
@@ -980,11 +1068,26 @@ export class FishingScene extends Phaser.Scene {
   }
 
   private handleSkill(slot: ActiveSkillId): void {
-    if (!this.sim) return;
+    // R6A-P2-06 fix: respect modal/dialog blocking state!
+    if (this.initData.isBlocked?.() || !this.sim) return;
+    if (this.sim.state !== 'FIGHT' || slot > this.sim.activeSkillCount) return;
+    const idx = slot - 1;
+    if (this.sim.skillCharges[idx] < 100) return;
+    const s = this.initData.getState();
+    const spiritId = this.sim.companionIds[idx] ?? null;
+    if (s && spiritId !== null) {
+      const spend = spendBerrySkillEnergy(s, spiritId, GAME_CONFIG.SKILLS.SPIRIT_ENERGY_COST);
+      if (!spend.ok) {
+        this.initData.onSfx('error');
+        this.initData.onToast(t('deep_sea.spirit_tired', { cost: GAME_CONFIG.SKILLS.SPIRIT_ENERGY_COST }), 'bad');
+        return;
+      }
+    }
     if (this.sim.triggerSkill(slot)) {
       this.spiritCheerTimer = Math.max(this.spiritCheerTimer, 1.2);
       this.initData.onSfx('spirit_skill');
       this.initData.onToast(t(`deep_sea.skill_${slot}_toast`), 'good');
+      this.initData.onHudSync?.();
       this.refreshHudMeta();
     }
   }
@@ -1003,15 +1106,27 @@ export class FishingScene extends Phaser.Scene {
     const bait = this.resolveActiveBait(s);
     if (bait !== 'none') {
       consumeBait(s, bait);
-      const baitMsg = t('deep_sea.bait_used', { name: itemName(bait) });
+      // R5-P2-02 fix: pass { item } placeholder matching deep_sea.bait_used in th.ts/en.ts!
+      const baitMsg = t('deep_sea.bait_used', { item: itemName(bait) });
       if (baitMsg !== 'deep_sea.bait_used') {
         this.initData.onToast(baitMsg, 'good', itemIconSrc(bait) || undefined);
+      }
+      // R6A-P2-09 fix: regular bait grants a lucky coin pouch chance so Coral Bay EV is positive!
+      if (bait === 'bait') {
+        const coinBonus = rollDeepSeaBaitBonus(s);
+        if (coinBonus > 0) {
+          this.initData.onToast(
+            t('deep_sea.bait_bonus_coins', { price: coinBonus.toLocaleString() }),
+            'good',
+            itemIconSrc('coin') || undefined
+          );
+        }
       }
       // R4-P1-02: Golden Bait grants a real treasure bonus roll on deep-sea catch!
       if (bait === 'bait_gold') {
         const bonus = treasureLoot(s);
         const bonusTxt = bonus.money
-          ? `+${bonus.money.toLocaleString()} ${t('thb') !== 'thb' ? t('thb') : 'THB'}`
+          ? `+${bonus.money.toLocaleString()} ${t('thb')}`
           : bonus.key
             ? `${itemName(bonus.key)}${(bonus.n ?? 1) > 1 ? ` ×${bonus.n}` : ''}`
             : '';
@@ -1031,12 +1146,6 @@ export class FishingScene extends Phaser.Scene {
     const owned = invCount(s, fKey) + (s.p34?.chest?.[fKey] ?? 0);
     const prog = islandProgress(s, curIsland);
     this.initData.onSfx('win');
-
-    if (this.catchBannerTimer) {
-      clearTimeout(this.catchBannerTimer);
-      this.catchBannerTimer = null;
-    }
-    this.caughtFishImg?.setVisible(false);
 
     let unlockedIsland: IslandId | null = null;
     if (prevIslandIdx >= 0 && prevIslandIdx < ISLAND_IDS.length - 1 && !wasComplete && prog.complete) {
@@ -1070,6 +1179,7 @@ export class FishingScene extends Phaser.Scene {
     this.screenSwipeActive = false;
     this.dragKnobX = 0;
     this.dragKnobY = 0;
+    this.heldMoveDirs.clear();
     if (hadHeld && this.sim) {
       if (this.sim.state === 'CAST' && this.sim.castSubPhase === 'AIM') {
         this.sim.resetToCast();
@@ -1077,6 +1187,14 @@ export class FishingScene extends Phaser.Scene {
         this.sim.setReeling(false);
       }
     }
+  }
+
+  private codeToCardinal(code: string): 'up' | 'down' | 'left' | 'right' | null {
+    if (code === 'KeyW' || code === 'ArrowUp') return 'up';
+    if (code === 'KeyS' || code === 'ArrowDown') return 'down';
+    if (code === 'KeyA' || code === 'ArrowLeft') return 'left';
+    if (code === 'KeyD' || code === 'ArrowRight') return 'right';
+    return null;
   }
 
   private bindKeys(): void {
@@ -1090,6 +1208,10 @@ export class FishingScene extends Phaser.Scene {
         return;
       }
       if (e.code === 'Escape') {
+        // R6A-P2-01 fix: prevent Escape from bubbling into World/Input Settings modal opener!
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
         if (this.catchCardOpen) {
           this.dismissCatchCard(true);
           return;
@@ -1098,27 +1220,23 @@ export class FishingScene extends Phaser.Scene {
         return;
       }
       if (this.initData.isBlocked?.() || !this.sim) return;
+      const card = this.codeToCardinal(e.code);
+      if (card) {
+        e.preventDefault();
+        this.heldMoveDirs.add(card);
+        // R6A-P2-05 fix: 2-key diagonal chords + tolerant matching cardinal key for diagonal jump counters!
+        const dir = resolveKeyboardSwipeDir(this.heldMoveDirs, card, this.sim.jumpSlashDir);
+        this.handleSwipe(dir);
+        return;
+      }
       if (e.code === 'Space') {
         e.preventDefault();
-        // R1-P1-03 fix: during JUMPING, only trigger 'down' if jumpSlashDir IS 'down' (never 87.5% wrong-swipe penalty!)
         if (this.sim.state === 'FIGHT' && this.sim.fishBehavior === 'JUMPING' && !this.spaceHeld) {
           if (this.sim.jumpSlashDir === 'down') this.handleSwipe('down');
           return;
         }
         this.spaceHeld = true;
         this.startCastOrReel();
-      } else if (e.code === 'KeyW' || e.code === 'ArrowUp') {
-        e.preventDefault();
-        this.handleSwipe('up');
-      } else if (e.code === 'KeyA' || e.code === 'ArrowLeft') {
-        e.preventDefault();
-        this.handleSwipe('left');
-      } else if (e.code === 'KeyD' || e.code === 'ArrowRight') {
-        e.preventDefault();
-        this.handleSwipe('right');
-      } else if (e.code === 'KeyS' || e.code === 'ArrowDown') {
-        e.preventDefault();
-        this.handleSwipe('down');
       } else if (e.code === 'Digit1') {
         this.handleSkill(1);
       } else if (e.code === 'Digit2') {
@@ -1128,6 +1246,8 @@ export class FishingScene extends Phaser.Scene {
       }
     };
     this.keyUpHandler = (e: KeyboardEvent) => {
+      const card = this.codeToCardinal(e.code);
+      if (card) this.heldMoveDirs.delete(card);
       if (e.code === 'Space') {
         this.spaceHeld = false;
         this.releaseCastOrReel();
@@ -1138,7 +1258,8 @@ export class FishingScene extends Phaser.Scene {
     this.visHandler = () => {
       if (document.hidden) this.resetHeldInputs();
     };
-    window.addEventListener('keydown', this.keyDownHandler);
+    // Register in capture phase so Escape is intercepted strictly BEFORE global bubble listeners (R6A-P2-01)
+    window.addEventListener('keydown', this.keyDownHandler, true);
     window.addEventListener('keyup', this.keyUpHandler);
     window.addEventListener('blur', this.blurHandler);
     document.addEventListener('visibilitychange', this.visHandler);
@@ -1151,22 +1272,26 @@ export class FishingScene extends Phaser.Scene {
 
     const el = document.createElement('div');
     el.id = 'fishingHud';
-    el.style.cssText =
-      "position:fixed;inset:0;pointer-events:none;z-index:25;font-family:'Chakra Petch',Mitr,sans-serif;box-sizing:border-box;user-select:none;-webkit-user-select:none;";
 
-    // 16-bit Teak Wood & Parchment Berry Spirit Skill Slots (0..3, unified 8px radius, crisp pixel sprite!)
-    const berryIcon = staticIconUrl('sp_berry_walk_0') || staticIconUrl('sp_berry_0') || '';
-    const skSlotsHtml = ([1, 2, 3] as const)
+    // Phase 6.1.0: Minimalist clickable skill medallions anchored above each cheering Berry spirit!
+    const skillCost = GAME_CONFIG.SKILLS.SPIRIT_ENERGY_COST;
+    const skBadgesHtml = ([1, 2, 3] as const)
       .map(slot => {
+        const iconSrc = staticIconUrl(`skill_fishing_${slot}`) || '';
+        const skTitle = t(`deep_sea.skill_${slot}_name`);
         return `
-          <div id="fSkillSlot${slot}" style="display:none;flex-direction:column;align-items:center;gap:4px;">
-            <button type="button" id="fSkill${slot}" data-slot="${slot}" aria-label="skill-${slot}" style="position:relative;width:50px;height:50px;padding:3px;border-radius:8px;border:2px solid #3a2214;background:linear-gradient(180deg,#fcf4e2 0%,#e8d4ad 100%);box-shadow:inset 0 2px 0 #fffaf0,inset 0 -2px 0 #cfa25c,0 3px 0 #3a2214;cursor:pointer;display:flex;align-items:center;justify-content:center;touch-action:none;transition:transform 0.1s,opacity 0.15s,border-color 0.15s,background 0.15s;">
-              ${berryIcon ? `<img src="${berryIcon}" alt="" style="width:36px;height:36px;object-fit:contain;image-rendering:pixelated;pointer-events:none;">` : ''}
-            </button>
-            <div style="width:46px;height:6px;border-radius:4px;background:#3a2214;border:1.5px solid #cfa25c;overflow:hidden;box-sizing:border-box;">
-              <div id="fSkillBar${slot}" style="height:100%;width:0%;background:linear-gradient(180deg,#6db4ea,#247496);"></div>
-            </div>
-          </div>`;
+          <button type="button" class="f-sp-badge" id="fSkill${slot}" data-slot="${slot}" aria-label="${skTitle}" title="${skTitle}">
+            <span class="f-sp-ring-box">
+              <svg class="f-sp-ring-svg" viewBox="0 0 54 54" aria-hidden="true">
+                <circle cx="27" cy="27" r="${SKILL_RING_R}" fill="none" stroke="#3a2214" stroke-width="5"/>
+                <circle cx="27" cy="27" r="${SKILL_RING_R}" fill="none" stroke="#7d4d2c" stroke-width="2.5"/>
+                <circle id="fSkillArc${slot}" cx="27" cy="27" r="${SKILL_RING_R}" fill="none" stroke="#6db4ea" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="${SKILL_RING_CIRC.toFixed(2)}" stroke-dashoffset="${SKILL_RING_CIRC.toFixed(2)}" transform="rotate(-90 27 27)"/>
+              </svg>
+              ${iconSrc ? `<img class="f-sp-icon" src="${iconSrc}" alt="">` : ''}
+              <span class="f-sp-hotkey">${slot}</span>
+            </span>
+            <span class="f-sp-en" id="fSkillEn${slot}">100⚡ -${skillCost}</span>
+          </button>`;
       })
       .join('');
 
@@ -1174,101 +1299,88 @@ export class FishingScene extends Phaser.Scene {
     const pHeight = ((CAST_PERFECT_MAX - CAST_PERFECT_MIN) * 100).toFixed(1);
     const gBottom = (CAST_GREAT_MIN * 100).toFixed(1);
     const gHeight = ((CAST_GREAT_MAX - CAST_GREAT_MIN) * 100).toFixed(1);
-    const rightGaugePos =
-      'position:fixed;right:max(20px,calc(env(safe-area-inset-right) + 12px));bottom:calc(max(8px,env(safe-area-inset-bottom)) + 116px);height:clamp(120px,calc(100vh - 244px),320px);pointer-events:none;';
 
     el.innerHTML = `
-      <!-- Debug Telemetry Overlay (hidden by default; toggle with F9 or SHOW_DEBUG = true) -->
-      <div id="fDbgPanel" style="display:none;position:fixed;top:calc(max(8px,env(safe-area-inset-top)) + 74px);left:max(8px,env(safe-area-inset-left));background:rgba(36,25,54,0.88);color:#fcf4e2;border:2px solid #cfa25c;border-radius:8px;padding:4px 7px;font-family:ui-monospace,Consolas,monospace;font-size:10px;line-height:1.35;white-space:pre;pointer-events:none;"></div>
-
-      <!-- Portrait rotate suggestion pill (only on tall screens while idle, nowrap & clear of HUD/toasts) -->
-      <div id="fRotatePill" style="display:none;position:fixed;top:calc(max(8px,env(safe-area-inset-top)) + 104px);left:50%;transform:translateX(-50%);align-items:center;gap:6px;background:#fcf4e2;color:#3a2214;padding:4px 10px;border-radius:8px;border:2px solid #3a2214;box-shadow:0 3px 0 #3a2214;font-size:11px;font-weight:600;max-width:calc(100vw - 24px);pointer-events:auto;z-index:26;">
-        <span id="fRotateTxt" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
-        <button type="button" class="btn small" id="fRotateDismiss" style="padding:2px 8px;min-height:24px;font-size:10.5px;white-space:nowrap;flex:0 0 auto;"></button>
-      </div>
+      <div id="fDbgPanel"></div>
 
       <!-- Right-Edge Tall Vertical Teak-Framed Dynamic Reel Gauge -->
-      <div id="fReelLine" style="display:none;${rightGaugePos}width:14px;border-radius:6px;background:#3a2214;border:2px solid #cfa25c;box-shadow:0 2px 0 #241936;align-items:center;justify-content:center;padding:3px 0;box-sizing:border-box;transition:border-color 0.16s;">
-        <div style="position:absolute;left:2px;right:2px;top:50%;height:2px;background:#e8d4ad;opacity:0.45;pointer-events:none;"></div>
-        <div id="fReelFill" style="width:6px;height:55%;border-radius:3px;background:#6ec485;transition:background-color 0.14s;will-change:height;"></div>
+      <div id="fReelLine" class="f-right-gauge">
+        <div class="f-reel-midtick"></div>
+        <div id="fReelFill"></div>
       </div>
 
       <!-- Right-Edge Tall Vertical Teak-Framed Cast Radar (ONLY visible while aiming cast!) -->
-      <div id="fCastRadar" style="display:none;${rightGaugePos}width:16px;border-radius:6px;background:#3a2214;border:2px solid #cfa25c;box-shadow:0 2px 0 #241936;overflow:hidden;box-sizing:border-box;">
-        <div style="position:absolute;left:0;right:0;bottom:${gBottom}%;height:${gHeight}%;background:#6ec485;"></div>
-        <div style="position:absolute;left:0;right:0;bottom:${pBottom}%;height:${pHeight}%;background:#f0c456;"></div>
-        <div id="fCastFill" style="position:absolute;left:0;right:0;bottom:0;height:0%;background:rgba(252,244,226,0.22);pointer-events:none;"></div>
-        <div id="fCastNeedle" style="position:absolute;left:-1px;right:-1px;bottom:0%;height:4px;margin-bottom:-2px;background:#fffaf0;border:1px solid #3a2214;box-sizing:border-box;"></div>
+      <div id="fCastRadar" class="f-right-gauge">
+        <div class="f-cast-zone" style="bottom:${gBottom}%;height:${gHeight}%;background:#6ec485;"></div>
+        <div class="f-cast-zone" style="bottom:${pBottom}%;height:${pHeight}%;background:#f0c456;"></div>
+        <div id="fCastFill"></div>
+        <div id="fCastNeedle"></div>
       </div>
 
-      <!-- Compact Airborne Jump-Only 8-Way Slash Arrow -->
-      <div id="fSwipeGuide" style="position:fixed;left:0;top:0;display:none;align-items:center;justify-content:center;pointer-events:none;will-change:transform;"></div>
+      <!-- 1.7x Larger Non-Obscuring Airborne Jump-Counter 8-Way Slash Arrow -->
+      <div id="fSwipeGuide"></div>
 
-      <!-- 16-bit Teak Wood & Parchment Catch Card (ZERO blur; tap card, Continue button, Reel, or Space to cast again!) -->
-      <div id="fCatchWrap" style="display:none;position:fixed;inset:0;z-index:28;align-items:center;justify-content:center;padding:12px 16px;background:rgba(36,25,54,0.48);pointer-events:auto;">
-        <div id="fCatchCard" style="width:min(368px,calc(100vw - 32px));max-height:calc(100vh - 28px);overflow:hidden;border-radius:10px;border:3px solid #3a2214;background:linear-gradient(180deg,#fffaf0 0%,#fcf4e2 68%,#e8d4ad 100%);box-shadow:inset 0 2px 0 #fffaf0,inset 0 -3px 0 #cfa25c,0 5px 0 #3a2214;padding:12px 14px 12px;color:#3a2214;display:flex;flex-direction:column;gap:9px;cursor:pointer;box-sizing:border-box;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding-bottom:6px;border-bottom:2px solid #cfa25c;">
-            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-              <span id="fCatchTitle" style="font-size:12px;font-weight:700;letter-spacing:0.3px;color:#5a351d;"></span>
-              <span id="fCatchNewBadge" style="display:none;padding:1px 7px;border-radius:6px;border:1.5px solid #3a2214;font-size:10px;font-weight:700;background:#f0c456;color:#3a2214;"></span>
-              <span id="fCatchCastBadge" style="display:none;padding:1px 7px;border-radius:6px;font-size:10px;font-weight:700;border:1.5px solid #3a2214;"></span>
+      <!-- Minimalist On-Boat Cheering Berry Spirit Skill Medallions (0..3, zero leg overlap!) -->
+      <div id="fBoatSkillsLayer">${skBadgesHtml}</div>
+
+      <!-- Catch Card Overlay (z-index 36 strictly ABOVE #fReelWrap 32! R6A-P3-04) -->
+      <div id="fCatchWrap">
+        <div id="fCatchCard">
+          <div class="f-catch-hdr">
+            <div class="f-catch-badges">
+              <span id="fCatchTitle"></span>
+              <span id="fCatchNewBadge"></span>
+              <span id="fCatchCastBadge"></span>
             </div>
-            <span id="fCatchTier" style="padding:2px 9px;border-radius:6px;font-size:11px;font-weight:700;border:1.5px solid #3a2214;"></span>
+            <span id="fCatchTier"></span>
           </div>
 
-          <div style="display:flex;align-items:center;gap:12px;">
-            <div style="position:relative;flex:0 0 132px;height:78px;border-radius:8px;border:2px solid #3a2214;background:linear-gradient(180deg,#4e8ec4 0%,#247496 65%,#13324c 100%);box-shadow:inset 0 2px 0 rgba(217,244,242,0.45);display:flex;align-items:center;justify-content:center;overflow:hidden;">
-              <canvas id="fCatchArt" width="132" height="78" style="width:132px;height:78px;display:block;image-rendering:pixelated;"></canvas>
-              <img id="fCatchArtImg" alt="" style="display:none;max-width:86%;max-height:86%;object-fit:contain;image-rendering:pixelated;">
+          <div class="f-catch-hero">
+            <div class="f-catch-artbox">
+              <canvas id="fCatchArt" width="132" height="78"></canvas>
+              <img id="fCatchArtImg" alt="">
             </div>
-            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;">
-              <div id="fCatchName" style="font-size:17px;font-weight:700;line-height:1.2;color:#3a2214;word-break:break-word;"></div>
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span id="fCatchPrice" style="display:inline-flex;align-items:center;padding:2px 9px;border-radius:6px;font-size:12.5px;font-weight:700;background:#fff0a8;border:1.5px solid #7d4d2c;color:#3a2214;"></span>
-              </div>
-              <div id="fCatchOwned" style="font-size:11.5px;color:#5a351d;"></div>
-            </div>
-          </div>
-
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <div style="border-radius:8px;border:1.5px solid #a66d3f;background:#fffaf0;padding:6px 9px;display:flex;flex-direction:column;gap:2px;">
-              <span id="fCatchIslandLbl" style="font-size:10px;color:#7d4d2c;"></span>
-              <span id="fCatchIslandVal" style="font-size:12px;font-weight:700;color:#3a2214;line-height:1.2;"></span>
-              <span id="fCatchIslandProg" style="font-size:10.5px;color:#355c3c;font-weight:700;"></span>
-            </div>
-            <div style="border-radius:8px;border:1.5px solid #a66d3f;background:#fffaf0;padding:6px 9px;display:flex;flex-direction:column;gap:2px;justify-content:center;">
-              <span id="fCatchStoreLbl" style="font-size:10px;color:#7d4d2c;"></span>
-              <span id="fCatchStoreVal" style="font-size:12.5px;font-weight:700;color:#3a2214;line-height:1.25;"></span>
+            <div class="f-catch-meta">
+              <div id="fCatchName"></div>
+              <div class="f-catch-badges"><span id="fCatchPrice"></span></div>
+              <div id="fCatchOwned"></div>
             </div>
           </div>
 
-          <div id="fCatchUnlockBar" style="display:none;border-radius:8px;border:1.5px solid #3a2214;background:#f0c456;color:#3a2214;font-size:11.5px;font-weight:700;text-align:center;padding:4px 8px;"></div>
+          <div class="f-catch-grid">
+            <div class="f-catch-cell">
+              <span id="fCatchIslandLbl" class="f-catch-cell-lbl"></span>
+              <span id="fCatchIslandVal" class="f-catch-cell-val"></span>
+              <span id="fCatchIslandProg"></span>
+            </div>
+            <div class="f-catch-cell" style="justify-content:center;">
+              <span id="fCatchStoreLbl" class="f-catch-cell-lbl"></span>
+              <span id="fCatchStoreVal" class="f-catch-cell-val"></span>
+            </div>
+          </div>
 
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:2px;">
-            <span id="fCatchHint" style="font-size:10.5px;color:#7d4d2c;"></span>
-            <button type="button" class="btn small mint" id="fCatchContinueBtn" style="flex:0 0 auto;padding:5px 16px;border-radius:8px;font-size:12.5px;font-weight:700;cursor:pointer;"></button>
+          <div id="fCatchUnlockBar"></div>
+
+          <div class="f-catch-foot">
+            <span id="fCatchHint"></span>
+            <button type="button" class="btn small mint" id="fCatchContinueBtn"></button>
           </div>
         </div>
       </div>
 
-      <!-- Bottom-Left: 0..3 Real Berry Spirit Skill Slots (16-bit Teak-Framed!) -->
-      <div id="fSkillsWrap" style="position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));display:none;align-items:flex-end;gap:8px;pointer-events:auto;">
-        ${skSlotsHtml}
-      </div>
-
-      <!-- Bottom-Right: 16-bit Brass & Teak Rotary Winch Reel Button + Tension Ring -->
-      <div id="fReelWrap" style="position:fixed;z-index:32;right:max(18px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));width:104px;height:104px;display:flex;align-items:center;justify-content:center;pointer-events:none;">
-        <svg id="fTensionSvg" viewBox="0 0 104 104" width="104" height="104" aria-hidden="true" style="position:absolute;inset:0;opacity:0;transition:opacity 0.16s;pointer-events:none;overflow:visible;">
+      <!-- Bottom-Right: Warm Teak & Brass Rotary Winch Reel Button + Tension Ring -->
+      <div id="fReelWrap">
+        <svg id="fTensionSvg" viewBox="0 0 104 104" width="104" height="104" aria-hidden="true">
           <circle cx="52" cy="52" r="${TENSION_RING_R}" fill="none" stroke="#3a2214" stroke-width="6.5"/>
           <circle cx="52" cy="52" r="${TENSION_RING_R}" fill="none" stroke="#7d4d2c" stroke-width="3.6"/>
           <circle id="fTensionArc" cx="52" cy="52" r="${TENSION_RING_R}" fill="none" stroke="#6ec485" stroke-width="4.2" stroke-linecap="butt" stroke-dasharray="${TENSION_RING_CIRC.toFixed(2)}" stroke-dashoffset="${TENSION_RING_CIRC.toFixed(2)}" transform="rotate(-90 52 52)"/>
           <line id="fGuardTick" x1="12.8" y1="64.8" x2="4.2" y2="67.5" stroke="#6db4ea" stroke-width="3" stroke-linecap="square" style="display:none;"/>
         </svg>
-        <button type="button" id="fReelBtn" aria-label="reel" style="position:relative;width:84px;height:84px;border-radius:50%;border:3px solid #3a2214;background:radial-gradient(circle at 38% 32%,#a66d3f 0%,#7d4d2c 55%,#5a351d 100%);box-shadow:inset 0 2px 0 #cfa25c,inset 0 -3px 0 #3a2214,0 4px 0 #241936;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;padding:0;pointer-events:auto;transition:background 0.12s,border-color 0.12s,transform 0.08s;">
+        <button type="button" id="fReelBtn" aria-label="reel">
           ${SVG_REEL_DIAL}
           ${SVG_REEL_CRANK}
           ${SVG_CAST_ARC}
-          <span id="fDragKnob" style="position:absolute;right:0;bottom:4px;width:12px;height:12px;border-radius:4px;background:#f0c456;border:2px solid #3a2214;pointer-events:none;transition:transform 0.06s;box-sizing:border-box;"></span>
+          <span id="fDragKnob"></span>
         </button>
       </div>
     `;
@@ -1329,18 +1441,14 @@ export class FishingScene extends Phaser.Scene {
       reelBtn.addEventListener('lostpointercapture', onEnd);
     }
 
-    // Bind 3 Active Skill Slots
+    // Bind 3 On-Spirit Active Skill Badges
     for (const slot of [1, 2, 3] as const) {
       el.querySelector(`#fSkill${slot}`)?.addEventListener('pointerdown', e => {
         e.preventDefault();
+        e.stopPropagation();
         this.handleSkill(slot);
       });
     }
-
-    el.querySelector('#fRotateDismiss')?.addEventListener('click', () => {
-      this.portraitDismissed = true;
-      this.refreshHudMeta();
-    });
   }
 
   private updateLiveHud(snap: DeepSeaSnapshot, fishScreenX: number, fishScreenY: number): void {
@@ -1396,7 +1504,7 @@ export class FishingScene extends Phaser.Scene {
       }
     }
 
-    // 3. Crisp 16-bit Gold-Outline Airborne Jump-Only 8-Way Slash Arrow
+    // 3. Phase 6.1.0: 1.7x Larger Non-Obscuring Airborne Jump-Counter 8-Way Swipe Arrow (164x56px!)
     const guide = el.querySelector<HTMLDivElement>('#fSwipeGuide');
     if (guide) {
       const showGuide = fighting && (snap.fishBehavior === 'JUMPING' || snap.fishBehavior === 'JUMP_TELEGRAPH');
@@ -1409,33 +1517,39 @@ export class FishingScene extends Phaser.Scene {
             const mkChev = (tx: number, cls: string) => `
               <g transform="translate(${tx}, 0)">
                 <g class="${cls}">
-                  <path d="M4 6 L15 16 L4 26" fill="none" stroke="#3a2214" stroke-width="8.5" stroke-linecap="square" stroke-linejoin="miter"/>
-                  <path d="M4 6 L15 16 L4 26" fill="none" stroke="#f0c456" stroke-width="4.8" stroke-linecap="square" stroke-linejoin="miter"/>
-                  <path d="M4.5 6.5 L13.8 15" fill="none" stroke="#fffaf0" stroke-width="1.6" stroke-linecap="square"/>
+                  <path d="M6 8 L25 28 L6 48" fill="none" stroke="#3a2214" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M6 8 L25 28 L6 48" fill="none" stroke="#f0c456" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M7 9.5 L23 26.5" fill="none" stroke="#fffaf0" stroke-width="2.2" stroke-linecap="round"/>
                 </g>
               </g>`;
-            const svgPx = `<svg viewBox="0 0 92 32" width="96" height="34" aria-hidden="true" style="overflow:visible;shape-rendering:crispEdges;">
-                ${mkChev(10, 'f-lg-chev-1')}
-                ${mkChev(34, 'f-lg-chev-2')}
-                ${mkChev(58, 'f-lg-chev-3')}
+            const svgPx = `<svg viewBox="0 0 164 56" width="164" height="56" aria-hidden="true" style="overflow:visible;">
+                ${mkChev(14, 'f-lg-chev-1')}
+                ${mkChev(60, 'f-lg-chev-2')}
+                ${mkChev(106, 'f-lg-chev-3')}
               </svg>`;
             guide.innerHTML = `
-              <div style="position:relative;width:96px;height:34px;display:flex;align-items:center;justify-content:center;transform:rotate(${deg}deg);">
+              <div style="position:relative;width:164px;height:56px;display:flex;align-items:center;justify-content:center;transform:rotate(${deg}deg);filter:drop-shadow(0 3px 0 rgba(36,25,54,0.55));">
                 ${svgPx}
               </div>`;
           } else {
             guide.innerHTML =
-              '<div class="f-timing-ring" style="width:42px;height:42px;border-radius:8px;border:3px solid #f0c456;box-shadow:0 0 0 2px #3a2214;"></div>';
+              '<div class="f-timing-ring" style="width:58px;height:58px;border-radius:10px;border:3.5px solid #f0c456;box-shadow:0 0 0 2.5px #3a2214;"></div>';
           }
         }
-        const halfW = snap.fishBehavior === 'JUMPING' ? 48 : 21;
-        const halfH = snap.fishBehavior === 'JUMPING' ? 17 : 21;
-        const horizonY = Math.round(this.scale.height * 0.34);
-        const minCx = Math.min(this.scale.width * 0.36, 138);
-        const maxCx = Math.max(this.scale.width * 0.64, this.scale.width - 210);
-        const cx = Math.max(minCx, Math.min(maxCx, fishScreenX));
-        const targetY = snap.fishBehavior === 'JUMPING' ? Math.min(horizonY - 34, fishScreenY - 34) : fishScreenY - 10;
-        const cy = Math.max(54, Math.min(this.scale.height - 64, targetY));
+        const halfW = snap.fishBehavior === 'JUMPING' ? 82 : 29;
+        const halfH = snap.fishBehavior === 'JUMPING' ? 28 : 29;
+        const safeLeft = Math.max(halfW + 12, 98);
+        const safeRight = Math.max(safeLeft, this.scale.width - halfW - 64);
+        let cx = Math.max(safeLeft, Math.min(safeRight, fishScreenX));
+        let cy = fishScreenY - (snap.fishBehavior === 'JUMPING' ? 82 : 52);
+        // If the jumping fish is near the top HUD, place the large arrow cleanly to the clear horizontal side so it NEVER covers the fish!
+        if (snap.fishBehavior === 'JUMPING' && cy < 72) {
+          cy = Math.max(76, Math.min(this.scale.height - 130, fishScreenY - 12));
+          const sideOff = fishScreenX > this.scale.width * 0.52 ? -136 : 136;
+          cx = Math.max(safeLeft, Math.min(safeRight, fishScreenX + sideOff));
+        } else {
+          cy = Math.max(66, Math.min(this.scale.height - 120, cy));
+        }
         guide.style.display = 'flex';
         guide.style.transform = `translate3d(${Math.round(cx - halfW)}px, ${Math.round(cy - halfH)}px, 0)`;
       } else {
@@ -1443,33 +1557,37 @@ export class FishingScene extends Phaser.Scene {
       }
     }
 
-    // 4. Real Fishing-Capable Berry Spirit Skill Slots (16-bit Teak & Parchment!)
-    const skillsWrap = el.querySelector<HTMLDivElement>('#fSkillsWrap');
-    if (skillsWrap) {
-      skillsWrap.style.display = snap.activeSkillCount > 0 ? 'flex' : 'none';
-    }
+    // 4. Minimalist On-Boat Cheering Berry Spirit Skill Medallions (charge ring + live Berry spirit energy -5!)
+    const s = this.initData.getState();
+    const skillCost = GAME_CONFIG.SKILLS.SPIRIT_ENERGY_COST;
     for (let i = 0; i < 3; i++) {
       const slot = i + 1;
-      const unlocked = i < snap.activeSkillCount;
-      const slotWrap = el.querySelector<HTMLElement>(`#fSkillSlot${slot}`);
-      if (slotWrap) slotWrap.style.display = unlocked ? 'flex' : 'none';
-      if (!unlocked) continue;
-      const pct = Math.round(snap.skillCharges[i]);
-      const bar = el.querySelector<HTMLElement>(`#fSkillBar${slot}`);
+      const unlocked = i < snap.activeSkillCount && i < this.boatSpiritSprites.length;
       const btn = el.querySelector<HTMLButtonElement>(`#fSkill${slot}`);
-      if (bar) bar.style.width = `${pct}%`;
-      if (btn) {
-        const ready = fighting && pct >= 100;
-        btn.style.opacity = ready ? '1' : '0.84';
-        btn.style.transform = ready ? 'translateY(-2px)' : 'none';
-        btn.style.borderColor = ready ? '#f0c456' : '#3a2214';
-        btn.style.background = ready
-          ? 'linear-gradient(180deg,#fff0a8 0%,#f0c456 100%)'
-          : 'linear-gradient(180deg,#fcf4e2 0%,#e8d4ad 100%)';
+      if (!btn) continue;
+      btn.style.display = unlocked ? 'flex' : 'none';
+      if (!unlocked) continue;
+      const pct = Math.max(0, Math.min(100, Math.round(snap.skillCharges[i])));
+      const spId = snap.companionIds[i] ?? null;
+      const spObj = s && spId !== null ? s.spirits.find(x => x.id === spId && x.type === 'berry') : null;
+      const spEn = spObj ? Math.round(spObj.en) : BALANCE.SPIRIT_ENERGY.MAX;
+      const tired = spEn < skillCost;
+      const ready = fighting && pct >= 100 && !tired;
+
+      const arc = el.querySelector<SVGCircleElement>(`#fSkillArc${slot}`);
+      if (arc) {
+        arc.style.strokeDashoffset = (SKILL_RING_CIRC * (1 - pct / 100)).toFixed(2);
+        arc.style.stroke = tired ? '#cf5248' : ready ? '#f0c456' : '#6db4ea';
       }
+      const enEl = el.querySelector<HTMLElement>(`#fSkillEn${slot}`);
+      if (enEl) {
+        enEl.textContent = `${spEn}⚡ -${skillCost}`;
+      }
+      btn.classList.toggle('is-ready', ready);
+      btn.classList.toggle('is-tired', tired);
     }
 
-    // 5. 16-bit Brass & Teak Rotary Winch Reel Button + Tension Ring
+    // 5. Warm Teak & Brass Rotary Winch Reel Button + Tension Ring
     const reelWrap = el.querySelector<HTMLDivElement>('#fReelWrap');
     const tenSvg = el.querySelector<SVGSVGElement>('#fTensionSvg');
     const tenArc = el.querySelector<SVGCircleElement>('#fTensionArc');
@@ -1519,7 +1637,7 @@ export class FishingScene extends Phaser.Scene {
           : '#3a2214';
     }
 
-    // 6. Debug Panel (hidden by default; toggle with F9 or SHOW_DEBUG = true)
+    // 6. Dev Telemetry Panel (hidden by default; dev builds may toggle via F9)
     const dbg = el.querySelector<HTMLDivElement>('#fDbgPanel');
     if (dbg) {
       dbg.style.display = this.debugOpen ? 'block' : 'none';
@@ -1540,16 +1658,6 @@ export class FishingScene extends Phaser.Scene {
     const s = this.initData.getState();
     if (!el || !this.sim || !s) return;
     const snap = this.sim.snapshot();
-    const land = this.scale.width >= this.scale.height;
-
-    const rotPill = el.querySelector<HTMLElement>('#fRotatePill');
-    const rotTxt = el.querySelector<HTMLElement>('#fRotateTxt');
-    const rotBtn = el.querySelector<HTMLButtonElement>('#fRotateDismiss');
-    if (rotPill && rotTxt && rotBtn) {
-      rotPill.style.display = !land && !this.portraitDismissed && snap.state === 'CAST' && snap.castSubPhase === 'IDLE' ? 'flex' : 'none';
-      rotTxt.textContent = t('deep_sea.rotate_hint');
-      rotBtn.textContent = t('deep_sea.rotate_skip');
-    }
 
     const exitBtn = actRow?.querySelector<HTMLButtonElement>('#fExitBtn');
     if (exitBtn) exitBtn.textContent = t('deep_sea.btn_back');
@@ -1559,6 +1667,9 @@ export class FishingScene extends Phaser.Scene {
       const list = unlockedIslands(s);
       switchBtn.style.display = this.initData.hasBoat && list.length > 1 ? 'inline-flex' : 'none';
       switchBtn.textContent = t('deep_sea.btn_switch_island');
+      // R6A-P3-06 fix: disable switching islands mid-fight!
+      switchBtn.disabled = snap.state === 'FIGHT';
+      switchBtn.style.opacity = snap.state === 'FIGHT' ? '0.52' : '1';
     }
 
     if (this.catchCardOpen) {
@@ -2090,11 +2201,6 @@ export class FishingScene extends Phaser.Scene {
       }
     }
 
-    // Atlas bobber sprite hidden during procedural pixel bobber rendering (zero duplicate bobbers!)
-    if (this.bobberImg) {
-      this.bobberImg.setVisible(false);
-    }
-
     // Update 2.5D Fish Sprite (distance scaling + airborne parabola + pitch rotation!)
     if (this.fishImg) {
       const showFish = snap.state === 'FIGHT' && !!snap.fishId;
@@ -2167,10 +2273,9 @@ export class FishingScene extends Phaser.Scene {
     if (this.loadCompleteHandler) { this.load.off(Phaser.Loader.Events.COMPLETE, this.loadCompleteHandler); this.loadCompleteHandler = null; }
     if (this.loadErrorHandler) { this.load.off(Phaser.Loader.Events.FILE_LOAD_ERROR, this.loadErrorHandler); this.loadErrorHandler = null; }
     if (this.load.isLoading()) this.load.reset();
-    if (this.catchBannerTimer) { clearTimeout(this.catchBannerTimer); this.catchBannerTimer = null; }
     this.catchCardOpen = false;
     this.catchCardData = null;
-    if (this.keyDownHandler) { window.removeEventListener('keydown', this.keyDownHandler); this.keyDownHandler = null; }
+    if (this.keyDownHandler) { window.removeEventListener('keydown', this.keyDownHandler, true); this.keyDownHandler = null; }
     if (this.keyUpHandler) { window.removeEventListener('keyup', this.keyUpHandler); this.keyUpHandler = null; }
     if (this.blurHandler) { window.removeEventListener('blur', this.blurHandler); this.blurHandler = null; }
     if (this.visHandler) { document.removeEventListener('visibilitychange', this.visHandler); this.visHandler = null; }
@@ -2188,6 +2293,7 @@ export class FishingScene extends Phaser.Scene {
     this.slashGfx = null;
     this.slashPts = [];
     this.spaceHeld = false;
+    this.heldMoveDirs.clear();
     this.screenSwipeActive = false;
     this.swipePointerId = null;
     this.lastSwipeMode = '';
@@ -2196,8 +2302,6 @@ export class FishingScene extends Phaser.Scene {
     this.boatSpiritSprites = [];
     this.spiritCheerTimer = 0;
     this.fishImg = null;
-    this.bobberImg = null;
-    this.caughtFishImg = null;
     this.nightTint = null;
     this.splashRings = [];
     this.droplets = [];
@@ -2206,6 +2310,9 @@ export class FishingScene extends Phaser.Scene {
     this.lastViewH = 0;
     if (this.textures.exists('fishing_25d')) {
       this.textures.remove('fishing_25d');
+    }
+    if (this.textures.exists(FISHING_V61_ATLAS_KEY)) {
+      this.textures.remove(FISHING_V61_ATLAS_KEY);
     }
     if (this.textures.exists(BOAT_BOW_TEX_KEY)) {
       this.textures.remove(BOAT_BOW_TEX_KEY);

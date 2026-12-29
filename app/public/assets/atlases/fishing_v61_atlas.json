@@ -1,0 +1,155 @@
+{
+  "frames": {
+    "karst_coral_bay": {
+      "frame": {
+        "x": 2,
+        "y": 2,
+        "w": 508,
+        "h": 73
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 508,
+        "h": 73
+      },
+      "sourceSize": {
+        "w": 508,
+        "h": 73
+      }
+    },
+    "karst_deep_trench": {
+      "frame": {
+        "x": 2,
+        "y": 77,
+        "w": 508,
+        "h": 76
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 508,
+        "h": 76
+      },
+      "sourceSize": {
+        "w": 508,
+        "h": 76
+      }
+    },
+    "karst_emerald_abyss": {
+      "frame": {
+        "x": 2,
+        "y": 155,
+        "w": 508,
+        "h": 82
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 508,
+        "h": 82
+      },
+      "sourceSize": {
+        "w": 508,
+        "h": 82
+      }
+    },
+    "boat_bow_v61": {
+      "frame": {
+        "x": 2,
+        "y": 239,
+        "w": 351,
+        "h": 168
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 351,
+        "h": 168
+      },
+      "sourceSize": {
+        "w": 351,
+        "h": 168
+      }
+    },
+    "skill_fishing_1": {
+      "frame": {
+        "x": 359,
+        "y": 239,
+        "w": 48,
+        "h": 48
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      }
+    },
+    "skill_fishing_2": {
+      "frame": {
+        "x": 359,
+        "y": 291,
+        "w": 48,
+        "h": 48
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      }
+    },
+    "skill_fishing_3": {
+      "frame": {
+        "x": 359,
+        "y": 343,
+        "w": 48,
+        "h": 48
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 48
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 48
+      }
+    }
+  },
+  "meta": {
+    "app": "KidFarm v6.1.0 Painterly Fishing Packer",
+    "version": "6.1.0",
+    "image": "fishing_v61_atlas.webp",
+    "format": "RGBA8888",
+    "size": {
+      "w": 512,
+      "h": 512
+    },
+    "scale": "1"
+  }
+}

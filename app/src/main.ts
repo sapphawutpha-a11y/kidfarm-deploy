@@ -5,6 +5,7 @@ import './styles/base.css';
 import './styles/hud.css';
 import './styles/modals.css';
 import './styles/arrange.css';
+import './styles/fishing.css';
 import './styles/mobile.css';
 
 import { Cloud } from './core';

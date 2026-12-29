@@ -75,12 +75,18 @@ export const GAME_CONFIG = {
     BASE_CHARGE_PER_SEC: 14,
     REEL_CHARGE_MULT: 1.45,
     SPIRIT_OWNER_MULT: 1.25,
+    SPIRIT_ENERGY_COST: 5,
     S1_DMG_PCT: 0.12,
     S1_PULL_M: 10,
     S2_STUN_SEC: 3.0,
     S3_TENSION_DROP: 45,
     S3_TENSION_CAP: 70,
     S3_DURATION_SEC: 4.0,
+  },
+  BAIT: {
+    DEEP_SEA_NORMAL_BONUS_CHANCE: 0.30,
+    DEEP_SEA_NORMAL_BONUS_MIN: 150,
+    DEEP_SEA_NORMAL_BONUS_MAX: 260,
   },
 } as const;
 
@@ -130,18 +136,17 @@ export function fishParams(s: GameState, fish: FishId, berryHelp = false) {
   if (invCount(s, 'bait_gold') > 0 && !isStarred(s, 'bait_gold')) bait = 'bait_gold';
   else if (invCount(s, 'bait') > 0 && !isStarred(s, 'bait')) bait = 'bait';
   if (bait) {
-    zone += bait === 'bait_gold' ? 0.07 : 0.04;
-    treasure += bait === 'bait_gold' ? 0.15 : 0.08;
+    zone += bait === 'bait_gold' ? 0.08 : 0.04;
+    treasure += bait === 'bait_gold' ? 0.48 : 0.12;
   }
   if (luckyActive(s)) zone += 0.02;
   return {
-    zone: clamp(zone, 0.06, 0.52),
+    zone: clamp(zone, 0.06, 0.54),
     speed: Math.max(0.45, 0.55 + 0.22 * d - 0.05 * rod),
     hits: 3,
     misses: 2,
-    window: clamp(1.3 - 0.12 * d + 0.12 * rod, 0.5, 1.8),
     pattern: FISH_PATTERN[fish] ?? 'steady',
-    treasure: clamp(treasure, 0, 0.6),
+    treasure: clamp(treasure, 0, 0.78),
     bait,
     tier: def.tier,
   };
@@ -281,6 +286,43 @@ export function consumeTicketOrPay(s: GameState): { ok: boolean; usedTicket?: bo
   return { ok: true, paid: price };
 }
 
+/** R6A-P1-01 fix: refund charter fare or boat ticket when deep-sea entry fails or atlas load aborts. */
+export function refundTicketOrPay(s: GameState, usedTicket?: boolean, paid?: number): void {
+  if (usedTicket) {
+    grantItem(s, 'boat_ticket', 1, { allowOverflow: true });
+  } else if (paid && Number.isFinite(paid) && paid > 0) {
+    s.player.money += Math.round(paid);
+  }
+}
+
+/**
+ * Phase 6.1.0: Deduct -5 energy strictly from the cheering Berry spirit casting a fishing skill.
+ * Returns { ok: false, reason: 'tired', energy } when that Berry spirit has < cost energy.
+ */
+export function spendBerrySkillEnergy(
+  s: GameState,
+  spiritId: number | null | undefined,
+  cost: number = GAME_CONFIG.SKILLS.SPIRIT_ENERGY_COST
+): { ok: boolean; energy: number; reason?: 'tired' } {
+  if (spiritId == null) return { ok: true, energy: BALANCE.SPIRIT_ENERGY.MAX };
+  const sp = s.spirits.find(x => x.id === spiritId && x.type === 'berry');
+  if (!sp) return { ok: true, energy: BALANCE.SPIRIT_ENERGY.MAX };
+  if (sp.en < cost) return { ok: false, energy: sp.en, reason: 'tired' };
+  sp.en = clamp(sp.en - cost, 0, BALANCE.SPIRIT_ENERGY.MAX);
+  return { ok: true, energy: sp.en };
+}
+
+/** R6A-P2-09: Regular deep-sea bait (50 THB) grants a small bonus coin pouch chance on catch for positive EV. */
+export function rollDeepSeaBaitBonus(s: GameState): number {
+  if (rand(s) >= GAME_CONFIG.BAIT.DEEP_SEA_NORMAL_BONUS_CHANCE) return 0;
+  const min = GAME_CONFIG.BAIT.DEEP_SEA_NORMAL_BONUS_MIN;
+  const max = GAME_CONFIG.BAIT.DEEP_SEA_NORMAL_BONUS_MAX;
+  const bonus = Math.round(min + rand(s) * (max - min));
+  s.player.money += bonus;
+  s.stats.moneyEarned += bonus;
+  return bonus;
+}
+
 export function rollIslandFish(s: GameState, island: IslandId): FishId {
   const pool = DEEP_SEA_ISLANDS[island].fish;
   const L = s.luck.today;
@@ -392,6 +434,31 @@ export function classifySwipeVector(dx: number, dy: number, expected?: SwipeDir,
   return map[octant];
 }
 
+/**
+ * R6A-P2-05 fix: Keyboard diagonal jump-counter parity.
+ * Supports both simultaneous 2-key chords (e.g. W+D -> up_right) AND tolerant single-key
+ * matching on either axis of a diagonal target (e.g. W or D counters up_right comfortably).
+ */
+export function resolveKeyboardSwipeDir(
+  heldDirs: ReadonlySet<'up' | 'down' | 'left' | 'right'>,
+  triggerDir: 'up' | 'down' | 'left' | 'right',
+  expected?: SwipeDir
+): SwipeDir {
+  const up = heldDirs.has('up') || triggerDir === 'up';
+  const down = heldDirs.has('down') || triggerDir === 'down';
+  const left = heldDirs.has('left') || triggerDir === 'left';
+  const right = heldDirs.has('right') || triggerDir === 'right';
+  if (up && !down && left && !right) return 'up_left';
+  if (up && !down && right && !left) return 'up_right';
+  if (down && !up && left && !right) return 'down_left';
+  if (down && !up && right && !left) return 'down_right';
+  if (expected && expected.includes('_')) {
+    const parts = expected.split('_');
+    if (parts.includes(triggerDir)) return expected;
+  }
+  return triggerDir;
+}
+
 export interface FishingCompanion {
   id?: number;
   type: SpiritType;
@@ -430,6 +497,7 @@ export interface DeepSeaSnapshot {
   rodLevel: number;
   activeSkillCount: number; // 0..3 matching real fishing-capable berry companions brought along!
   companionStages: readonly number[];
+  companionIds: readonly (number | null)[];
   skillCharges: readonly [number, number, number]; // 0..100 for Skills 1, 2, 3
   ownedSpirits: readonly SpiritType[];
   reeling: boolean;
@@ -489,6 +557,7 @@ export class DeepSeaFishingSim {
   public maxJumps = 2;
   public activeSkillCount = 0;
   public companionStages: number[] = [];
+  public companionIds: Array<number | null> = [];
   public skillCharges: [number, number, number] = [0, 0, 0];
   public ownedSpirits: readonly SpiritType[];
   public reeling = false;
@@ -529,6 +598,7 @@ export class DeepSeaFishingSim {
     const fishingBerry = (opts.companionSpirits ?? []).filter(sp => sp.type === 'berry').slice(0, 3);
     this.activeSkillCount = fishingBerry.length;
     this.companionStages = fishingBerry.map(sp => Math.max(0, Math.min(2, sp.stage ?? 0)));
+    this.companionIds = fishingBerry.map(sp => (typeof sp.id === 'number' ? sp.id : null));
     this.rngState = (opts.seed ?? 1337) >>> 0;
   }
 
@@ -542,6 +612,7 @@ export class DeepSeaFishingSim {
     const fishingBerry = companions.filter(sp => sp.type === 'berry').slice(0, 3);
     this.activeSkillCount = fishingBerry.length;
     this.companionStages = fishingBerry.map(sp => Math.max(0, Math.min(2, sp.stage ?? 0)));
+    this.companionIds = fishingBerry.map(sp => (typeof sp.id === 'number' ? sp.id : null));
     for (let i = this.activeSkillCount; i < 3; i++) this.skillCharges[i] = 0;
   }
 
@@ -619,8 +690,8 @@ export class DeepSeaFishingSim {
       const tier = FISH[id].tier;
       let w = FISH_TIER_W[tier];
       if (this.castBuff && tier >= 2) w *= tier === 3 ? 2.4 : 1.5;
-      if (this.baitKind === 'bait' && tier >= 2) w *= tier === 3 ? 1.65 : 1.45;
-      else if (this.baitKind === 'bait_gold' && tier >= 2) w *= tier === 3 ? 2.4 : 1.5;
+      if (this.baitKind === 'bait' && tier >= 2) w *= tier === 3 ? 2.15 : 1.75;
+      else if (this.baitKind === 'bait_gold' && tier >= 2) w *= tier === 3 ? 2.6 : 1.65;
       if (this.rodLevel > 0 && tier >= 2) w += this.rodLevel * 4;
       return Math.max(4, w);
     });
@@ -1104,6 +1175,7 @@ export class DeepSeaFishingSim {
       rodLevel: this.rodLevel,
       activeSkillCount: this.activeSkillCount,
       companionStages: [...this.companionStages],
+      companionIds: [...this.companionIds],
       skillCharges: [this.skillCharges[0], this.skillCharges[1], this.skillCharges[2]],
       ownedSpirits: this.ownedSpirits,
       reeling: this.reeling,

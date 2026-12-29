@@ -1,0 +1,520 @@
+/* Deep-Sea Fishing HUD & On-Boat Spirit Skill Badges (Phase 6.1.0, R6A-P3-04).
+ * Zero CSS blur filters (60 FPS mobile friendly), clean z-index stacking (#fCatchWrap:36 > #fReelWrap:32). */
+
+#fishingHud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 25;
+  font-family: 'Chakra Petch', Mitr, sans-serif;
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#fDbgPanel {
+  display: none;
+  position: fixed;
+  top: calc(max(8px, env(safe-area-inset-top)) + 74px);
+  left: max(8px, env(safe-area-inset-left));
+  background: rgba(36, 25, 54, 0.88);
+  color: #fcf4e2;
+  border: 2px solid #cfa25c;
+  border-radius: 8px;
+  padding: 4px 7px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 10px;
+  line-height: 1.35;
+  white-space: pre;
+  pointer-events: none;
+}
+
+/* Right-Edge Tall Vertical Teak-Framed Dynamic Reel Gauge & Cast Radar */
+.f-right-gauge {
+  position: fixed;
+  right: max(20px, calc(env(safe-area-inset-right) + 12px));
+  bottom: calc(max(8px, env(safe-area-inset-bottom)) + 116px);
+  height: clamp(120px, calc(100vh - 244px), 320px);
+  pointer-events: none;
+  border-radius: 6px;
+  background: #3a2214;
+  border: 2px solid #cfa25c;
+  box-shadow: 0 2px 0 #241936;
+  box-sizing: border-box;
+}
+
+#fReelLine {
+  display: none;
+  width: 14px;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 0;
+  transition: border-color 0.16s;
+}
+
+.f-reel-midtick {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 50%;
+  height: 2px;
+  background: #e8d4ad;
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+#fReelFill {
+  width: 6px;
+  height: 55%;
+  border-radius: 3px;
+  background: #6ec485;
+  transition: background-color 0.14s;
+  will-change: height;
+}
+
+#fCastRadar {
+  display: none;
+  width: 16px;
+  overflow: hidden;
+}
+
+.f-cast-zone {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+#fCastFill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: rgba(252, 244, 226, 0.22);
+  pointer-events: none;
+}
+
+#fCastNeedle {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  bottom: 0%;
+  height: 4px;
+  margin-bottom: -2px;
+  background: #fffaf0;
+  border: 1px solid #3a2214;
+  box-sizing: border-box;
+}
+
+/* 1.7x Larger Non-Obscuring Airborne Jump-Counter 8-Way Swipe Arrow */
+#fSwipeGuide {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  will-change: transform;
+  z-index: 27;
+}
+
+/* Minimalist On-Boat Cheering Berry Spirit Skill Badges (anchored directly above each Berry spirit!) */
+#fBoatSkillsLayer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 29;
+}
+
+.f-sp-badge {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  will-change: transform;
+}
+
+.f-sp-ring-box {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(58, 34, 20, 0.86);
+  box-shadow: 0 3px 0 rgba(36, 25, 54, 0.88);
+  transition: transform 0.12s, box-shadow 0.14s, opacity 0.14s;
+}
+
+.f-sp-ring-svg {
+  position: absolute;
+  inset: -3px;
+  width: 54px;
+  height: 54px;
+  pointer-events: none;
+}
+
+.f-sp-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.f-sp-hotkey {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 5px;
+  background: #3a2214;
+  color: #fff0a8;
+  border: 1.5px solid #cfa25c;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.f-sp-en {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(36, 25, 54, 0.84);
+  border: 1.5px solid #cfa25c;
+  color: #fffaf0;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.f-sp-badge.is-ready .f-sp-ring-box {
+  background: #5a351d;
+  box-shadow: 0 0 0 2px #f0c456, 0 3px 0 #3a2214;
+  animation: fSkillReadyPulse 0.9s ease-in-out infinite alternate;
+}
+
+.f-sp-badge.is-tired {
+  opacity: 0.65;
+}
+
+.f-sp-badge.is-tired .f-sp-en {
+  border-color: #cf5248;
+  color: #ffb8b2;
+}
+
+.f-sp-badge:active .f-sp-ring-box {
+  transform: scale(0.92);
+}
+
+@keyframes fSkillReadyPulse {
+  from { transform: translateY(0); }
+  to { transform: translateY(-3px); }
+}
+
+/* Bottom-Right: Warm Teak & Brass Rotary Winch Reel Button + Tension Ring */
+#fReelWrap {
+  position: fixed;
+  z-index: 32;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  width: 104px;
+  height: 104px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+#fTensionSvg {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.16s;
+  pointer-events: none;
+  overflow: visible;
+}
+
+#fReelBtn {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 3px solid #3a2214;
+  background: radial-gradient(circle at 38% 32%, #a66d3f 0%, #7d4d2c 55%, #5a351d 100%);
+  box-shadow: inset 0 2px 0 #cfa25c, inset 0 -3px 0 #3a2214, 0 4px 0 #241936;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: none;
+  padding: 0;
+  pointer-events: auto;
+  transition: background 0.12s, border-color 0.12s, transform 0.08s;
+}
+
+#fDragKnob {
+  position: absolute;
+  right: 0;
+  bottom: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: #f0c456;
+  border: 2px solid #3a2214;
+  pointer-events: none;
+  transition: transform 0.06s;
+  box-sizing: border-box;
+}
+
+/* Catch Card Overlay (z-index 36 strictly ABOVE #fReelWrap 32! R6A-P3-04) */
+#fCatchWrap {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 36;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px;
+  background: rgba(36, 25, 54, 0.52);
+  pointer-events: auto;
+}
+
+#fCatchCard {
+  width: min(368px, calc(100vw - 32px));
+  max-height: calc(100vh - 28px);
+  overflow: hidden;
+  border-radius: 10px;
+  border: 3px solid #3a2214;
+  background: linear-gradient(180deg, #fffaf0 0%, #fcf4e2 68%, #e8d4ad 100%);
+  box-shadow: inset 0 2px 0 #fffaf0, inset 0 -3px 0 #cfa25c, 0 5px 0 #3a2214;
+  padding: 12px 14px;
+  color: #3a2214;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.f-catch-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-bottom: 6px;
+  border-bottom: 2px solid #cfa25c;
+}
+
+.f-catch-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+#fCatchTitle {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: #5a351d;
+}
+
+#fCatchNewBadge,
+#fCatchCastBadge {
+  display: none;
+  padding: 1px 7px;
+  border-radius: 6px;
+  border: 1.5px solid #3a2214;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+#fCatchNewBadge {
+  background: #f0c456;
+  color: #3a2214;
+}
+
+#fCatchTier {
+  padding: 2px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1.5px solid #3a2214;
+}
+
+.f-catch-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.f-catch-artbox {
+  position: relative;
+  flex: 0 0 132px;
+  height: 78px;
+  border-radius: 8px;
+  border: 2px solid #3a2214;
+  background: linear-gradient(180deg, #4e8ec4 0%, #247496 65%, #13324c 100%);
+  box-shadow: inset 0 2px 0 rgba(217, 244, 242, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+#fCatchArt {
+  width: 132px;
+  height: 78px;
+  display: block;
+  image-rendering: pixelated;
+}
+
+#fCatchArtImg {
+  display: none;
+  max-width: 86%;
+  max-height: 86%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.f-catch-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#fCatchName {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #3a2214;
+  word-break: break-word;
+}
+
+#fCatchPrice {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: #fff0a8;
+  border: 1.5px solid #7d4d2c;
+  color: #3a2214;
+}
+
+#fCatchOwned {
+  font-size: 11.5px;
+  color: #5a351d;
+}
+
+.f-catch-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.f-catch-cell {
+  border-radius: 8px;
+  border: 1.5px solid #a66d3f;
+  background: #fffaf0;
+  padding: 6px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.f-catch-cell-lbl {
+  font-size: 10px;
+  color: #7d4d2c;
+}
+
+.f-catch-cell-val {
+  font-size: 12px;
+  font-weight: 700;
+  color: #3a2214;
+  line-height: 1.25;
+}
+
+#fCatchIslandProg {
+  font-size: 10.5px;
+  color: #355c3c;
+  font-weight: 700;
+}
+
+#fCatchUnlockBar {
+  display: none;
+  border-radius: 8px;
+  border: 1.5px solid #3a2214;
+  background: #f0c456;
+  color: #3a2214;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+  padding: 4px 8px;
+}
+
+.f-catch-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+#fCatchHint {
+  font-size: 10.5px;
+  color: #7d4d2c;
+}
+
+#fCatchContinueBtn {
+  flex: 0 0 auto;
+  padding: 5px 16px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (max-width: 520px) {
+  .f-sp-ring-box {
+    width: 42px;
+    height: 42px;
+  }
+  .f-sp-ring-svg {
+    width: 48px;
+    height: 48px;
+  }
+  .f-sp-icon {
+    width: 33px;
+    height: 33px;
+  }
+  .f-sp-en {
+    font-size: 9px;
+    padding: 1px 5px;
+  }
+}

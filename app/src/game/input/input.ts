@@ -21,6 +21,7 @@ export interface InputHost {
   isSeedToolAt: (idx: number) => boolean;
   isSprinklerMoveMode?: () => boolean;
   onCancelSprinklerMove?: () => void;
+  isFishingActive?: () => boolean;
 }
 
 export class InputManager {
@@ -103,6 +104,8 @@ export class InputManager {
       if (ui.arrangeMode) { if (inField) target?.blur(); h.onExitArrange(); return; }
       if (h.isSprinklerMoveMode?.()) { if (inField) target?.blur(); h.onCancelSprinklerMove?.(); return; }
       if (ui.hasDialog()) { ui.advanceDialog(); return; }
+      // R6A-P2-01 fix: when FishingScene is active, FishingScene owns Escape (never open World Menu/Settings!)
+      if (e.defaultPrevented || h.isFishingActive?.()) return;
       if (!inField && h.isPlaying()) h.onOpenMenu();
       return;
     }

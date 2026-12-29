@@ -61,6 +61,7 @@ import {
   sellCarried,
   pickUp,
   startArenaMatch,
+  toolBusy,
   treasureLoot,
   type ArenaBattle,
   type DayReportEntry,
@@ -81,7 +82,7 @@ export interface ActivityPanelActions {
   sfx: (name: string) => void;
   onFishingPhase?: (phase: 'wait' | 'bite' | 'reel' | 'stop') => void;
   setModalActionHook?: (fn: (() => void) | null) => void;
-  onEnterDeepSea?: (island: IslandId, hasBoat: boolean) => void;
+  onEnterDeepSea?: (island: IslandId, hasBoat: boolean, charter?: { usedTicket?: boolean; paid?: number }) => void;
 }
 
 export class ActivityPanels {
@@ -1968,6 +1969,18 @@ export class ActivityPanels {
       btn.addEventListener('click', () => {
         const island = btn.dataset.sail as IslandId;
         if (!isIslandUnlocked(s, island)) return;
+        // R6A-P1-01 fix: validate stamina & rod status BEFORE charging 500 THB / consuming boat ticket!
+        if (s.player.stamina <= 0) {
+          this.act.sfx('error');
+          this.ui.toast(t('sys.out_of_stamina_sail'), 'bad');
+          return;
+        }
+        if (toolBusy(s, 'rod')) {
+          this.act.sfx('error');
+          this.ui.toast(t('sys.rod_upgrading'), 'bad');
+          return;
+        }
+        let charter: { usedTicket?: boolean; paid?: number } | undefined;
         if (!boatOwned) {
           const boardChk = canBoardWithFisher(s);
           if (!boardChk.ok) {
@@ -1980,11 +1993,12 @@ export class ActivityPanels {
             this.ui.toast(t('no_money'), 'bad');
             return;
           }
+          charter = { usedTicket: pay.usedTicket, paid: pay.paid };
           this.act.afterAction();
         }
         this.act.sfx('boat_horn');
         this.ui.closeModal(true);
-        this.act.onEnterDeepSea?.(island, boatOwned);
+        this.act.onEnterDeepSea?.(island, boatOwned, charter);
       });
     });
   }

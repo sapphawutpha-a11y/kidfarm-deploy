@@ -71,7 +71,7 @@ const V6_ATLAS_FRAMES = [
 
 describe('v6.0.0 Phase 5 Regressions — Painterly Thai Atlas, 12 Crops, 5 Breed Traits, Living Village & Micro-Delights', () => {
   it('1. APP_VERSION is v6.0.0, SAVE_VERSION is 3, and single 512px thai_v6_atlas.webp + 18 crop/seed icons stay RAM-lean', () => {
-    expect(APP_VERSION).toBe('v6.0.0');
+    expect(APP_VERSION).toMatch(/^v6\.\d+\.\d+$/);
     expect(SAVE_VERSION).toBe(3);
 
     const atlasWebp = path.join(ROOT, 'public/assets/atlases/thai_v6_atlas.webp');

@@ -221,4 +221,7 @@ export const STATIC_ICONS: ReadonlySet<string> = new Set([
   "seed_strawberry",
   "crop_garlic",
   "seed_garlic",
+  "skill_fishing_1",
+  "skill_fishing_2",
+  "skill_fishing_3",
 ]);

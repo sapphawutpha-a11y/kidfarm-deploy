@@ -1864,6 +1864,10 @@ export class WorldScene extends Phaser.Scene {
     const wildId = this.spirits.wildAt(px, py) ?? this.spirits.wildAt(feetX, feetY);
     if (wildId !== null) return { ...base, type: 'wild', id: wildId };
 
+    const obj = this.map.interact[`${tx},${ty}`];
+    // R6B-P3-07 fix: pier sailing interaction wins over following Berry spirits when standing at the pier
+    if (obj?.type === 'pier') return { ...base, type: 'obj', obj };
+
     // Always allow talking to owned spirits regardless of equipped tool (fixes angry spirits being unclickable!)
     const sp = this.spirits.at(px, py, this.room) ?? this.spirits.at(feetX, feetY, this.room);
     if (sp) return { ...base, type: 'spirit', id: sp.id };
@@ -1874,7 +1878,6 @@ export class WorldScene extends Phaser.Scene {
     }
 
     // Fixed objects (except pasture) win over animals/chickens standing in front of them
-    const obj = this.map.interact[`${tx},${ty}`];
     const objFirst = !!obj && obj.type !== 'pasture';
 
     if (!objFirst) {

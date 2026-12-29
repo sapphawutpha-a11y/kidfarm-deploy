@@ -14,7 +14,7 @@ import { $, esc, type DialogState, type ModalOptions, type NotifEntry, type Port
 import { coalesceNotif } from './notifUtils';
 import { pxIcon } from './pixelIcons';
 
-export const APP_VERSION = 'v6.0.0';
+export const APP_VERSION = 'v6.1.0';
 
 const SVG_LUCK =
   '<svg class="luck-ic" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="8.5" r="5.5" fill="#d9c2ff" stroke="currentColor" stroke-width="1.6"/><path d="M8 6.5a2.4 2.4 0 0 1 2.2-1.2" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/><path d="M6.2 14.5h7.6l1 2.5H5.2z" fill="#b47a44" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -1182,6 +1182,11 @@ export class UIManager {
     return !!(el && !el.classList.contains('hidden'));
   }
 
+  isFishingCatchOpen(): boolean {
+    const el = $('#fCatchWrap');
+    return !!(el && el.style.display !== 'none' && el.style.display !== '');
+  }
+
   isBlocking(): boolean {
     return (
       this.modalOpen ||
@@ -1191,7 +1196,8 @@ export class UIManager {
       this.isNotifOpen() ||
       this.isHubOpen() ||
       this.isSpBoxOpen() ||
-      this.isToolbarOpen()
+      this.isToolbarOpen() ||
+      this.isFishingCatchOpen()
     );
   }
 
