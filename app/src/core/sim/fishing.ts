@@ -107,14 +107,30 @@ export function fishPool(s: GameState, where: FishWhere): FishId[] {
   );
 }
 
+export function activeShoreBait(s: GameState): 'bait_gold' | 'bait' | null {
+  if (invCount(s, 'bait_gold') > 0 && !isStarred(s, 'bait_gold')) return 'bait_gold';
+  if (invCount(s, 'bait') > 0 && !isStarred(s, 'bait')) return 'bait';
+  return null;
+}
+
 export function rollFish(s: GameState, where: FishWhere): FishId | null {
   const pool = fishPool(s, where);
   if (!pool.length) return null;
   const L = s.luck.today;
   const rod = s.tools.rod;
+  const bait = activeShoreBait(s);
   const w = pool.map(k => {
     const tier = FISH[k].tier;
-    return Math.max(2, FISH_TIER_W[tier] + (tier === 3 ? 3 * L + 3 * rod : 0));
+    let wt = Math.max(2, FISH_TIER_W[tier] + (tier === 3 ? 3 * L + 3 * rod : 0));
+    // R6A-P2-09 fix: shoreline bait & golden bait attract higher-tier species cleanly
+    if (bait === 'bait') {
+      if (tier === 2) wt *= 1.6;
+      else if (tier === 3) wt *= 2.1;
+    } else if (bait === 'bait_gold') {
+      if (tier === 2) wt *= 2.2;
+      else if (tier === 3) wt *= 4.0;
+    }
+    return wt;
   });
   let r = rand(s) * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < pool.length; i++) {
@@ -132,12 +148,10 @@ export function fishParams(s: GameState, fish: FishId, berryHelp = false) {
   let zone = clamp(0.34 - 0.045 * d + 0.04 * rod + 0.03 * L + (berryHelp ? 0.05 : 0), 0.08, 0.5);
   zone *= FISH_ZONE_MULT[def.tier] ?? 1;
   let treasure = BALANCE.P34.TREASURE_BASE + (luckyActive(s) ? 0.1 : 0);
-  let bait: 'bait_gold' | 'bait' | null = null;
-  if (invCount(s, 'bait_gold') > 0 && !isStarred(s, 'bait_gold')) bait = 'bait_gold';
-  else if (invCount(s, 'bait') > 0 && !isStarred(s, 'bait')) bait = 'bait';
+  const bait = activeShoreBait(s);
   if (bait) {
     zone += bait === 'bait_gold' ? 0.08 : 0.04;
-    treasure += bait === 'bait_gold' ? 0.48 : 0.12;
+    treasure += bait === 'bait_gold' ? 0.66 : 0.18;
   }
   if (luckyActive(s)) zone += 0.02;
   return {
@@ -146,7 +160,7 @@ export function fishParams(s: GameState, fish: FishId, berryHelp = false) {
     hits: 3,
     misses: 2,
     pattern: FISH_PATTERN[fish] ?? 'steady',
-    treasure: clamp(treasure, 0, 0.78),
+    treasure: clamp(treasure, 0, 0.9),
     bait,
     tier: def.tier,
   };
@@ -163,11 +177,29 @@ export function catchFish(s: GameState, fish: FishId): { where?: 'bag' | 'chest'
   return { where: res.where };
 }
 
-export function treasureLoot(s: GameState): { money?: number; key?: string; n?: number; where?: 'bag' | 'chest' | 'overflow' } {
+export function treasureLoot(
+  s: GameState,
+  bait?: 'bait_gold' | 'bait' | null
+): { money?: number; key?: string; n?: number; where?: 'bag' | 'chest' | 'overflow' } {
   const r = rand(s);
   let key: string;
   let n = 1;
-  if (r < 0.3) {
+  if (bait === 'bait_gold') {
+    // R6A-P2-09 fix: Golden Bait draws premium sunken treasure so shoreline bait_gold has solid positive EV
+    if (r < 0.42) {
+      const gr = rand(s);
+      key = gr < 0.4 ? 'gem_ruby' : gr < 0.75 ? 'gem_sapphire' : 'gem_moon';
+      n = gr >= 0.75 ? 1 : 2;
+    } else if (r < 0.65) {
+      key = 'ore_gold';
+      n = 3;
+    } else {
+      const money = Math.round(750 + rand(s) * 650);
+      s.player.money += money;
+      s.stats.moneyEarned += money;
+      return { money };
+    }
+  } else if (r < 0.3) {
     const gr = rand(s);
     key = gr < 0.45 ? 'gem_ruby' : gr < 0.8 ? 'gem_sapphire' : 'gem_moon';
   } else if (r < 0.55) {

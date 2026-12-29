@@ -387,6 +387,15 @@ export class GameController {
         'bad'
       );
     };
+    Cloud.onPushSuccess = (json, user) => {
+      if (Cloud.user !== user) return;
+      if (!saveCloudCacheRaw(user, json)) {
+        this.ui.toast(t('sys.storage_full_save'), 'bad');
+      }
+      this.lastCloudRaw = json;
+      this.lastCloudUser = user;
+      this.lastCloudUpdatedAt = new Date().toISOString();
+    };
     Cloud.onConflict = () => {
       // R6B-P1-01 fix: never hijack an active modal or trigger saveNow(true) 409 loop;
       // pause auto-sync and show a non-intrusive toast with an inline button to open Save Manager when ready.
@@ -403,7 +412,7 @@ export class GameController {
   private lastLocalCorrupt = false;
   private checkedCorruptBoot = false;
 
-  /** R5-P2-06 fix: detect corrupt slot1 on startup, preserve it once, and auto-open Save Recovery modal. */
+  /** R5-P2-06 + R7-P3-05 fix: detect corrupt slot1 on startup, preserve it once (only remove slot1 if backup succeeded), and auto-open Save Recovery modal. */
   async checkCorruptLocalOnBoot(): Promise<boolean> {
     if (this.checkedCorruptBoot || this.playing) return false;
     this.checkedCorruptBoot = true;
@@ -414,8 +423,8 @@ export class GameController {
       return false;
     } catch {
       this.lastLocalCorrupt = true;
-      await this.saver.backupCorrupt('slot1');
-      await this.saver.remove('slot1');
+      const bakKey = await this.saver.backupCorrupt('slot1');
+      if (bakKey) await this.saver.remove('slot1');
       this.ui.toast(t('save_corrupt_backup'), 'bad');
       this.title.refreshIfVisible();
       this.openCorruptRecoveryModal();
@@ -438,10 +447,10 @@ export class GameController {
       this.saveIsDev = !!(save?.p41?.dev);
       return save;
     } catch {
-      // R5-A09-02 / R1-P1-08 / R3-P2-08 fix: preserve corrupt save in backup slot ONCE and clear broken slot1 so title/continue never loops!
+      // R5-A09-02 / R1-P1-08 / R3-P2-08 / R7-P3-05 fix: preserve corrupt save in backup slot ONCE; only clear slot1 if backup succeeded!
       this.lastLocalCorrupt = true;
-      await this.saver.backupCorrupt('slot1');
-      await this.saver.remove('slot1');
+      const bakKey = await this.saver.backupCorrupt('slot1');
+      if (bakKey) await this.saver.remove('slot1');
       this.ui.toast(t('save_corrupt_backup'), 'bad');
       return null;
     }
@@ -558,7 +567,7 @@ export class GameController {
       /* offline: fall back to cache backup + queued push */
     }
     if (prevCloudRaw) pushAutoBackup(prevCloudRaw, 'cloud', 'copy_to_cloud');
-    // R6B-P2-13 / R6B-P1-01 fix: push FIRST, never mutate cloud_cache on 409 conflict/abort, and NEVER re-queue on conflict!
+    // R6B-P2-13 / R6B-P1-01 / R7-P2-02 fix: push FIRST, never mutate cloud_cache or return success on ANY failure (409/500/401/offline)!
     const res = await Cloud.push(localRaw, baseRev);
     if (res.aborted) return false;
     if (res.conflict) {
@@ -566,15 +575,9 @@ export class GameController {
       this.ui.toast(t('save_mgr.cloud_conflict_toast'), 'bad');
       return false;
     }
-    if (!saveCloudCacheRaw(user, localRaw)) {
-      this.ui.toast(t('sys.storage_full_save'), 'bad');
-    }
-    this.lastCloudRaw = localRaw;
-    this.lastCloudUser = user;
-    this.lastCloudUpdatedAt = new Date().toISOString();
     if (!res.ok) {
-      Cloud.clearConflictPause();
-      Cloud.queue(localRaw);
+      this.ui.toast(res.status === 401 ? t('sys.session_expired') : t('sys.cloud_sync_fail'), 'bad');
+      return false;
     }
     if (this.playing && this.activeSaveMode === 'cloud') {
       try {
@@ -671,7 +674,7 @@ export class GameController {
       /* offline fallback */
     }
     if (prevCloudRaw) pushAutoBackup(prevCloudRaw, 'cloud', 'restore');
-    // R6B-P2-13 / R6B-P1-01 fix: push FIRST, never mutate cloud_cache on 409 conflict/abort, never re-queue on conflict!
+    // R6B-P2-13 / R6B-P1-01 / R7-P2-02 fix: push FIRST, never mutate cloud_cache or return success on ANY failure (409/500/401/offline)!
     const res = await Cloud.push(raw, baseRev);
     if (res.aborted) return false;
     if (res.conflict) {
@@ -679,15 +682,9 @@ export class GameController {
       this.ui.toast(t('save_mgr.cloud_conflict_toast'), 'bad');
       return false;
     }
-    if (!saveCloudCacheRaw(user, raw)) {
-      this.ui.toast(t('sys.storage_full_save'), 'bad');
-    }
-    this.lastCloudRaw = raw;
-    this.lastCloudUser = user;
-    this.lastCloudUpdatedAt = new Date().toISOString();
     if (!res.ok) {
-      Cloud.clearConflictPause();
-      Cloud.queue(raw);
+      this.ui.toast(res.status === 401 ? t('sys.session_expired') : t('sys.cloud_sync_fail'), 'bad');
+      return false;
     }
     if (this.playing && this.activeSaveMode === 'cloud') {
       this.resume(parsed);
@@ -736,17 +733,19 @@ export class GameController {
         }))}</p>`
       : '';
     const body = `<p class="note">${esc(t('sys.corrupt_recovery_desc'))}</p>${latestNote}`;
+    // R7-P3-07 fix: compact .btn.small + wide modal so all recovery actions fit cleanly on 1 row on desktop
     const foot = `<div class="btnrow">
-      ${latestBackup ? `<button type="button" class="btn gold" id="recLatest">${esc(t('sys.corrupt_restore_latest'))}</button>` : ''}
-      ${backups.length > 0 ? `<button type="button" class="btn mint" id="recMgr">${esc(t('save_mgr.btn'))}</button>` : ''}
-      ${hasCloud ? `<button type="button" class="btn mint" id="recCloud">${esc(t('save_mgr.continue_cloud'))}</button>` : ''}
-      <button type="button" class="btn sky" id="recImport">${esc(t('import'))}</button>
-      <button type="button" class="btn pink" id="recNew">${esc(t('new_game'))}</button>
+      ${latestBackup ? `<button type="button" class="btn small gold" id="recLatest">${esc(t('sys.corrupt_restore_latest'))}</button>` : ''}
+      ${backups.length > 0 ? `<button type="button" class="btn small mint" id="recMgr">${esc(t('save_mgr.btn'))}</button>` : ''}
+      ${hasCloud ? `<button type="button" class="btn small mint" id="recCloud">${esc(t('save_mgr.continue_cloud'))}</button>` : ''}
+      <button type="button" class="btn small sky" id="recImport">${esc(t('import'))}</button>
+      <button type="button" class="btn small pink" id="recNew">${esc(t('new_game'))}</button>
     </div>`;
     const p = this.ui.modal({
       title: t('sys.corrupt_recovery_title'),
       body,
       foot,
+      wide: true,
       hideMoney: true,
     });
     p?.querySelector('#recLatest')?.addEventListener('click', () => {
@@ -755,7 +754,8 @@ export class GameController {
         if (!ok) return;
         this.ui.closeModal(true);
         this.lastLocalCorrupt = false;
-        this.ui.toast(t('save_mgr.restored'), 'good');
+        // R7-P2-01 fix: use real i18n key save_mgr.restored_local (save_mgr.restored does not exist)
+        this.ui.toast(t('save_mgr.restored_local'), 'good');
         void this.continueLocal();
       });
     });
@@ -1323,13 +1323,7 @@ export class GameController {
     try {
       const json = serialize(this.s);
       if (this.activeSaveMode === 'cloud' && Cloud.user) {
-        // R6B-P2-13 fix: saveCloudCacheRaw quota failure is non-fatal so Cloud.queue(json) still runs!
-        if (!saveCloudCacheRaw(Cloud.user, json)) {
-          this.ui.toast(t('sys.storage_full_save'), 'bad');
-        }
-        this.lastCloudRaw = json;
-        this.lastCloudUser = Cloud.user;
-        this.lastCloudUpdatedAt = new Date().toISOString();
+        // R6B-P2-13 fix: only mutate cloud_cache & lastCloudRaw inside Cloud.onPushSuccess AFTER server confirms 200 OK!
         Cloud.queue(json);
       } else {
         // Phase 5.2.10: Local mode writes ONLY to Local slot1 (NEVER overwrites Cloud!)
@@ -1380,15 +1374,19 @@ export class GameController {
         if (dest === 'cloud' && Cloud.user) {
           const user = Cloud.user;
           const expectedEpoch = Cloud.epoch;
-          let prevCloud = (this.lastCloudUser === user ? this.lastCloudRaw : null) ?? loadCloudCacheRaw(user);
-          if (!Cloud.pausedByTab) {
-            await Cloud.pull().then(r => {
-              if (Cloud.epoch !== expectedEpoch || Cloud.user !== user) return;
-              if (r.ok && typeof r.rev === 'number' && Number.isFinite(r.rev)) Cloud.setRev(r.rev);
-              if (r.ok && r.data) prevCloud = r.data;
-            }).catch(() => null);
+          if (Cloud.pausedByTab) {
+            this.ui.toast(t('sys.import_cloud_paused'), 'bad');
+            return;
           }
-          // R5-P2-04 fix: check pausedByTab & Cloud.epoch BEFORE mutating cloud_cache or lastCloudRaw!
+          // R7-P2-03 fix: abort cloud import cleanly if Cloud.pull() fails instead of mutating cache with stale Cloud.rev!
+          let prevCloud = (this.lastCloudUser === user ? this.lastCloudRaw : null) ?? loadCloudCacheRaw(user);
+          let baseRev = this.lastCloudRev || Cloud.rev;
+          let pullRes: Awaited<ReturnType<typeof Cloud.pull>> | null = null;
+          try {
+            pullRes = await Cloud.pull();
+          } catch {
+            pullRes = null;
+          }
           if (Cloud.pausedByTab) {
             this.ui.toast(t('sys.import_cloud_paused'), 'bad');
             return;
@@ -1396,15 +1394,28 @@ export class GameController {
           if (Cloud.epoch !== expectedEpoch || Cloud.user !== user) {
             return;
           }
-          if (prevCloud) pushAutoBackup(prevCloud, 'cloud', 'import');
-          if (!saveCloudCacheRaw(user, json)) {
-            this.ui.toast(t('sys.storage_full_save'), 'bad');
+          if (!pullRes || !pullRes.ok) {
+            this.ui.toast(t('sys.cloud_sync_fail'), 'bad');
+            return;
           }
-          this.lastCloudRaw = json;
-          this.lastCloudUser = user;
-          this.lastCloudUpdatedAt = new Date().toISOString();
-          Cloud.clearConflictPause();
-          Cloud.queue(json);
+          if (typeof pullRes.rev === 'number' && Number.isFinite(pullRes.rev)) {
+            baseRev = pullRes.rev;
+            Cloud.setRev(pullRes.rev);
+          }
+          if (pullRes.data) prevCloud = pullRes.data;
+          if (prevCloud) pushAutoBackup(prevCloud, 'cloud', 'import');
+          // Push immediately and rely on Cloud.onPushSuccess for cloud_cache / lastCloudRaw updates
+          const pushRes = await Cloud.push(json, baseRev);
+          if (pushRes.aborted) return;
+          if (pushRes.conflict) {
+            Cloud.pausedByConflict = true;
+            this.ui.toast(t('save_mgr.cloud_conflict_toast'), 'bad');
+            return;
+          }
+          if (!pushRes.ok) {
+            this.ui.toast(pushRes.status === 401 ? t('sys.session_expired') : t('sys.cloud_sync_fail'), 'bad');
+            return;
+          }
           this.ui.toast(t('save_mgr.imported_cloud'), 'good');
         } else {
           const prevLocal = loadLocalRaw();
@@ -1516,7 +1527,11 @@ export class GameController {
 
   /** Sleep World + Overlay and launch decoupled 2.5D Deep-Sea FishingScene (0 World CPU/GPU cost!). */
   enterFishingSpot(island: IslandId, hasBoat: boolean, charter?: { usedTicket?: boolean; paid?: number }): void {
+    // R7-P1-01 fix: strictly one-shot refund closure so multiple load failures can NEVER double-refund charter/ticket!
+    let refunded = false;
     const refund = () => {
+      if (refunded) return;
+      refunded = true;
       if (this.s && charter) {
         refundTicketOrPay(this.s, charter.usedTicket, charter.paid);
         this.ui.refreshHUD();

@@ -339,7 +339,10 @@ body.fishing-mode #toasts {
   background: transparent; border: 0; color: inherit; opacity: 0.78;
   padding: 0 2px; font-size: 15px; line-height: 1; cursor: pointer; flex: 0 0 auto;
 }
-/* R6-A01-04 fix: place toasts at top-center while a modal is open so they NEVER occlude shop Buy buttons! */
+body:has(#sprinkBar:not(.hidden)) #toasts {
+  top: calc(max(8px, env(safe-area-inset-top)) + 132px);
+}
+/* R6-A01-04 + R7-P2-06 fix: modal toasts placed AFTER #sprinkBar so modal-open ALWAYS wins on desktop/tablet */
 body.modal-open #toasts,
 body:has(#modal:not(.hidden)) #toasts {
   top: max(8px, env(safe-area-inset-top));
@@ -349,9 +352,6 @@ body:has(#modal:not(.hidden)) #toasts {
   transform: translateX(-50%);
   align-items: center;
   max-width: min(90vw, 420px);
-}
-body:has(#sprinkBar:not(.hidden)) #toasts {
-  top: calc(max(8px, env(safe-area-inset-top)) + 132px);
 }
 body:has(#notifPop:not(.hidden)) #toasts { opacity: 0; pointer-events: none; }
 

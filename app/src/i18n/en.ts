@@ -2661,7 +2661,7 @@ export const EN: WidenedTranslationDict = {
     "arrange_house_only": "Furniture arranging is available inside your house.",
     "bag_overflow_chest": "Bag full. Moved {n} item(s) to your storage chest.",
     "sprinkler_blocked": "Cannot place it here; the tile is occupied.",
-    "carpenter_onsite": "Uncle Carpenter is out building at your farm. You can visit him on-site!",
+    "carpenter_onsite": "Carpenter Kaew is out building at your farm. You can visit her on-site!",
     "orchard_winter_dormant": "Orchard trees rest during Winter and will bear fruit again in Spring.",
     "pet_already_loved": "You already showered your pet with love today!"
   },

@@ -613,13 +613,21 @@ export function migrateState(raw: GameState): GameState {
   // Canonical v4.36 furniture schema (s.p42.furnPos[houseLv][id] & s.p42.furnDir[houseLv][id])
   s.p42.furnPos = objOr(s.p42.furnPos, {});
   s.p42.furnDir = objOr(s.p42.furnDir, {});
-  // R6B-P2-16 fix: coerce any primitive furnPos[lvl] / furnDir[lvl] back to plain objects
+  // R6B-P2-16 + R7-P3-05 fix: coerce primitive furnPos[lvl]/furnDir[lvl] and drop non-numeric keys (never write ["NaN"])
   for (const lvlKey of Object.keys(s.p42.furnPos)) {
     const k = Number(lvlKey);
+    if (!Number.isFinite(k)) {
+      delete (s.p42.furnPos as Record<string, unknown>)[lvlKey];
+      continue;
+    }
     s.p42.furnPos[k] = objOr(s.p42.furnPos[k], {});
   }
   for (const lvlKey of Object.keys(s.p42.furnDir)) {
     const k = Number(lvlKey);
+    if (!Number.isFinite(k)) {
+      delete (s.p42.furnDir as Record<string, unknown>)[lvlKey];
+      continue;
+    }
     s.p42.furnDir[k] = objOr(s.p42.furnDir[k], {});
   }
   const houseLv = (s.p43.done.house ?? 0) >= 1 ? 2 : 1;

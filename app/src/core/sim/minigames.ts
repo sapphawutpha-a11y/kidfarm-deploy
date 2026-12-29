@@ -131,8 +131,8 @@ export function enterContest(s: GameState, animal: LivestockAnimal): ActionResul
   // P2-28 fix: transparent deterministic baseline (no hidden RNG failure when meeting Gold hearts + health)
   // and enforce minimum health (>= 50%) for Silver too
   const score = h * 10 + animal.health * 0.3 + Math.max(0, s.luck.today || 0) * 2;
-  // R6B-P3-18 fix: make gold score threshold meaningful (>= 102 separates top 8-heart / lucky healthy animals from 7-heart silver)
-  const win = h >= C.MIN_HEARTS && animal.health >= C.MIN_HEALTH && score >= 102;
+  // R7-P2-04 fix: align Gold score threshold with documented MIN_HEARTS (7) + MIN_HEALTH (80): 7*10 + 80*0.3 = 94
+  const win = h >= C.MIN_HEARTS && animal.health >= C.MIN_HEALTH && score >= 94;
   const second = !win && h >= 5 && animal.health >= 50;
   const result = win ? 'gold' : second ? 'silver' : 'lose';
   // R6B-P2-12 Cozy rule: only lock the year on medal win (gold/silver) so player can retry another animal on loss!

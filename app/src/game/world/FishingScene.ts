@@ -170,6 +170,14 @@ function lerpColor(a: number, b: number, u: number): number {
   return (Math.round(ar + (br - ar) * u) << 16) | (Math.round(ag + (bg - ag) * u) << 8) | Math.round(ab + (bb - ab) * u);
 }
 
+interface ActiveSkillVfx {
+  slot: ActiveSkillId;
+  elapsed: number;
+  duration: number;
+  originX: number;
+  originY: number;
+}
+
 export class FishingScene extends Phaser.Scene {
   private initData!: FishingSceneInitData;
   private sim: DeepSeaFishingSim | null = null;
@@ -185,6 +193,13 @@ export class FishingScene extends Phaser.Scene {
   private boatBowImg: Phaser.GameObjects.Image | null = null;
   private boatSpiritSprites: Array<{ sp: Phaser.GameObjects.Image; slot: number; id: number | null; stage: number }> = [];
   private spiritCheerTimer = 0;
+  private activeSkillVfx: ActiveSkillVfx | null = null;
+  private lastRodTipX = 0;
+  private lastRodTipY = 0;
+  private readonly rodPtsX = new Float32Array(30);
+  private readonly rodPtsY = new Float32Array(30);
+  private readonly rodNx = new Float32Array(30);
+  private readonly rodNy = new Float32Array(30);
   private fishImg: Phaser.GameObjects.Image | null = null;
   private nightTint: Phaser.GameObjects.Rectangle | null = null;
 
@@ -354,10 +369,15 @@ export class FishingScene extends Phaser.Scene {
         if (this.textures.exists(FISHING_V61_ATLAS_KEY)) this.textures.remove(FISHING_V61_ATLAS_KEY);
       }
     };
+    let loadFailed = false;
     this.loadErrorHandler = (file?: { key?: string }) => {
-      if (!this.scene?.isActive('FishingScene')) return;
+      if (loadFailed || !this.scene?.isActive('FishingScene')) return;
       // Only abort if primary fishing_25d fish atlas fails; fishing_v61 falls back gracefully to procedural textures
       if (file?.key === FISHING_V61_ATLAS_KEY) return;
+      loadFailed = true;
+      if (this.loadErrorHandler) {
+        this.load.off(Phaser.Loader.Events.FILE_LOAD_ERROR, this.loadErrorHandler);
+      }
       this.initData.onRefundCharter?.();
       const errMsg = t('deep_sea.load_error');
       this.initData.onToast(errMsg !== 'deep_sea.load_error' ? errMsg : t('deep_sea.btn_back'), 'bad');
@@ -376,12 +396,12 @@ export class FishingScene extends Phaser.Scene {
 
   /** Exposed strictly for ?qa=1 live visual verification. */
   qaDebugControl(
-    action: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'cast_aim' | 'catch_card' | 'skills' | 'companions0' | 'companions1' | 'companions3',
+    action: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'cast_aim' | 'catch_card' | 'skills' | 'companions0' | 'companions1' | 'companions3' | 'skill_vfx_1' | 'skill_vfx_2' | 'skill_vfx_3',
     fishId?: FishId,
     slashDir?: SwipeDir
   ): void {
     if (!this.sim) return;
-    if (action !== 'catch_card' && action !== 'skills' && !action.startsWith('companions')) {
+    if (action !== 'catch_card' && action !== 'skills' && !action.startsWith('companions') && !action.startsWith('skill_vfx_')) {
       this.dismissCatchCard(false);
     }
     if (action === 'cast_aim') {
@@ -419,6 +439,22 @@ export class FishingScene extends Phaser.Scene {
       this.sim.tension = 72;
     } else if (action === 'skills') {
       for (let i = 0; i < this.sim.activeSkillCount; i++) this.sim.skillCharges[i] = 100;
+    } else if (action === 'skill_vfx_1' || action === 'skill_vfx_2' || action === 'skill_vfx_3') {
+      const slot = Number(action.slice(-1)) as ActiveSkillId;
+      if (this.sim.state !== 'FIGHT') this.sim.beginFight(fishId ?? 'golden_marlin');
+      if (this.boatSpiritSprites.length < 3) {
+        const list: FishingCompanion[] = [
+          { id: 1, type: 'berry', stage: 0 },
+          { id: 2, type: 'berry', stage: 1 },
+          { id: 3, type: 'berry', stage: 2 },
+        ];
+        this.sim.setCompanionSpirits(list);
+        this.rebuildBoatSpirits(list);
+      }
+      this.sim.skillCharges = [100, 100, 100];
+      this.sim.triggerSkill(slot);
+      this.triggerSkillVfx(slot);
+      if (this.activeSkillVfx) this.activeSkillVfx.elapsed = 0.44;
     } else if (action === 'companions0') {
       this.sim.setCompanionSpirits([]);
       this.rebuildBoatSpirits([]);
@@ -504,6 +540,11 @@ export class FishingScene extends Phaser.Scene {
     let by = 0;
     let spiritScale = 0.85;
     let spiritPositions: Array<{ sx: number; sy: number; headY: number }> = [];
+    const castSlotIdx = this.activeSkillVfx && this.activeSkillVfx.elapsed < 0.72 ? this.activeSkillVfx.slot - 1 : -1;
+    const castLeapArc =
+      castSlotIdx >= 0 && this.activeSkillVfx
+        ? Math.sin(Math.min(1, this.activeSkillVfx.elapsed / 0.72) * Math.PI)
+        : 0;
 
     if (usePainterlyBoat) {
       // Painterly boat_bow_v61 is 351x168; size comfortably at bottom-left with full prow visible!
@@ -525,10 +566,12 @@ export class FishingScene extends Phaser.Scene {
         const anchor = deckSlots[item.slot] ?? deckSlots[1];
         const sx = Math.round(bx + anchor.x * scale);
         const hop = cheer > 0 ? -Math.round(Math.abs(Math.sin(cheer * 16 + item.slot * 1.1)) * Math.max(6, scale * 14)) : 0;
+        const castLeap = item.slot === castSlotIdx ? -Math.round(castLeapArc * Math.max(16, scale * 26)) : 0;
         const idleBob = Math.round(Math.sin(this.wavePhase * 2.2 + item.slot * 1.4) * 1.5);
-        const sy = Math.round(by - anchor.yFromBottom * scale + hop + idleBob);
+        const sy = Math.round(by - anchor.yFromBottom * scale + hop + castLeap + idleBob);
         const stageBoost = 1 + item.stage * 0.06;
-        item.sp.setScale(spiritScale * stageBoost).setPosition(sx, sy);
+        const castBoost = item.slot === castSlotIdx ? 1 + castLeapArc * 0.14 : 1;
+        item.sp.setScale(spiritScale * stageBoost * castBoost).setPosition(sx, sy);
         const headY = sy - Math.round(item.sp.displayHeight * 0.96);
         return { sx, sy, headY };
       });
@@ -545,8 +588,9 @@ export class FishingScene extends Phaser.Scene {
         const localX = benchSlots[item.slot] ?? 86;
         const sx = Math.round(bx + localX * scale);
         const hop = cheer > 0 ? -Math.round(Math.abs(Math.sin(cheer * 16 + item.slot * 1.1)) * (scale * 4)) : 0;
+        const castLeap = item.slot === castSlotIdx ? -Math.round(castLeapArc * scale * 7) : 0;
         const idleBob = Math.round(Math.sin(this.wavePhase * 2.2 + item.slot * 1.4) * 1.2);
-        const sy = Math.round(by - 17 * scale + hop + idleBob);
+        const sy = Math.round(by - 17 * scale + hop + castLeap + idleBob);
         item.sp.setScale(spiritScale).setPosition(sx, sy);
         const headY = sy - Math.round(item.sp.displayHeight * 0.96);
         return { sx, sy, headY };
@@ -1108,20 +1152,42 @@ export class FishingScene extends Phaser.Scene {
     if (this.sim.skillCharges[idx] < 100) return;
     const s = this.initData.getState();
     const spiritId = this.sim.companionIds[idx] ?? null;
+    const cost = GAME_CONFIG.SKILLS.SPIRIT_ENERGY_COST;
+    // R7-P2-05 fix: check Berry spirit energy BEFORE triggerSkill, and spend energy ONLY after triggerSkill succeeds!
     if (s && spiritId !== null) {
-      const spend = spendBerrySkillEnergy(s, spiritId, GAME_CONFIG.SKILLS.SPIRIT_ENERGY_COST);
-      if (!spend.ok) {
+      const sp = s.spirits.find(x => x.id === spiritId && x.type === 'berry');
+      if (!sp || (sp.en ?? 0) < cost) {
         this.initData.onSfx('error');
-        this.initData.onToast(t('deep_sea.spirit_tired', { cost: GAME_CONFIG.SKILLS.SPIRIT_ENERGY_COST }), 'bad');
+        this.initData.onToast(t('deep_sea.spirit_tired', { cost }), 'bad');
         return;
       }
     }
     if (this.sim.triggerSkill(slot)) {
+      if (s && spiritId !== null) {
+        spendBerrySkillEnergy(s, spiritId, cost);
+      }
       this.spiritCheerTimer = Math.max(this.spiritCheerTimer, 1.2);
+      this.triggerSkillVfx(slot);
       this.initData.onSfx('spirit_skill');
       this.initData.onToast(t(`deep_sea.skill_${slot}_toast`), 'good');
       this.initData.onHudSync?.();
       this.refreshHudMeta();
+    }
+  }
+
+  private triggerSkillVfx(slot: ActiveSkillId): void {
+    const caster = this.boatSpiritSprites.find(item => item.slot === slot - 1) ?? this.boatSpiritSprites[0];
+    const originX = caster ? caster.sp.x : Math.round(this.scale.width * 0.24);
+    const originY = caster ? caster.sp.y - Math.round(caster.sp.displayHeight * 0.55) : Math.round(this.scale.height * 0.82);
+    this.activeSkillVfx = {
+      slot,
+      elapsed: 0,
+      duration: 1.45,
+      originX,
+      originY,
+    };
+    if (slot === 1) {
+      this.cameras.main.shake(140, 0.0045);
     }
   }
 
@@ -1866,26 +1932,29 @@ export class FishingScene extends Phaser.Scene {
       }
     }
 
-    // 2. Stepped 16-bit Pixel Fishing Rod + Quantized Pixel Line (Colored by Rod Lv!)
+    // 2. Smooth Painterly Tapered Watercolor Fishing Rod + Smooth Line & Wooden Bobber (0 MB extra RAM!)
     if (this.rodGfx) {
       const rg = this.rodGfx;
       rg.clear();
 
-      const rodPal = ROD_PALETTES[Math.max(0, Math.min(ROD_PALETTES.length - 1, snap.rodLevel))];
+      const rodLv = Math.max(0, Math.min(ROD_PALETTES.length - 1, snap.rodLevel));
+      const rodPal = ROD_PALETTES[rodLv];
+      const darkShade = lerpColor(rodPal.blank, 0x2a180e, 0.42);
+      const wrapCol = rodLv === 0 ? 0x6e4120 : rodLv === 1 ? 0x8f2d28 : rodLv === 2 ? 0x2e6485 : 0xb56918;
 
       // Anchor rod handle at bottom-right directly behind rotary winch button
       const p0x = Math.min(width - 54, Math.max(width * 0.78, width - 78));
       const p0y = height + 24;
 
-      // Natural resting straight rod geometry (bend === 0 when idle / CAST / WAIT / tension === 0!)
-      const restTipX = p0x - Math.min(132, width * 0.145);
+      // Natural resting rod geometry (smooth graceful lean toward center-right)
+      const restTipX = p0x - Math.min(136, width * 0.148);
       const restTipY = Math.max(horizonY * 0.74, height * 0.25);
       const straightMidX = (p0x + restTipX) * 0.5;
       const straightMidY = (p0y + restTipY) * 0.5;
 
       const tenNorm = snap.state === 'FIGHT' ? Math.max(0, Math.min(1, snap.tension / 100)) : 0;
       const flex = snap.state === 'FIGHT' ? Math.min(1, 0.36 + Math.pow(tenNorm, 0.72) * 0.74) : 0;
-      const shakeX = tenNorm > 0.8 ? Math.sin(this.wavePhase * 46) * 4 : 0;
+      const shakeX = tenNorm > 0.8 ? Math.sin(this.wavePhase * 46) * 3.5 : 0;
 
       let p1x = straightMidX;
       let p1y = straightMidY;
@@ -1919,67 +1988,170 @@ export class FishingScene extends Phaser.Scene {
         p1y = straightMidY - flex * 96;
       }
 
-      // Quantized 3px-grid CONTINUOUS pixel-stepped rod spine (dense adaptive sampling so zero gaps at any viewport height!)
-      const grid = 3;
-      const bez = (u: number): [number, number] => {
+      // Sample 28 smooth quadratic spline points + unit normals into pre-allocated Float32Arrays (0 GC!)
+      const segs = 28;
+      const ptsX = this.rodPtsX;
+      const ptsY = this.rodPtsY;
+      const nxs = this.rodNx;
+      const nys = this.rodNy;
+      for (let i = 0; i <= segs; i++) {
+        const u = i / segs;
         const omt = 1 - u;
-        return [
-          Math.round((omt * omt * p0x + 2 * omt * u * p1x + u * u * p2x) / grid) * grid,
-          Math.round((omt * omt * p0y + 2 * omt * u * p1y + u * u * p2y) / grid) * grid,
-        ];
+        ptsX[i] = omt * omt * p0x + 2 * omt * u * p1x + u * u * p2x;
+        ptsY[i] = omt * omt * p0y + 2 * omt * u * p1y + u * u * p2y;
+        const tx = 2 * omt * (p1x - p0x) + 2 * u * (p2x - p1x);
+        const ty = 2 * omt * (p1y - p0y) + 2 * u * (p2y - p1y);
+        const tl = Math.hypot(tx, ty) || 1;
+        // Normal pointing to upper-left (lit side)
+        nxs[i] = ty / tl;
+        nys[i] = -tx / tl;
+      }
+
+      const radiusAt = (u: number): number => {
+        if (u < 0.16) return 8.6 - u * 4;
+        if (u < 0.24) return 7.9; // brass reel seat collar
+        const t = (u - 0.24) / 0.76;
+        return 5.8 * Math.pow(1 - t, 0.78) + 1.55;
       };
 
-      const estLen = Math.hypot(p1x - p0x, p1y - p0y) + Math.hypot(p2x - p1x, p2y - p1y);
-      const steps = Math.max(140, Math.min(360, Math.ceil(estLen / 1.8)));
-      // Pass 1: Continuous dark teak/plum pixel outline silhouette around entire rod
-      rg.fillStyle(0x241936, 0.96);
-      for (let i = 0; i <= steps; i++) {
-        const u = i / steps;
-        const [bx, by] = bez(u);
-        const sz = Math.max(grid * 2, Math.round((15 * (1 - u * 0.65)) / grid) * grid);
-        const half = Math.floor(sz / 2);
-        rg.fillRect(bx - half - grid, by - half - grid, sz + grid * 2, sz + grid * 2);
+      const fillQuad = (
+        x0: number, y0: number, x1: number, y1: number,
+        x2: number, y2: number, x3: number, y3: number
+      ) => {
+        rg.beginPath();
+        rg.moveTo(x0, y0);
+        rg.lineTo(x1, y1);
+        rg.lineTo(x2, y2);
+        rg.lineTo(x3, y3);
+        rg.closePath();
+        rg.fillPath();
+      };
+
+      // Pass 1: Warm dark-sepia watercolor ink silhouette outline
+      rg.fillStyle(0x3a2214, 0.94);
+      for (let i = 0; i < segs; i++) {
+        const r0 = radiusAt(i / segs) + 1.8;
+        const r1 = radiusAt((i + 1) / segs) + 1.8;
+        fillQuad(
+          ptsX[i] + nxs[i] * r0, ptsY[i] + nys[i] * r0,
+          ptsX[i + 1] + nxs[i + 1] * r1, ptsY[i + 1] + nys[i + 1] * r1,
+          ptsX[i + 1] - nxs[i + 1] * r1, ptsY[i + 1] - nys[i + 1] * r1,
+          ptsX[i] - nxs[i] * r0, ptsY[i] - nys[i] * r0
+        );
       }
 
-      // Pass 2: Continuous stepped 16-bit rod body blocks + top-left specular pixel highlight
-      for (let i = 0; i <= steps; i++) {
-        const u = i / steps;
-        const [bx, by] = bez(u);
-        const sz = Math.max(grid * 2, Math.round((15 * (1 - u * 0.65)) / grid) * grid);
-        const half = Math.floor(sz / 2);
-        const col = u < 0.2 ? rodPal.handle : u < 0.34 ? rodPal.cork : u > 0.8 ? rodPal.tip : rodPal.blank;
-        rg.fillStyle(col, 1);
-        rg.fillRect(bx - half, by - half, sz, sz);
-        // Crisp 1-step highlight pixel on upper-left edge
-        rg.fillStyle(rodPal.highlight, 0.82);
-        rg.fillRect(bx - half, by - half, Math.max(grid, Math.floor(sz * 0.35)), grid);
+      // Pass 2: Tapered shaded rod body (cork grip -> brass reel seat -> shaded blank -> sunlit tip)
+      for (let i = 0; i < segs; i++) {
+        const u0 = i / segs;
+        const u1 = (i + 1) / segs;
+        const uMid = (u0 + u1) * 0.5;
+        const r0 = radiusAt(u0);
+        const r1 = radiusAt(u1);
+
+        let bodyCol: number;
+        let shadeCol: number;
+        if (uMid < 0.08) {
+          bodyCol = rodPal.handle;
+          shadeCol = 0x2b170c;
+        } else if (uMid < 0.19) {
+          bodyCol = rodPal.cork;
+          shadeCol = lerpColor(rodPal.cork, 0x4a2912, 0.36);
+        } else if (uMid < 0.25) {
+          bodyCol = 0xe8bc5a; // brushed brass reel seat
+          shadeCol = 0x9c6822;
+        } else {
+          const bt = Math.min(1, (uMid - 0.25) / 0.75);
+          bodyCol = lerpColor(rodPal.blank, rodPal.tip, bt * 0.72);
+          shadeCol = lerpColor(darkShade, rodPal.blank, bt * 0.35);
+        }
+
+        // Full base ribbon
+        rg.fillStyle(bodyCol, 1);
+        fillQuad(
+          ptsX[i] + nxs[i] * r0, ptsY[i] + nys[i] * r0,
+          ptsX[i + 1] + nxs[i + 1] * r1, ptsY[i + 1] + nys[i + 1] * r1,
+          ptsX[i + 1] - nxs[i + 1] * r1, ptsY[i + 1] - nys[i + 1] * r1,
+          ptsX[i] - nxs[i] * r0, ptsY[i] - nys[i] * r0
+        );
+
+        // Soft shaded underside (bottom-right half)
+        rg.fillStyle(shadeCol, 0.72);
+        fillQuad(
+          ptsX[i] - nxs[i] * (r0 * 0.08), ptsY[i] - nys[i] * (r0 * 0.08),
+          ptsX[i + 1] - nxs[i + 1] * (r1 * 0.08), ptsY[i + 1] - nys[i + 1] * (r1 * 0.08),
+          ptsX[i + 1] - nxs[i + 1] * r1, ptsY[i + 1] - nys[i + 1] * r1,
+          ptsX[i] - nxs[i] * r0, ptsY[i] - nys[i] * r0
+        );
+
+        // Delicate sunlit specular gleam along upper-left edge
+        rg.fillStyle(rodPal.highlight, uMid >= 0.19 && uMid < 0.25 ? 0.85 : 0.56);
+        fillQuad(
+          ptsX[i] + nxs[i] * (r0 * 0.84), ptsY[i] + nys[i] * (r0 * 0.84),
+          ptsX[i + 1] + nxs[i + 1] * (r1 * 0.84), ptsY[i + 1] + nys[i + 1] * (r1 * 0.84),
+          ptsX[i + 1] + nxs[i + 1] * (r1 * 0.26), ptsY[i + 1] + nys[i + 1] * (r1 * 0.26),
+          ptsX[i] + nxs[i] * (r0 * 0.26), ptsY[i] + nys[i] * (r0 * 0.26)
+        );
       }
 
-      // Pass 3: 5 Square 16-bit Pixel Guide Eyelets along rod spine
-      for (const u of [0.38, 0.54, 0.69, 0.83, 0.96]) {
-        const [gx, gy] = bez(u);
-        const [gx2, gy2] = bez(Math.min(1, u + 0.03));
-        const tx = gx2 - gx;
-        const ty = gy2 - gy;
-        const tl = Math.hypot(tx, ty) || 1;
-        const nx = Math.round((ty / tl) * grid * 2);
-        const ny = Math.round((-tx / tl) * grid * 2);
-        rg.fillStyle(rodPal.eyelet, 1);
-        rg.fillRect(gx + nx - grid, gy + ny - grid, grid * 2, grid * 2);
-        rg.fillStyle(0xfcf4e2, 0.9);
-        rg.fillRect(gx + nx - 1, gy + ny - 1, grid, grid);
+      // Pass 3: Cork grip ring bands, bamboo/tier ferrule thread wraps & mini mounted brass reel spool
+      const seatIdx = 6; // u ≈ 0.214
+      const sx = ptsX[seatIdx];
+      const sy = ptsY[seatIdx];
+      const snx = nxs[seatIdx];
+      const sny = nys[seatIdx];
+      // Side-mounted miniature brushed brass spinning reel on handle
+      const reelX = sx + snx * 13;
+      const reelY = sy + sny * 13;
+      rg.lineStyle(3, 0x3a2214, 1);
+      rg.lineBetween(sx + snx * 5, sy + sny * 5, reelX, reelY);
+      rg.lineStyle(1.6, 0xe8bc5a, 1);
+      rg.lineBetween(sx + snx * 5, sy + sny * 5, reelX, reelY);
+      rg.fillStyle(0x3a2214, 1);
+      rg.fillCircle(reelX, reelY, 7.2);
+      rg.fillStyle(0xdca444, 1);
+      rg.fillCircle(reelX, reelY, 5.4);
+      rg.fillStyle(0xfff4c2, 0.85);
+      rg.fillCircle(reelX - 1.5, reelY - 1.5, 2.2);
+
+      // Decorative bamboo nodes / metallic ferrule wraps along the blank
+      for (const idx of [10, 14, 18, 22, 26]) {
+        const u = idx / segs;
+        const r = radiusAt(u) + 0.6;
+        const x = ptsX[idx];
+        const y = ptsY[idx];
+        const nx = nxs[idx];
+        const ny = nys[idx];
+        rg.lineStyle(2.8, wrapCol, 0.95);
+        rg.lineBetween(x - nx * r, y - ny * r, x + nx * r, y + ny * r);
+        rg.lineStyle(1.1, rodLv >= 2 ? 0xfffaf0 : 0xf4d482, 0.8);
+        rg.lineBetween(x - nx * (r * 0.65), y - ny * (r * 0.65), x + nx * (r * 0.65), y + ny * (r * 0.65));
+
+        // Sleek curved metallic guide ring offset gracefully on upper-left of rod
+        const ringOff = r + 3.2 - u * 1.4;
+        const ringR = Math.max(2.1, 3.8 - u * 1.8);
+        const gx = x + nx * ringOff;
+        const gy = y + ny * ringOff;
+        rg.lineStyle(1.6, 0x3a2214, 0.9);
+        rg.lineBetween(x + nx * (r * 0.7), y + ny * (r * 0.7), gx, gy);
+        rg.lineStyle(2.2, 0x3a2214, 0.92);
+        rg.strokeCircle(gx, gy, ringR);
+        rg.lineStyle(1.2, rodLv >= 2 ? 0xd9f4f2 : 0xf8dc8c, 0.95);
+        rg.strokeCircle(gx, gy, ringR - 0.3);
       }
 
-      // Crisp Pixel Rod-Tip Ferrule Sight Bead
-      const [tipX, tipY] = bez(1);
-      rg.fillStyle(0x241936, 1);
-      rg.fillRect(tipX - grid * 2, tipY - grid * 2, grid * 4, grid * 4);
-      rg.fillStyle(0xfffaf0, 1);
-      rg.fillRect(tipX - grid, tipY - grid, grid * 2, grid * 2);
-      rg.fillStyle(rodPal.tip, 1);
-      rg.fillRect(tipX - 1, tipY - 1, grid, grid);
+      // Glossy Ruby-Gold Rod Tip Sight Bead
+      const tipX = ptsX[segs];
+      const tipY = ptsY[segs];
+      this.lastRodTipX = tipX;
+      this.lastRodTipY = tipY;
+      rg.fillStyle(0x3a2214, 1);
+      rg.fillCircle(tipX, tipY, 4.2);
+      rg.fillStyle(rodLv >= 3 ? 0xffe46b : 0xe05848, 1);
+      rg.fillCircle(tipX, tipY, 2.8);
+      rg.fillStyle(0xfffaf0, 0.95);
+      rg.fillCircle(tipX - 0.9, tipY - 0.9, 1.1);
 
-      // Quantized Pixel Fishing Line + Pixel Bobber during CAST / FIGHT
+      // Smooth Painterly Fishing Line + Painted Red-Cream Wooden Bobber during CAST / FIGHT
       const isAiming = snap.state === 'CAST' && snap.castSubPhase === 'AIM';
       const isFlying = snap.state === 'CAST' && snap.castSubPhase === 'FLYING';
       const isWaiting = snap.state === 'CAST' && snap.castSubPhase === 'WAITING_BITE';
@@ -2000,10 +2172,10 @@ export class FishingScene extends Phaser.Scene {
 
         const lineCol =
           snap.lineGuardTimer > 0
-            ? 0x6db4ea
+            ? 0x7ae8f5
             : snap.tension > GAME_CONFIG.FIGHT.DANGER_MIN
-              ? 0xcf5248
-              : 0xfcf4e2;
+              ? 0xe85a4f
+              : 0xfff8e6;
         const slack =
           snap.state === 'FIGHT'
             ? (snap.reeling ? 3.5 : Math.max(9, (100 - snap.tension) * 0.36))
@@ -2015,38 +2187,49 @@ export class FishingScene extends Phaser.Scene {
         const midX = (tipX + lx) * 0.5;
         const midY = (tipY + ly) * 0.5 + slack;
 
-        // Quantized 2px continuous pixel-stepped fishing line (dense adaptive dots so zero gaps!)
-        const lineLen = Math.hypot(midX - tipX, midY - tipY) + Math.hypot(lx - midX, ly - midY);
-        const lineDots = Math.max(48, Math.min(240, Math.ceil(lineLen / 1.6)));
-        for (let i = 0; i <= lineDots; i++) {
-          const u = i / lineDots;
-          const omt = 1 - u;
-          const px = Math.round((omt * omt * tipX + 2 * omt * u * midX + u * u * lx) / 2) * 2;
-          const py = Math.round((omt * omt * tipY + 2 * omt * u * midY + u * u * ly) / 2) * 2;
-          rg.fillStyle(0x241936, 0.42);
-          rg.fillRect(px, py + 2, 2, 2);
-          rg.fillStyle(lineCol, 0.94);
-          rg.fillRect(px, py, 2, 2);
-        }
-
-        // Crisp 16-bit Pixel Red-Cream Bobber during CAST
-        if (isAiming || isFlying || isWaiting) {
-          const bx = Math.round(lx / 2) * 2;
-          const by = Math.round(ly / 2) * 2;
-          if (isWaiting) {
-            const rip = Math.round((10 + ((this.wavePhase * 14) % 16)) / 2) * 2;
-            const ripAlpha = Math.max(0, 1 - (rip - 10) / 16) * 0.72;
-            rg.fillStyle(0xd9f4f2, ripAlpha);
-            rg.fillRect(bx - rip, Math.round(waterSurfaceY) + 2, rip * 2, 2);
+        // Smooth 20-segment quadratic polyline (soft drop shadow + crisp taut fishing line + optional aqua shield glow)
+        const lineSegs = 20;
+        const drawLinePass = (w: number, col: number, alpha: number, offY: number) => {
+          rg.lineStyle(w, col, alpha);
+          rg.beginPath();
+          rg.moveTo(tipX, tipY + offY);
+          for (let i = 1; i <= lineSegs; i++) {
+            const u = i / lineSegs;
+            const omt = 1 - u;
+            rg.lineTo(
+              omt * omt * tipX + 2 * omt * u * midX + u * u * lx,
+              omt * omt * tipY + 2 * omt * u * midY + u * u * ly + offY
+            );
           }
-          rg.fillStyle(0x241936, 1);
-          rg.fillRect(bx - 6, by - 6, 12, 12);
-          rg.fillStyle(0xcf5248, 1);
-          rg.fillRect(bx - 4, by - 4, 8, 4);
+          rg.strokePath();
+        };
+        if (snap.lineGuardTimer > 0) {
+          drawLinePass(6, 0x5ee0f0, 0.28 + 0.12 * Math.sin(this.wavePhase * 7), 0);
+        }
+        drawLinePass(2.4, 0x1e2c3e, 0.34, 1.5);
+        drawLinePass(1.8, lineCol, 0.94, 0);
+
+        // Smooth Painted Red-Cream Wooden Bobber during CAST
+        if (isAiming || isFlying || isWaiting) {
+          if (isWaiting) {
+            const rip = 10 + ((this.wavePhase * 15) % 18);
+            const ripAlpha = Math.max(0, 1 - (rip - 10) / 18) * 0.72;
+            rg.lineStyle(1.6, 0xd9f4f2, ripAlpha);
+            rg.strokeEllipse(lx, waterSurfaceY + 2, rip * 2, rip * 0.65);
+          }
+          rg.fillStyle(0x3a2214, 1);
+          rg.fillCircle(lx, ly, 6.8);
           rg.fillStyle(0xfffaf0, 1);
-          rg.fillRect(bx - 4, by, 8, 4);
-          rg.fillStyle(0xfff0a8, 1);
-          rg.fillRect(bx - 2, by - 4, 2, 2);
+          rg.fillCircle(lx, ly, 5.2);
+          // Upper crimson hemisphere
+          rg.fillStyle(0xd94b42, 1);
+          rg.slice(lx, ly, 5.2, Math.PI, Math.PI * 2, false);
+          rg.fillPath();
+          // Tiny wooden antenna pin + highlight
+          rg.lineStyle(1.6, 0x3a2214, 1);
+          rg.lineBetween(lx, ly - 5, lx, ly - 10);
+          rg.fillStyle(0xfff4c2, 0.9);
+          rg.fillCircle(lx - 1.8, ly - 1.8, 1.5);
         }
       }
     }
@@ -2295,10 +2478,19 @@ export class FishingScene extends Phaser.Scene {
 
     this.drawOceanFxAndRod(snap, fishScreenX, fishScreenY, waterSurfaceY, perspScale);
 
-    // Draw crisp gold-cream pixel swipe blade trace
+    // Advance active Berry spirit skill scene VFX
+    if (this.activeSkillVfx) {
+      this.activeSkillVfx.elapsed += dtSec;
+      if (this.activeSkillVfx.elapsed >= this.activeSkillVfx.duration) {
+        this.activeSkillVfx = null;
+      }
+    }
+
+    // Draw crisp gold-cream swipe blade trace + Berry spirit skill scene VFX (0 MB extra RAM!)
     if (this.slashGfx) {
       const sg = this.slashGfx;
       sg.clear();
+      this.drawSkillVfx(sg, snap, fishScreenX, fishScreenY, waterSurfaceY);
       for (let i = this.slashPts.length - 1; i >= 0; i--) {
         this.slashPts[i].life -= dtSec;
         if (this.slashPts[i].life <= 0) this.slashPts.splice(i, 1);
@@ -2320,6 +2512,235 @@ export class FishingScene extends Phaser.Scene {
     if (nowMs - this.lastHudMetaMs >= 250) {
       this.lastHudMetaMs = nowMs;
       this.refreshHudMeta();
+    }
+  }
+
+  private drawSkillVfx(
+    sg: Phaser.GameObjects.Graphics,
+    snap: DeepSeaSnapshot,
+    fishX: number,
+    fishY: number,
+    waterY: number
+  ): void {
+    const { width, height } = this.scale;
+    const drawStar4 = (cx: number, cy: number, r: number, col: number, alpha: number) => {
+      sg.fillStyle(col, alpha);
+      sg.beginPath();
+      sg.moveTo(cx, cy - r);
+      sg.lineTo(cx + r * 0.28, cy - r * 0.28);
+      sg.lineTo(cx + r, cy);
+      sg.lineTo(cx + r * 0.28, cy + r * 0.28);
+      sg.lineTo(cx, cy + r);
+      sg.lineTo(cx - r * 0.28, cy + r * 0.28);
+      sg.lineTo(cx - r, cy);
+      sg.lineTo(cx - r * 0.28, cy - r * 0.28);
+      sg.closePath();
+      sg.fillPath();
+    };
+
+    // Subtle persistent cues while Stunned or Line Guard is active during FIGHT
+    if (snap.state === 'FIGHT' && snap.fishBehavior === 'STUNNED') {
+      const t = this.wavePhase * 2.4;
+      sg.lineStyle(2, 0xd8b8ff, 0.45);
+      sg.strokeEllipse(fishX, fishY - 12, 76, 24);
+      for (let i = 0; i < 4; i++) {
+        const a = t + (i * Math.PI) / 2;
+        const sx = fishX + Math.cos(a) * 38;
+        const sy = fishY - 12 + Math.sin(a) * 12;
+        drawStar4(sx, sy, 6.5, i % 2 === 0 ? 0xfff0a8 : 0xe4c6ff, 0.85);
+      }
+    }
+    if (snap.state === 'FIGHT' && snap.lineGuardTimer > 0) {
+      const t = this.wavePhase * 2.0;
+      const gAlpha = Math.min(0.55, snap.lineGuardTimer * 0.25);
+      sg.lineStyle(2.2, 0x6ae8f5, gAlpha);
+      sg.strokeEllipse(fishX, waterY + 4, 96, 30);
+      for (let i = 0; i < 4; i++) {
+        const a = t + (i * Math.PI) / 2;
+        const rx = fishX + Math.cos(a) * 48;
+        const ry = waterY + 4 + Math.sin(a) * 15;
+        sg.fillStyle(0xd9f9ff, gAlpha * 1.4);
+        sg.fillCircle(rx, ry, 2.8);
+      }
+    }
+
+    const vfx = this.activeSkillVfx;
+    if (!vfx) return;
+    const p = Math.max(0, Math.min(1, vfx.elapsed / vfx.duration));
+    const fadeOut = p > 0.65 ? Math.max(0, 1 - (p - 0.65) / 0.35) : 1;
+    const slot = vfx.slot;
+
+    // Color theme per Berry Spirit skill
+    const primary = slot === 1 ? 0xffd25a : slot === 2 ? 0xc896ff : 0x5be3f5;
+    const glow = slot === 1 ? 0xfff5c0 : slot === 2 ? 0xf6b8d8 : 0xcbfaff;
+    const deep = slot === 1 ? 0xd98620 : slot === 2 ? 0x7b4ec4 : 0x1e8eb0;
+
+    // 1. Gentle soft screen aura pulse at cast impact (no heavy blur!)
+    if (p < 0.55) {
+      const pulse = Math.sin((p / 0.55) * Math.PI);
+      sg.fillStyle(primary, pulse * 0.11);
+      sg.fillRect(0, 0, width, height);
+    }
+
+    // 2. Leaping casting spirit glowing aura halo + sparkles
+    const caster = this.boatSpiritSprites.find(item => item.slot === slot - 1);
+    const ox = caster ? caster.sp.x : vfx.originX;
+    const oy = caster ? caster.sp.y - Math.round(caster.sp.displayHeight * 0.52) : vfx.originY;
+    if (p < 0.62) {
+      const ap = p / 0.62;
+      const haloR = 16 + ap * 34;
+      const ha = (1 - ap) * 0.85;
+      sg.fillStyle(primary, ha * 0.28);
+      sg.fillCircle(ox, oy, haloR * 0.72);
+      sg.lineStyle(3, glow, ha);
+      sg.strokeCircle(ox, oy, haloR);
+      for (let i = 0; i < 6; i++) {
+        const a = ap * 4.5 + (i * Math.PI) / 3;
+        drawStar4(ox + Math.cos(a) * haloR, oy + Math.sin(a) * haloR * 0.78, 5 + (1 - ap) * 4, glow, ha);
+      }
+    }
+
+    // 3. Curved luminous energy arc traveling from casting spirit to fish/water
+    const tx = slot === 3 ? (fishX + (this.lastRodTipX || fishX)) * 0.5 : fishX;
+    const ty = slot === 3 ? (fishY + (this.lastRodTipY || fishY)) * 0.5 : fishY;
+    const ctrlX = (ox + tx) * 0.5 - (slot === 2 ? 32 : 12);
+    const ctrlY = Math.min(oy, ty) - Math.max(70, height * 0.16);
+    if (p < 0.68) {
+      const beamP = Math.min(1, p / 0.42);
+      const beamFade = p > 0.42 ? Math.max(0, 1 - (p - 0.42) / 0.26) : 1;
+      const segs = 18;
+      const maxI = Math.max(1, Math.round(segs * beamP));
+      // Outer soft watercolor aura ribbon
+      sg.lineStyle(11, primary, 0.28 * beamFade);
+      sg.beginPath();
+      sg.moveTo(ox, oy);
+      for (let i = 1; i <= maxI; i++) {
+        const u = i / segs;
+        const omt = 1 - u;
+        sg.lineTo(
+          omt * omt * ox + 2 * omt * u * ctrlX + u * u * tx,
+          omt * omt * oy + 2 * omt * u * ctrlY + u * u * ty
+        );
+      }
+      sg.strokePath();
+      // Crisp bright inner beam
+      sg.lineStyle(4, glow, 0.92 * beamFade);
+      sg.beginPath();
+      sg.moveTo(ox, oy);
+      for (let i = 1; i <= maxI; i++) {
+        const u = i / segs;
+        const omt = 1 - u;
+        sg.lineTo(
+          omt * omt * ox + 2 * omt * u * ctrlX + u * u * tx,
+          omt * omt * oy + 2 * omt * u * ctrlY + u * u * ty
+        );
+      }
+      sg.strokePath();
+      // Traveling orb head
+      const hu = maxI / segs;
+      const homt = 1 - hu;
+      const hx = homt * homt * ox + 2 * homt * hu * ctrlX + hu * hu * tx;
+      const hy = homt * homt * oy + 2 * homt * hu * ctrlY + hu * hu * ty;
+      sg.fillStyle(primary, 0.45 * beamFade);
+      sg.fillCircle(hx, hy, 15);
+      sg.fillStyle(0xffffff, 0.95 * beamFade);
+      sg.fillCircle(hx, hy, 6.5);
+    }
+
+    // 4. Signature Impact VFX at Fish / Water Surface (p >= 0.16)
+    if (p < 0.16) return;
+    const ip = Math.min(1, (p - 0.16) / 0.84);
+
+    if (slot === 1) {
+      // SKILL 1 (Power Strike): Golden radiant burst + sunlit water surge pulling fish inward!
+      const ringR = 26 + ip * 118;
+      sg.lineStyle(5 * fadeOut, primary, 0.85 * fadeOut);
+      sg.strokeEllipse(fishX, waterY + 4, ringR * 2, ringR * 0.68);
+      sg.lineStyle(2.5 * fadeOut, 0xffffff, 0.88 * fadeOut);
+      sg.strokeEllipse(fishX, waterY + 4, ringR * 1.4, ringR * 0.46);
+
+      // 8 golden sunlit surge rays + starburst sparkles
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4 + ip * 0.35;
+        const r0 = 18 + ip * 26;
+        const r1 = 44 + ip * 78;
+        sg.lineStyle(3.2 * fadeOut, i % 2 === 0 ? primary : glow, 0.85 * fadeOut);
+        sg.lineBetween(
+          fishX + Math.cos(a) * r0,
+          fishY + Math.sin(a) * r0 * 0.65,
+          fishX + Math.cos(a) * r1,
+          fishY + Math.sin(a) * r1 * 0.65
+        );
+        drawStar4(
+          fishX + Math.cos(a + 0.2) * (30 + ip * 58),
+          fishY + Math.sin(a + 0.2) * (20 + ip * 38) - ip * 14,
+          7 + (1 - ip) * 5,
+          glow,
+          0.9 * fadeOut
+        );
+      }
+      // Bright sunbeam flash core
+      if (ip < 0.4) {
+        const coreA = 1 - ip / 0.4;
+        sg.fillStyle(0xfff9d6, coreA * 0.65);
+        sg.fillCircle(fishX, fishY, 26 + ip * 42);
+      }
+    } else if (slot === 2) {
+      // SKILL 2 (Shock Interrupt): Violet-gold moonlight ripple rings + drifting soft lotus petals!
+      const r1 = 24 + ip * 108;
+      const r2 = 16 + ip * 76;
+      sg.lineStyle(4 * fadeOut, primary, 0.82 * fadeOut);
+      sg.strokeEllipse(fishX, waterY + 4, r1 * 2, r1 * 0.72);
+      sg.lineStyle(2.5 * fadeOut, 0xfff0a8, 0.88 * fadeOut);
+      sg.strokeEllipse(fishX, waterY + 4, r2 * 2, r2 * 0.65);
+
+      // 8 drifting pink-cream watercolor lotus petals + golden twinkle stars
+      for (let i = 0; i < 8; i++) {
+        const a = ip * 2.8 + (i * Math.PI) / 4;
+        const rad = 34 + ip * 62;
+        const px = fishX + Math.cos(a) * rad;
+        const py = fishY + Math.sin(a) * rad * 0.56 - Math.sin(ip * Math.PI) * 24;
+        sg.fillStyle(i % 2 === 0 ? 0xffc8dc : 0xffeef6, 0.9 * fadeOut);
+        sg.fillEllipse(px, py, 13, 6.5);
+        sg.lineStyle(1.2, deep, 0.55 * fadeOut);
+        sg.strokeEllipse(px, py, 13, 6.5);
+        if (i % 2 === 0) {
+          drawStar4(px + 8, py - 8, 6.5, 0xfff0a8, 0.9 * fadeOut);
+        }
+      }
+    } else {
+      // SKILL 3 (Line Guard): Cyan whirlpool shield arcs + floating aquatic diamond runes!
+      const spin = ip * 5.2;
+      const wr = 34 + Math.sin(ip * Math.PI) * 58;
+      // 3 swirling cyan whirlpool barrier arcs
+      for (let k = 0; k < 3; k++) {
+        const startA = spin + (k * Math.PI * 2) / 3;
+        sg.lineStyle(4.5 * fadeOut, k === 0 ? glow : primary, 0.84 * fadeOut);
+        sg.beginPath();
+        sg.arc(fishX, fishY, wr * (0.78 + k * 0.14), startA, startA + 1.35, false);
+        sg.strokePath();
+      }
+      // Protective cyan water ripple under fish
+      sg.lineStyle(3 * fadeOut, primary, 0.72 * fadeOut);
+      sg.strokeEllipse(fishX, waterY + 4, (40 + ip * 86) * 2, (40 + ip * 86) * 0.62);
+
+      // 6 glowing diamond aquatic runes circling fish & line
+      for (let i = 0; i < 6; i++) {
+        const a = -spin * 0.7 + (i * Math.PI) / 3;
+        const rx = fishX + Math.cos(a) * (wr + 14);
+        const ry = fishY + Math.sin(a) * (wr * 0.62 + 8);
+        const ds = 6.5;
+        sg.fillStyle(glow, 0.92 * fadeOut);
+        sg.beginPath();
+        sg.moveTo(rx, ry - ds);
+        sg.lineTo(rx + ds * 0.65, ry);
+        sg.lineTo(rx, ry + ds);
+        sg.lineTo(rx - ds * 0.65, ry);
+        sg.closePath();
+        sg.fillPath();
+        sg.lineStyle(1.4, deep, 0.8 * fadeOut);
+        sg.strokePath();
+      }
     }
   }
 
@@ -2351,6 +2772,7 @@ export class FishingScene extends Phaser.Scene {
     this.rodGfx = null;
     this.slashGfx = null;
     this.slashPts = [];
+    this.activeSkillVfx = null;
     this.spaceHeld = false;
     this.heldMoveDirs.clear();
     this.screenSwipeActive = false;

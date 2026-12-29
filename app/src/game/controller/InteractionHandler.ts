@@ -657,7 +657,8 @@ export class InteractionHandler {
           const qty = r.bonus ? 2 : 1;
           scene.fx.spawnItemPop(tgt.tx * 16 + 8, tgt.ty * 16 + 8, ck, scene.playerPos.x, scene.playerPos.y - 6);
           if (r.where === 'chest') {
-            this.h.ui.toast(t('bag_chest_moved', { item: itemName(ck) }), 'good', itemIconSrc(ck));
+            const label = qty > 1 ? `${itemName(ck)} ×${qty}` : itemName(ck);
+            this.h.ui.toast(t('bag_chest_moved', { item: label }), 'good', itemIconSrc(ck));
           } else {
             this.h.ui.pushPickup(ck, t(`crops.${r.type}`), qty, itemIconSrc(ck));
           }

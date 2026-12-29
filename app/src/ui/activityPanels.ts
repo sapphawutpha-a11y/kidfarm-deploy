@@ -1453,7 +1453,7 @@ export class ActivityPanels {
       this.act.afterAction();
       let bonusHtml = '';
       if (gotTreasure) {
-        const loot = treasureLoot(s);
+        const loot = treasureLoot(s, cfg.bait);
         const lootKey = String(loot.key ?? '');
         const lootIc = loot.money ? itemIconSrc('coin') : itemIconSrc(lootKey);
         const ltxt = loot.money ? `+${loot.money.toLocaleString()} ${th ? 'บาท' : 'THB'}` : `${itemName(lootKey)} ×${loot.n ?? 1}`;

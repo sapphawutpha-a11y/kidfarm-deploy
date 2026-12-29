@@ -96,6 +96,7 @@ export interface KidFarmQaApi {
   syncTools: () => void;
   enterFishingSpot: (island: 'coral_bay' | 'deep_trench' | 'emerald_abyss', hasBoat?: boolean) => void;
   exitFishingSpot: () => void;
+  fishingControl: (action: 'fight' | 'thrash' | 'jump' | 'cast_fly' | 'cast_aim' | 'catch_card' | 'skills' | 'companions0' | 'companions1' | 'companions3' | 'skill_vfx_1' | 'skill_vfx_2' | 'skill_vfx_3', fishId?: string) => boolean;
 }
 
 declare global {
@@ -460,6 +461,12 @@ export function maybeInstallQaHook(ctl: GameController): void {
     syncTools: () => ctl.syncTools(),
     enterFishingSpot: (island, hasBoat = true) => ctl.enterFishingSpot(island, hasBoat),
     exitFishingSpot: () => ctl.exitFishingSpot(),
+    fishingControl: (action, fishId) => {
+      const fs = (ctl as unknown as { fishingScene?: { qaDebugControl?: (a: string, f?: string) => void } }).fishingScene;
+      if (!fs?.qaDebugControl) return false;
+      fs.qaDebugControl(action, fishId);
+      return true;
+    },
   };
 
   // Mount ?qa=1 navigation strip HIDDEN by default (toggle with F9; plus F6/F7/F8 hotkeys for clean zero-clutter visual QA!)

@@ -59,12 +59,11 @@ describe('v5.5.0 Phase 3 Regressions — 16-bit Pixel Unification, UI Fixes & 3-
     expect(wsSrc).toContain("if (this.room === 'house')");
   });
 
-  it('4. Renders Coop Incubator Dial as crisp 32x32 Nearest-Neighbor 16-bit pixel art (zero 256px vector bloat)', () => {
+  it('4. Renders Coop Incubator Dial as compact 64x64 watercolor-ink brass gauge (16x less VRAM than 256px bloat)', () => {
     const dialSrc = fs.readFileSync(path.join(ROOT, 'src/game/world/incubatorDial.ts'), 'utf-8');
     expect(dialSrc).toContain('THAI_COZY_PALETTE');
-    expect(dialSrc).toContain('FILTER_NEAREST');
-    expect(dialSrc).toContain('const size = 32');
-    expect(dialSrc).not.toContain('const size = 256');
+    expect(dialSrc).toContain('const DIAL_CANVAS_SIZE = 64;');
+    expect(dialSrc).not.toContain('const DIAL_CANVAS_SIZE = 256');
   });
 
   it('5. Upgrades FishingScene to 3-layer 16-bit Pixel Parallax, stepped pixel rod, teak HUD & boat-bow Rice Spirits', () => {

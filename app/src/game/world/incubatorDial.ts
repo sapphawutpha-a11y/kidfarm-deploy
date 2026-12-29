@@ -1,24 +1,23 @@
 /**
- * Diegetic Brass Incubator Dial Renderer (Phase 5.17).
+ * Diegetic Brass Incubator Dial Renderer (Phase 6.5.0 — R6A-P2-04 + R6B-P2-06).
  *
- * Generates and caches high-contrast (256x256) watercolor-ink Phaser CanvasTextures
- * mounted directly onto the painted copper dome of each coop level's backdrop:
- *   1. Per-level backdrop pixel anchors (`COOP_INCUBATOR_DIAL_ANCHORS`) so Coop Lv1,
- *      Lv2, and Lv3 all align dead-center on their respective incubator dome caps.
- *   2. Egg count vs. total slots (1–3 slots: filled cream/gold eggs vs. dashed outlines).
- *   3. Golden egg shading when any golden egg is incubating.
- *   4. Curved amber progress arc around the center egg-in-nest.
- *   5. High-contrast mini brass stopwatch (`3d`/`2d`/`1d`) at top-right with a tiny
- *      blinking amber crown lamp (zero outer glow circles).
+ * Generates and caches upright (0°), smooth anti-aliased 64×64 watercolor-ink
+ * Phaser CanvasTextures (~16 KB VRAM each) mounted cleanly onto each coop level's
+ * painted copper dome without jagged rotated pixel staircases or dark shadow bars:
+ *   1. Per-level backdrop pixel anchors (`COOP_INCUBATOR_DIAL_ANCHORS`) for Coop Lv1–3.
+ *   2. Neat non-overlapping egg silhouettes (1–3 slots: cream, golden, or dashed empty).
+ *   3. Smooth curved amber progress arc around the warm parchment face.
+ *   4. Snug upright brass countdown pill (`3d`/`2d`/`1d`/`!`) at top-right shoulder
+ *      with blinking amber crown lamp.
  */
 import type Phaser from 'phaser';
 import { THAI_COZY_PALETTE } from '../../assets';
 import { BALANCE, type GameState } from '../../core';
 
-const FILTER_NEAREST = 1 as Phaser.Textures.FilterMode; // Phaser.Textures.FilterMode.NEAREST
+const FILTER_LINEAR = 0 as Phaser.Textures.FilterMode; // Phaser.Textures.FilterMode.LINEAR
 
-/** Default isometric clockwise tilt (degrees) matching Coop Lv1 & Lv3's tilted copper dome. */
-export const INCUBATOR_DIAL_BASE_ANGLE = 16;
+/** Upright 0° angle across all coop levels so digits and circular bezel never staircase (R6A-P2-04). */
+export const INCUBATOR_DIAL_BASE_ANGLE = 0;
 
 /** Canonical interior backdrop resolution shared across all coop levels. */
 export const COOP_BACKDROP_W = 1024;
@@ -36,9 +35,9 @@ export interface IncubatorDomeAnchor {
   px: number;
   /** Center Y of the copper dome cap in 1024x768 backdrop pixels. */
   py: number;
-  /** Dial canvas display width/height in 1024x768 backdrop pixels (bezel = ~68.75% of sizePx). */
+  /** Dial canvas display width/height in 1024x768 backdrop pixels. */
   sizePx: number;
-  /** Clockwise tilt in degrees matching the incubator's dome perspective. */
+  /** Rotation angle in degrees (0° upright for clean anti-aliased readability). */
   angle: number;
 }
 
@@ -47,26 +46,25 @@ export interface IncubatorDomeAnchor {
  * (measured directly on interior_coop418, interior_coop16, and interior_coop24 at 1024x768).
  */
 export const COOP_INCUBATOR_DIAL_ANCHORS: Readonly<Record<1 | 2 | 3, IncubatorDomeAnchor>> = {
-  // Coop Lv1 (interior_coop418): centered on brass dome body below apex (R6B-P2-06)
-  1: { px: 842, py: 158, sizePx: 62, angle: INCUBATOR_DIAL_BASE_ANGLE },
-  // Coop Lv2 (interior_coop16): upright incubator dome body (R6B-P2-06)
-  2: { px: 900, py: 132, sizePx: 54, angle: 4 },
-  // Coop Lv3 (interior_coop24): centered on brass dome body below apex (R6A-P2-04)
-  3: { px: 842, py: 158, sizePx: 62, angle: INCUBATOR_DIAL_BASE_ANGLE },
+  // Coop Lv1 (interior_coop418): centered on copper dome body, upright 0° (R6B-P2-06)
+  1: { px: 844, py: 158, sizePx: 54, angle: INCUBATOR_DIAL_BASE_ANGLE },
+  // Coop Lv2 (interior_coop16): centered on upright incubator dome cap, upright 0° (R6B-P2-06)
+  2: { px: 904, py: 130, sizePx: 48, angle: INCUBATOR_DIAL_BASE_ANGLE },
+  // Coop Lv3 (interior_coop24): centered on copper dome body, upright 0° (R6A-P2-04)
+  3: { px: 844, py: 158, sizePx: 54, angle: INCUBATOR_DIAL_BASE_ANGLE },
 };
 
-/** Canvas geometry constants for the 256x256 dial texture. */
-const DIAL_CANVAS_SIZE = 256;
-const SW_CX = 194;
-const SW_CY = 66;
-const SW_R = 38;
-const SW_CROWN_CY = SW_CY - SW_R - 8;
+/** Canvas geometry constants for the 64x64 smooth watercolor-ink dial texture. */
+const DIAL_CANVAS_SIZE = 64;
+const SW_CX = 47;
+const SW_CY = 15;
+const SW_CROWN_CY = 5;
 
-/** Normalized stopwatch center offset inside the 256x256 dial canvas (relative to center 128,128). */
+/** Normalized countdown badge center offset inside the 64x64 dial canvas (relative to center 32,32). */
 const STOPWATCH_REL_X = (SW_CX - DIAL_CANVAS_SIZE / 2) / DIAL_CANVAS_SIZE;
 const STOPWATCH_REL_Y = (SW_CY - DIAL_CANVAS_SIZE / 2) / DIAL_CANVAS_SIZE;
 
-/** Normalized stopwatch crown lamp offset inside the 256x256 dial canvas. */
+/** Normalized stopwatch crown lamp offset inside the 64x64 dial canvas. */
 const STOPWATCH_CROWN_REL_X = (SW_CX - DIAL_CANVAS_SIZE / 2) / DIAL_CANVAS_SIZE;
 const STOPWATCH_CROWN_REL_Y = (SW_CROWN_CY - DIAL_CANVAS_SIZE / 2) / DIAL_CANVAS_SIZE;
 
@@ -90,7 +88,7 @@ function rotateLocalOffset(
 }
 
 /**
- * Computes the exact world-space position of the mini brass stopwatch center given
+ * Computes the exact world-space position of the mini brass countdown badge center given
  * the dial's world position, display size, and rotation angle (degrees).
  */
 export function computeStopwatchWorldPos(
@@ -126,7 +124,7 @@ export interface ResolvedIncubatorDialLayout {
 }
 
 /**
- * Resolves exact world-space dial position, proportional size, tilt angle, and
+ * Resolves exact world-space dial position, proportional size, upright angle, and
  * stopwatch crown lamp coordinates for any coop level (1, 2, or 3).
  */
 export function resolveIncubatorDialLayout(
@@ -149,7 +147,7 @@ export function resolveIncubatorDialLayout(
     angle: anchor.angle,
     crownX: crown.x,
     crownY: crown.y,
-    crownRadius: Math.max(0.65, size * 0.052),
+    crownRadius: Math.max(0.65, size * 0.048),
   };
 }
 
@@ -210,165 +208,209 @@ export function summarizeIncubatorDial(input: IncubatorDialState): IncubatorDial
   return { slots, filled, minDays, hasGolden, progress, slotStates, textureKey };
 }
 
-/** Crisp 3x5 bitmap glyphs for 16-bit pixel countdown badges (`1`, `2`, `3`, `4`, `d`, `!`). */
-const PX_GLYPHS: Record<string, readonly string[]> = {
-  '1': ['010', '110', '010', '010', '111'],
-  '2': ['111', '001', '111', '100', '111'],
-  '3': ['111', '001', '111', '001', '111'],
-  '4': ['101', '101', '111', '001', '001'],
-  'd': ['001', '001', '111', '101', '111'],
-  '!': ['010', '010', '010', '000', '010'],
-};
-
-function drawPxCircle(
+function drawSmoothEgg(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
-  r: number,
-  fill: string,
-  outline?: string,
-): void {
-  const r2 = r * r;
-  const ro2 = (r + 1) * (r + 1);
-  for (let y = Math.floor(cy - r - 1); y <= Math.ceil(cy + r + 1); y++) {
-    for (let x = Math.floor(cx - r - 1); x <= Math.ceil(cx + r + 1); x++) {
-      const d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy);
-      if (d2 <= r2) {
-        ctx.fillStyle = fill;
-        ctx.fillRect(x, y, 1, 1);
-      } else if (outline && d2 <= ro2) {
-        ctx.fillStyle = outline;
-        ctx.fillRect(x, y, 1, 1);
-      }
-    }
-  }
-}
-
-function drawPxEgg(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
+  rx: number,
+  ry: number,
   state: 'empty' | 'normal' | 'golden',
 ): void {
   const P = THAI_COZY_PALETTE;
-  const fill = state === 'golden' ? P.brassLight : state === 'normal' ? P.creamSun : P.parchmentShade;
-  const shade = state === 'golden' ? P.brassMid : state === 'normal' ? P.parchmentShade : P.teakLight;
-  const border = state === 'empty' ? P.teakLight : P.inkWood;
-  const mask = [
-    '..O..',
-    '.OFO.',
-    'OFSFO',
-    'OFFSO',
-    '.OSO.',
-    '..O..',
-  ];
-  const ox = Math.round(cx - 2);
-  const oy = Math.round(cy - 3);
-  for (let row = 0; row < mask.length; row++) {
-    for (let col = 0; col < mask[row].length; col++) {
-      const ch = mask[row][col];
-      if (ch === '.') continue;
-      ctx.fillStyle = ch === 'O' ? border : ch === 'S' ? shade : fill;
-      ctx.fillRect(ox + col, oy + row, 1, 1);
-    }
-  }
-  if (state !== 'empty') {
-    ctx.fillStyle = P.creamSun;
-    ctx.fillRect(ox + 1, oy + 2, 1, 1);
-  }
-}
+  ctx.save();
+  ctx.beginPath();
+  // Organic egg silhouette (slightly narrower crown, fuller base)
+  ctx.moveTo(cx, cy - ry);
+  ctx.bezierCurveTo(cx + rx * 0.85, cy - ry * 0.9, cx + rx * 1.08, cy + ry * 0.25, cx, cy + ry);
+  ctx.bezierCurveTo(cx - rx * 1.08, cy + ry * 0.25, cx - rx * 0.85, cy - ry * 0.9, cx, cy - ry);
+  ctx.closePath();
 
-function drawPxGlyphs(ctx: CanvasRenderingContext2D, text: string, cx: number, cy: number, color: string): void {
-  const chars = text.split('');
-  const totalW = chars.length * 4 - 1;
-  let ox = Math.round(cx - totalW / 2);
-  const oy = Math.round(cy - 2);
-  ctx.fillStyle = color;
-  for (const ch of chars) {
-    const g = PX_GLYPHS[ch] ?? PX_GLYPHS['!'];
-    for (let r = 0; r < g.length; r++) {
-      for (let c = 0; c < g[r].length; c++) {
-        if (g[r][c] === '1') ctx.fillRect(ox + c, oy + r, 1, 1);
-      }
-    }
-    ox += 4;
+  if (state === 'empty') {
+    ctx.fillStyle = 'rgba(218, 194, 152, 0.36)';
+    ctx.fill();
+    ctx.setLineDash([2, 2]);
+    ctx.strokeStyle = P.teakLight;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.restore();
+    return;
   }
+
+  const grad = ctx.createRadialGradient(cx - rx * 0.3, cy - ry * 0.35, 0.5, cx, cy, Math.max(rx, ry) * 1.25);
+  if (state === 'golden') {
+    grad.addColorStop(0, '#fff4b8');
+    grad.addColorStop(0.55, P.brassLight);
+    grad.addColorStop(1, '#b87a1c');
+  } else {
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.6, P.creamSun);
+    grad.addColorStop(1, '#dfc396');
+  }
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = P.inkWood;
+  ctx.lineWidth = 1.25;
+  ctx.stroke();
+
+  // Warm specular droplet on upper-left of egg
+  ctx.beginPath();
+  ctx.ellipse(cx - rx * 0.3, cy - ry * 0.28, rx * 0.22, ry * 0.3, -0.3, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.fill();
+  ctx.restore();
 }
 
 /**
- * Ensures the cached crisp 32x32 16-bit Pixel Art CanvasTexture for `summary`
- * exists in Phaser's TextureManager (Nearest-Neighbor, Master Palette, 64x less VRAM than 256x256).
+ * Ensures the cached upright 64×64 smooth watercolor-ink brass gauge CanvasTexture
+ * exists in Phaser's TextureManager (linear filtered, warm Thai Cozy palette, ~16 KB VRAM).
  */
 export function ensureIncubatorDialTexture(scene: Phaser.Scene, summary: IncubatorDialSummary): string {
   const key = summary.textureKey;
   if (scene.textures.exists(key)) return key;
 
   const P = THAI_COZY_PALETTE;
-  const size = 32;
+  const size = DIAL_CANVAS_SIZE;
   const tex = scene.textures.createCanvas(key, size, size);
   if (!tex) return key;
   const ctx = tex.getContext();
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingEnabled = true;
   ctx.clearRect(0, 0, size, size);
 
-  const cx = 13;
-  const cy = 18;
+  const cx = 27;
+  const cy = 36;
+  const outerR = 20.5;
+  const innerR = 16;
 
-  // 1. Grounding shadow & top brass ring
-  ctx.fillStyle = P.inkDeep;
-  ctx.fillRect(8, 28, 11, 2);
-  ctx.fillStyle = P.inkWood;
-  ctx.fillRect(11, 6, 5, 3);
+  // 1. Subtle soft contact rim around bezel (ZERO dark horizontal shadow bar over eggs!)
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy + 1.2, outerR + 1.6, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(58, 34, 20, 0.22)';
+  ctx.fill();
+  ctx.restore();
+
+  // 2. Small brass hanging loop at top of dial
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy - outerR - 2.2, 3.6, 0, Math.PI * 2);
   ctx.fillStyle = P.brassLight;
-  ctx.fillRect(12, 7, 3, 1);
+  ctx.fill();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = P.inkWood;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy - outerR - 2.2, 1.3, 0, Math.PI * 2);
+  ctx.fillStyle = P.inkWood;
+  ctx.fill();
+  ctx.restore();
 
-  // 2. Brass outer bezel + warm parchment inner face
-  drawPxCircle(ctx, cx, cy, 9, P.brassMid, P.inkWood);
-  ctx.fillStyle = P.goldShine;
-  ctx.fillRect(8, 11, 3, 1);
-  ctx.fillRect(7, 12, 1, 2);
-  drawPxCircle(ctx, cx, cy, 7, P.parchment, P.inkWood);
+  // 3. Smooth brushed-brass outer bezel
+  ctx.save();
+  const bezelGrad = ctx.createLinearGradient(cx - outerR, cy - outerR, cx + outerR, cy + outerR);
+  bezelGrad.addColorStop(0, '#fae29c');
+  bezelGrad.addColorStop(0.48, P.brassMid);
+  bezelGrad.addColorStop(1, '#8c5a26');
+  ctx.beginPath();
+  ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+  ctx.fillStyle = bezelGrad;
+  ctx.fill();
+  ctx.lineWidth = 2.0;
+  ctx.strokeStyle = P.inkWood;
+  ctx.stroke();
 
-  // 3. Stepped pixel progress ticks along upper dial arc (7 segments)
-  const segCount = 7;
-  const litSegs = Math.round(summary.progress * segCount);
-  for (let i = 0; i < segCount; i++) {
-    const a = Math.PI * 0.9 + (i / (segCount - 1)) * Math.PI * 1.2;
-    const tx = Math.round(cx + Math.cos(a) * 5.6);
-    const ty = Math.round(cy + Math.sin(a) * 5.6);
-    ctx.fillStyle = i < litSegs ? P.marigold : P.parchmentShade;
-    ctx.fillRect(tx, ty, 1, 1);
+  // Subtle brass bevel shine arc
+  ctx.beginPath();
+  ctx.arc(cx, cy, outerR - 2.1, Math.PI * 1.12, Math.PI * 1.56);
+  ctx.strokeStyle = 'rgba(255, 250, 224, 0.72)';
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // 4. Warm cream parchment inner dial face
+  const faceGrad = ctx.createRadialGradient(cx - 4, cy - 5, 2, cx, cy, innerR);
+  faceGrad.addColorStop(0, '#fffdf5');
+  faceGrad.addColorStop(0.7, P.parchment);
+  faceGrad.addColorStop(1, '#e6d0a6');
+  ctx.beginPath();
+  ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+  ctx.fillStyle = faceGrad;
+  ctx.fill();
+  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = '#6e4522';
+  ctx.stroke();
+
+  // 5. Smooth curved progress arc along upper inner rim
+  const arcR = innerR - 2.8;
+  const arcStart = Math.PI * 0.88;
+  const arcSpan = Math.PI * 1.24;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx, cy, arcR, arcStart, arcStart + arcSpan);
+  ctx.strokeStyle = '#dfcca4';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+
+  if (summary.progress > 0) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, arcR, arcStart, arcStart + arcSpan * summary.progress);
+    ctx.strokeStyle = summary.hasGolden ? '#f0a61a' : P.marigold;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
   }
 
-  // 4. Pixel straw nest + eggs (1..3 slots)
-  ctx.fillStyle = P.teakLight;
-  ctx.fillRect(9, 22, 9, 2);
+  // 6. Soft warm straw nest base
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 8.5, 10.2, 3.2, 0, 0, Math.PI * 2);
   ctx.fillStyle = P.thatchWarm;
-  ctx.fillRect(10, 21, 7, 2);
+  ctx.fill();
+  ctx.strokeStyle = '#8b5e34';
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
 
+  // 7. Cleanly spaced smooth eggs (1, 2, or 3 slots — zero overlap/clutter!)
   if (summary.slots === 1) {
-    drawPxEgg(ctx, cx, cy + 1, summary.slotStates[0] ?? 'empty');
+    drawSmoothEgg(ctx, cx, cy + 2.2, 5.2, 6.8, summary.slotStates[0] ?? 'empty');
   } else if (summary.slots === 2) {
-    drawPxEgg(ctx, cx - 3, cy + 1, summary.slotStates[0] ?? 'empty');
-    drawPxEgg(ctx, cx + 3, cy + 1, summary.slotStates[1] ?? 'empty');
+    drawSmoothEgg(ctx, cx - 5.2, cy + 2.8, 4.1, 5.4, summary.slotStates[0] ?? 'empty');
+    drawSmoothEgg(ctx, cx + 5.2, cy + 2.8, 4.1, 5.4, summary.slotStates[1] ?? 'empty');
   } else {
-    drawPxEgg(ctx, cx - 3, cy + 2, summary.slotStates[0] ?? 'empty');
-    drawPxEgg(ctx, cx, cy, summary.slotStates[1] ?? 'empty');
-    drawPxEgg(ctx, cx + 3, cy + 2, summary.slotStates[2] ?? 'empty');
+    drawSmoothEgg(ctx, cx - 6.8, cy + 3.4, 3.4, 4.6, summary.slotStates[0] ?? 'empty');
+    drawSmoothEgg(ctx, cx + 6.8, cy + 3.4, 3.4, 4.6, summary.slotStates[2] ?? 'empty');
+    drawSmoothEgg(ctx, cx, cy + 1.8, 3.7, 5.0, summary.slotStates[1] ?? 'empty');
   }
+  ctx.restore();
 
-  // 5. Crisp pixel stopwatch countdown badge offset cleanly clear of main dial rim (R6B-P2-06)
+  // 8. Crisp upright brass countdown pill snug on top-right shoulder (never clips dome!)
   if (summary.filled > 0) {
-    const wx = 25;
-    const wy = 6;
-    drawPxCircle(ctx, wx, wy, 5, P.brassLight, P.inkWood);
-    drawPxCircle(ctx, wx, wy, 4, P.creamSun);
+    const bw = 24;
+    const bh = 16;
+    const bx = SW_CX - bw / 2;
+    const by = SW_CY - bh / 2;
+    const br = 7;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, br);
+    const pillGrad = ctx.createLinearGradient(bx, by, bx, by + bh);
+    pillGrad.addColorStop(0, '#fff9e6');
+    pillGrad.addColorStop(1, '#f5d996');
+    ctx.fillStyle = pillGrad;
+    ctx.fill();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = P.inkWood;
+    ctx.stroke();
+
     const lbl = summary.minDays > 0 ? `${Math.min(4, summary.minDays)}d` : '!';
-    drawPxGlyphs(ctx, lbl, wx, wy, P.inkWood);
+    ctx.fillStyle = P.inkWood;
+    ctx.font = '700 10.5px "Chakra Petch", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(lbl, SW_CX, SW_CY + 0.5);
+    ctx.restore();
   }
 
   tex.refresh();
-  tex.setFilter(FILTER_NEAREST);
+  tex.setFilter(FILTER_LINEAR);
   return key;
 }
 

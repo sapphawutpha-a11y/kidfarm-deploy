@@ -103,6 +103,7 @@ export const Cloud = {
   listenersBound: false,
   onConflict: null as (() => void) | null,
   onSyncError: null as ((err: string) => void) | null,
+  onPushSuccess: null as ((json: string, user: string) => void) | null,
   onStorageError: null as ((err: unknown) => void) | null,
   onExternalChange: null as (() => void) | null,
 
@@ -261,6 +262,7 @@ export const Cloud = {
       this.pausedByConflict = false;
       this.setRev(Number(r.body.rev ?? 0));
       this.lastSync = new Date();
+      if (expectedUser) this.onPushSuccess?.(json, expectedUser);
       return { ok: true, status: 200 };
     }
     if (r.body.error === 'aborted') return { ok: false, aborted: true, error: 'aborted' };

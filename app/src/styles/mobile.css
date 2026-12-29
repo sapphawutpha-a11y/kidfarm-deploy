@@ -49,10 +49,10 @@
   #dialog .box { padding: 8px 12px 10px; min-height: 62px; }
   #dialog .text { font-size: 13.5px; line-height: 1.35; }
 
-  /* Low #10 + R6-A01-03 fix: compact modals & Morning Report so details rows NEVER clip on 844x390 landscape */
-  #modal { align-items: center; padding: 6px max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left)); }
-  .panel { max-height: calc(100dvh - 12px); }
-  html.skin42-ready #modal .panel { border-width: 10px; max-height: calc(100dvh - 12px); }
+  /* Low #10 + R6-A01-03 + R1-P2-02 fix: reserve bottom toast lane on <=460px landscape so #toasts NEVER overlaps #modal .panel */
+  #modal { align-items: flex-start; padding: 6px max(10px, env(safe-area-inset-right)) 52px max(10px, env(safe-area-inset-left)); }
+  .panel { max-height: calc(100dvh - 58px); }
+  html.skin42-ready #modal .panel { border-width: 10px; max-height: calc(100dvh - 58px); }
   html.skin42-ready #modal .panel > header { min-height: 34px; padding: 4px 56px 8px 34px; margin: 0 0 4px; }
   .panel header { padding: 5px 10px; }
   .panel header h2 { font-size: 15px; }
@@ -112,7 +112,7 @@
   body:has(#sprinkBar:not(.hidden)) #toasts {
     top: calc(max(8px, env(safe-area-inset-top)) + 124px);
   }
-  /* R1-P2-02 fix: place modal toasts at bottom-center on short landscape screens so they NEVER overlap #modal .panel > header */
+  /* R1-P2-02 fix: place modal toasts in reserved bottom lane on <=460px landscape (zero modal overlap!) */
   body.modal-open #toasts,
   body:has(#modal:not(.hidden)) #toasts {
     top: auto;
@@ -121,7 +121,13 @@
     left: 50%;
     transform: translateX(-50%);
     align-items: center;
-    max-width: min(76vw, 380px);
+    max-width: min(82vw, 400px);
+  }
+  body.modal-open #toasts .toast,
+  body:has(#modal:not(.hidden)) #toasts .toast {
+    padding: 4px 10px;
+    font-size: 11.5px;
+    line-height: 1.25;
   }
 
   /* P2#4 fix: keep #tNew character creation + Back button completely inside 844x390 viewport */
@@ -145,9 +151,47 @@
   .moneypill { font-size: 12px; padding: 2px 8px 2px 5px; }
   #toolbar .slot .k { display: none; }
   #toasts { max-width: 78vw; }
+  /* R7-P3-04 fix: place portrait fishing toasts under top-left stamina bar, clear of karst arch & rod tip */
+  body.fishing-mode #toasts {
+    top: calc(max(8px, env(safe-area-inset-top)) + 44px);
+    left: max(8px, env(safe-area-inset-left));
+    right: auto;
+    transform: none;
+    align-items: flex-start;
+    max-width: min(54vw, 200px);
+  }
+  body.fishing-mode #toasts .toast {
+    padding: 4px 8px;
+    font-size: 11px;
+    line-height: 1.25;
+  }
   /* R5-P2-01 fix: keep #toasts well below #sprinkBar on 390x844 / 375x667 portrait */
   body:has(#sprinkBar:not(.hidden)) #toasts {
     top: calc(max(8px, env(safe-area-inset-top)) + 148px);
+  }
+  /* R1-P2-02 + R7-P2-06 fix: reserve top toast clearance on portrait modals so #toasts NEVER overlaps #modal .panel > header */
+  #modal {
+    padding-top: max(64px, calc(env(safe-area-inset-top) + 58px));
+  }
+  .panel,
+  html.skin42-ready #modal .panel {
+    max-height: calc(100dvh - 78px);
+  }
+  body.modal-open #toasts,
+  body:has(#modal:not(.hidden)) #toasts {
+    top: max(6px, env(safe-area-inset-top));
+    bottom: auto;
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    align-items: center;
+    max-width: min(92vw, 360px);
+  }
+  body.modal-open #toasts .toast,
+  body:has(#modal:not(.hidden)) #toasts .toast {
+    padding: 4px 10px;
+    font-size: 11.5px;
+    line-height: 1.25;
   }
   #sprinkBar {
     top: max(92px, calc(env(safe-area-inset-top) + 84px));

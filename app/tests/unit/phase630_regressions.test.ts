@@ -40,7 +40,7 @@ describe('Phase 3 (v6.3.0) Gameplay, Economy, Spirits, Pets, Mine & Map Regressi
     expect(s.player.money).toBe(0);
   });
 
-  it('R6B-P1-04 / R6B-P2-12 / R6B-P3-18: Cow/Sheep contest applies prestige, tracks festivalWins, requires score>=102 for gold, and allows Cozy retry on loss', () => {
+  it('R6B-P1-04 / R6B-P2-12 / R7-P2-04: Cow/Sheep contest applies prestige, tracks festivalWins, requires score>=94 (7★+80% HP) for gold, and allows Cozy retry on loss', () => {
     const s = newGame({ name: 'Nice', gender: 'm' });
     const cowDate = BALANCE.P42.CONTEST.cow;
     s.time.day = cowDate.season * BALANCE.DAYS_PER_SEASON + cowDate.date;
@@ -54,8 +54,8 @@ describe('Phase 3 (v6.3.0) Gameplay, Economy, Spirits, Pets, Mine & Map Regressi
     expect(loss.result).toBe('lose');
     expect(s.p42.contest['cow-y1']).toBeUndefined();
 
-    // 7-heart 90 HP cow (score = 70 + 27 = 97 < 102) gets silver, NOT gold
-    const midCow = addAnimal(s, 'cow', { stage: 'adult', aff: 700, health: 90 });
+    // 6-heart 90 HP cow (score = 60 + 27 = 87 < 94) gets silver, NOT gold
+    const midCow = addAnimal(s, 'cow', { stage: 'adult', aff: 600, health: 90 });
     s.luck.today = 0;
     const silver = enterContest(s, midCow);
     expect(silver.ok).toBe(true);
@@ -63,9 +63,9 @@ describe('Phase 3 (v6.3.0) Gameplay, Economy, Spirits, Pets, Mine & Map Regressi
     const festMult = 1 + BALANCE.PRESTIGE_BONUS.FESTIVAL_AFF_MULT;
     expect(silver.prize).toBe(Math.round((BALANCE.P42.CONTEST.PRIZE / 3) * festMult));
 
-    // Champion 8-heart 100 HP cow (score = 80 + 30 = 110 >= 102) wins gold + increments festivalWins
+    // Documented 7-heart 80 HP cow (score = 70 + 24 = 94 >= 94) wins gold + increments festivalWins
     delete s.p42.contest['cow-y1'];
-    const champCow = addAnimal(s, 'cow', { stage: 'adult', aff: 800, health: 100 });
+    const champCow = addAnimal(s, 'cow', { stage: 'adult', aff: 700, health: 80 });
     const winsBefore = s.stats.festivalWins;
     const gold = enterContest(s, champCow);
     expect(gold.ok).toBe(true);

@@ -203,7 +203,7 @@ export class InfoPanels {
                 <div class="pet-row-btns">
                   <button type="button" class="btn small mint" data-pp="${k}">${th ? 'ลูบ' : 'Pet'}</button>
                   <button type="button" class="btn small sky" data-pf="${k}">${th ? 'อาหาร' : 'Feed'}</button>
-                  <button type="button" class="btn small gold" data-ph="${k}">${th ? 'อุ้ม' : 'Hold'}</button>
+                  <button type="button" class="btn small gold" data-ph="${k}">${th ? 'กอด' : 'Hug'}</button>
                 </div>
               </div>`;
             })
@@ -332,7 +332,7 @@ export class InfoPanels {
     p?.querySelectorAll<HTMLButtonElement>('[data-pf]').forEach(b => b.addEventListener('click', () => { const r = feedPet(s, b.dataset.pf as PetKind); this.d.ui.toast(r.ok ? (th ? 'ให้อาหารแล้ว!' : 'Fed!') : this.d.reasonText(r.reason), r.ok ? 'good' : 'bad', itemIconSrc(`pet_${b.dataset.pf}`)); this.d.afterAction(); this.openStatus('animals'); }));
     p?.querySelectorAll<HTMLButtonElement>('[data-ph]').forEach(b => b.addEventListener('click', () => {
       const r = holdPet(s, b.dataset.ph as PetKind);
-      const msg = !r.ok ? this.d.reasonText(r.reason) : r.gained === false ? t('sys.pet_already_loved') : (th ? 'อุ้มแล้ว!' : 'Holding!');
+      const msg = !r.ok ? this.d.reasonText(r.reason) : r.gained === false ? t('sys.pet_already_loved') : (th ? 'กอดแล้ว!' : 'Hugged!');
       this.d.ui.toast(msg, !r.ok ? 'bad' : r.gained === false ? '' : 'good', itemIconSrc(`pet_${b.dataset.ph}`));
       this.d.afterAction();
       this.openStatus('animals');

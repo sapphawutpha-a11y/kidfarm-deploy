@@ -303,7 +303,9 @@
 #fCatchCard {
   width: min(368px, calc(100vw - 32px));
   max-height: calc(100vh - 28px);
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
   border-radius: 10px;
   border: 3px solid #3a2214;
   background: linear-gradient(180deg, #fffaf0 0%, #fcf4e2 68%, #e8d4ad 100%);
