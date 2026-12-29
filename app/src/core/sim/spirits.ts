@@ -8,7 +8,7 @@ import type { ActionResult, DayReportEntry, GameState, Spirit, SpiritGrowthEvent
 import { aliveChickens, consumeFeed } from './coop';
 import { recordCollectionKey } from './farm';
 import { fishPool, rollFish, rollShell, treasureLoot } from './fishing';
-import { allItems, consumeItem, grantItem, hasBagRoom, invAdd, invTake, matchCat, parseDishKey } from './inventory';
+import { allItems, consumeItem, grantItem, hasBagRoom, invAdd, invTake, itemSellValue, matchCat, parseDishKey } from './inventory';
 import { pick, rand } from './rng';
 import { clamp, hasOwn, hasTvItem, isStarred } from './validators';
 
@@ -175,6 +175,7 @@ export function spiritGroups(s: GameState): Record<string, { n: number; sum: num
 
 export function spiritFoodOptions(s: GameState, sp: Spirit): Array<{ key: string; n: number; gain: number }> {
   const fav = SPIRITS[sp.type].fav;
+  const tierRank = (k: string): number => (k.endsWith(':SS') ? 2 : k.endsWith(':S') ? 1 : 0);
   return allItems(s)
     .filter(([k]) => {
       if (isStarred(s, k)) return false;
@@ -196,6 +197,13 @@ export function spiritFoodOptions(s: GameState, sp: Spirit): Array<{ key: string
         return { key: k, n, gain: Math.round(RECIPES[parsed.id].stamina * mult) };
       }
       return { key: k, n, gain: BALANCE.SPIRIT_ENERGY.FAV_GAIN };
+    })
+    .sort((a, b) => {
+      const td = tierRank(a.key) - tierRank(b.key);
+      if (td !== 0) return td;
+      const vd = itemSellValue(a.key) - itemSellValue(b.key);
+      if (vd !== 0) return vd;
+      return a.key.localeCompare(b.key);
     });
 }
 
@@ -437,7 +445,7 @@ export function petPet(s: GameState, k: PetKind): ActionResult {
     pt.aff = clamp(pt.aff + BALANCE.P42.PET.PET_AFF, 0, 1000);
     pt.happy = clamp(pt.happy + BALANCE.P42.PET.PET_HAPPY, 0, 100);
   }
-  return { ok: true };
+  return { ok: true, gained: !alreadyLoved };
 }
 
 export function feedPet(s: GameState, k: PetKind): ActionResult {
@@ -492,14 +500,14 @@ export function putDownPet(s: GameState): ActionResult {
 export function holdPet(s: GameState, k: PetKind): ActionResult {
   if (!petOwned(s, k)) return { ok: false, reason: 'none' };
   const pt = s.p42.pets[k];
-  if (pt.heldDay === s.time.day) return { ok: true, hug: false };
+  if (pt.heldDay === s.time.day) return { ok: true, hug: false, gained: false };
   const alreadyLoved = !!pt.petted;
   pt.heldDay = s.time.day;
   if (!alreadyLoved) {
     pt.aff = clamp(pt.aff + BALANCE.P42.PET.PET_AFF, 0, 1000);
     pt.happy = clamp(pt.happy + BALANCE.P42.PET.PET_HAPPY, 0, 100);
   }
-  return { ok: true, hug: true };
+  return { ok: true, hug: true, gained: !alreadyLoved };
 }
 
 export function petGift(s: GameState, k: PetKind): string[] | null {
@@ -552,8 +560,8 @@ export function petsEndDay(s: GameState, report: DayReportEntry[], prevDay?: num
         if (!(it.startsWith('forage_') && !hasOwn(FORAGE, it.slice(7) as ForageId))) {
           grantItem(s, it, 1, { allowOverflow: true });
           recordCollectionKey(s, it, 1);
+          report.push({ key: k === 'cat' ? 'rpt_pet_cat_item' : 'rpt_dog_dig', p: { item: it } });
         }
-        report.push({ key: k === 'cat' ? 'rpt_pet_cat_item' : 'rpt_dog_dig', p: { item: it } });
       }
     }
     pt.petted = false;

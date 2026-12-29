@@ -95,6 +95,7 @@ export class SpiritSystem {
 
   sync(s: GameState): void {
     const ids = new Set(s.spirits.map(x => x.id));
+    if (this.selId !== null && !ids.has(this.selId)) this.selId = null;
     for (const [id, e] of this.ents) {
       if (!ids.has(id)) {
         e.flyTween?.stop();

@@ -601,8 +601,14 @@ export class InteractionHandler {
         return;
       }
       const area = toolArea(tool, s.tools[tool], tgt.tx, tgt.ty, scene.playerPos.faceX, scene.playerPos.faceY);
+      const spTile =
+        tool === 'hoe' && s.p42.owned.sprinkler && s.p42.sprinklerPos
+          ? [Math.floor(s.p42.sprinklerPos[0]), Math.floor(s.p42.sprinklerPos[1])]
+          : null;
       const useful = area.filter(([fx, fy]) => {
         if (!scene.map.fieldTiles.has(`${fx},${fy}`)) return false;
+        // R6B-P3-12 fix: upgraded hoe AoE must never till underneath a placed sprinkler!
+        if (spTile && fx === spTile[0] && fy === spTile[1]) return false;
         const f = getField(s, fx, fy);
         return tool === 'hoe' ? !f || !!f.crop?.wilted : !!(f && !f.watered && !f.crop?.wilted);
       });
@@ -648,11 +654,12 @@ export class InteractionHandler {
         if (r.ok) {
           this.h.audio.sfx('egg', { combo: this.nextPickupCombo() });
           const ck = `crop_${r.type}`;
+          const qty = r.bonus ? 2 : 1;
           scene.fx.spawnItemPop(tgt.tx * 16 + 8, tgt.ty * 16 + 8, ck, scene.playerPos.x, scene.playerPos.y - 6);
           if (r.where === 'chest') {
             this.h.ui.toast(t('bag_chest_moved', { item: itemName(ck) }), 'good', itemIconSrc(ck));
           } else {
-            this.h.ui.pushPickup(ck, t(`crops.${r.type}`), 1, itemIconSrc(ck));
+            this.h.ui.pushPickup(ck, t(`crops.${r.type}`), qty, itemIconSrc(ck));
           }
           this.h.after(true);
         } else if (r.reason === 'bagFull') {

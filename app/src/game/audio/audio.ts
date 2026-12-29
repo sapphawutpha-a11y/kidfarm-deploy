@@ -511,6 +511,13 @@ export class AudioManager {
         this.noiseBurst(t, 0.065, 'bandpass', 1200 * jit, 480 * jit, 0.24, 1.5);
         this.tone(240 * jit, t, 0.06, 'triangle', g, 0.22, 125 * jit, 0.005);
         break;
+      case 'bomb':
+        // R6B-P3-03: Warm synthesized mine blast (sub-bass thump + filtered rumble + pebble crackle, 0 MB PCM RAM)
+        this.tone(118 * jit, t, 0.34, 'sine', g, 0.34, 34 * jit, 0.008);
+        this.tone(76 * jit, t + 0.015, 0.28, 'triangle', g, 0.22, 28 * jit, 0.01);
+        this.noiseBurst(t, 0.36, 'lowpass', 960 * jit, 180 * jit, 0.32, 0.85);
+        this.noiseBurst(t + 0.06, 0.18, 'bandpass', 1700 * jit, 620 * jit, 0.14, 1.3);
+        break;
       case 'cook':
         this.noiseBurst(t, 0.16, 'bandpass', 2400 * jit, 1800 * jit, 0.08, 1.1);
         [67, 71, 74, 79].forEach((n, i) => this.tone(midiToHz(n), t + i * 0.075, 0.14, 'triangle', g, 0.2, undefined, 0.008));

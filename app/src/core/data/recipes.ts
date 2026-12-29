@@ -30,7 +30,7 @@ export const RECIPES: Record<string, RecipeDef> = {
   kaphrao_khai_dao:      { ing: { crop_holy_basil: 1, crop_chili: 1, egg: 1 },    stamina: 50, sell: 360, learn: 0, buff: 'speed' },
   tom_kha_gai:           { ing: { crop_lemongrass: 1, crop_chili: 1, seasoning: 1 }, stamina: 52, sell: 380, learn: 2, buff: 'luck' },
   watermelon_shake:      { ing: { crop_watermelon: 1 },                           stamina: 60, sell: 490, learn: 4, buff: 'speed' },
-  cabbage_fish_sauce:    { ing: { crop_cabbage: 1, crop_garlic: 1, seasoning: 1 }, stamina: 48, sell: 440, learn: 2, buff: 'speed' },
+  cabbage_fish_sauce:    { ing: { crop_cabbage: 1, crop_garlic: 1, seasoning: 1 }, stamina: 48, sell: 560, learn: 2, buff: 'speed' },
   strawberry_chili_salt: { ing: { crop_strawberry: 1, crop_chili: 1 },            stamina: 55, sell: 520, learn: 4, buff: 'luck' },
   ...RANCH_RECIPES,
 };

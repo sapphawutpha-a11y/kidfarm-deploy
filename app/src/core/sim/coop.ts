@@ -268,16 +268,17 @@ export function enterFestival(s: GameState, eggK: string): ActionResult {
     s.player.money += prize;
     s.stats.moneyEarned += prize;
     const g = grantItem(s, 'golden_egg', 1, { allowOverflow: true });
-    return { ok: true, win: true, where: g.where };
+    return { ok: true, win: true, where: g.where, prize };
   }
-  // P2-29 fix: return non-S egg AND allow retrying later today with an S-grade egg instead of locking the year
+  // P2-29 / R6B-P2-12 Cozy rule: return non-S egg AND allow retrying later today with an S-grade egg
   return { ok: true, win: false, grade: e.grade };
 }
 
 export function chickenFestival(s: GameState): ActionResult {
   const c = carriedChicken(s);
   if (!c) return { ok: false, reason: 'none' };
-  if (c.stage !== 'adult' || c.sick) return { ok: false, reason: c.sick ? 'sick' : 'young' };
+  // R6B-P2-10 fix: elder chickens are eligible just like Race, Arena, and Livestock contests!
+  if ((c.stage !== 'adult' && c.stage !== 'elder') || c.sick) return { ok: false, reason: c.sick ? 'sick' : 'young' };
   if (!isChickenFestDay(s)) return { ok: false, reason: 'notToday' };
   const y = calendar(s.time.day).year;
   if (s.story.yearEval[`cfest${y}`]) return { ok: false, reason: 'already' };
@@ -290,7 +291,7 @@ export function chickenFestival(s: GameState): ActionResult {
     s.stats.chickenFestWins++;
     s.stats.festivalWins++;
     c.aff = clamp(c.aff + 50, 0, 1000);
-    return { ok: true, win: true, name: c.name };
+    return { ok: true, win: true, name: c.name, prize };
   }
   return { ok: true, win: false, hearts: hearts(c), name: c.name };
 }

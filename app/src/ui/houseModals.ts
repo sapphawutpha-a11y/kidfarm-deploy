@@ -6,6 +6,7 @@ import {
   ORCHARD_TREES,
   RECIPES,
   allItems,
+  calendar,
   eat,
   fridgeExempt,
   harvestOrchard,
@@ -222,18 +223,24 @@ export class HouseModals {
     });
   }
 
-  /** Item 9 fix: Full Orchard tree modal (harvest r.qty, days left, or plant sapling via plantOrchard()). */
+  /** Item 9 / R6B-P3-11 fix: Full Orchard tree modal (winter dormancy notice, bag_chest_moved, starred saplings disabled). */
   openOrchard(idx: number): void {
     const s = this.d.getState();
     if (!s) return;
     const th = isThai();
+    const isWinter = calendar(s.time.day).season === 3;
     const slot = s.orchard[idx];
     if (slot) {
       if (slot.stage >= 2) {
         const r = harvestOrchard(s, idx);
         if (r.ok) {
           this.d.sfx('egg');
-          this.d.ui.toast(`${itemName(String(r.key ?? ''))} ×${r.qty ?? 1}`, 'good', itemIconSrc(String(r.key ?? '')));
+          const k = String(r.key ?? '');
+          if (r.where === 'chest') {
+            this.d.ui.toast(t('bag_chest_moved', { item: itemName(k) }), 'good', itemIconSrc(k));
+          } else {
+            this.d.ui.toast(`${itemName(k)} ×${r.qty ?? 1}`, 'good', itemIconSrc(k));
+          }
           this.d.afterAction();
           this.d.refreshWorld();
         } else if (r.reason === 'bagFull') {
@@ -242,11 +249,15 @@ export class HouseModals {
         }
         return;
       }
+      if (isWinter) {
+        this.d.ui.toast(t('sys.orchard_winter_dormant'), '');
+        return;
+      }
       const def = ORCHARD_TREES[slot.type];
       const left = Math.max(1, (slot.stage === 0 ? def.growDays : def.fruitDays) - slot.age);
       this.d.ui.toast(
         slot.stage >= 1
-          ? (th ? `ต้นไม้โตแล้ว ออกผลในอีก ${left} วัน` : `Mature tree — fruiting in ${left} day(s)`)
+          ? (th ? `ต้นไม้โตแล้ว ออกผลในอีก ${left} วัน` : `Mature tree, fruiting in ${left} day(s)`)
           : (th ? `ต้นไม้โตในอีก ${left} วัน` : `Ready in ${left} day(s)`),
         ''
       );
@@ -257,13 +268,15 @@ export class HouseModals {
       const def = ORCHARD_TREES[tid];
       const sapKey = `sapling_${tid}`;
       const have = s.inv[sapKey] ?? 0;
+      const locked = isStarred(s, sapKey);
       const ic = itemIconSrc(sapKey);
-      return `<div class="row">${ic ? `<img class="ic" src="${ic}" alt="">` : ''}<div class="grow"><b>${esc(itemName(sapKey))}</b><div class="sub">${th ? `โต ${def.growDays} วัน · มี ${have}` : `${def.growDays}d grow · Have ${have}`}</div></div>
-        <button type="button" class="btn small mint" data-plant="${tid}" ${have > 0 ? '' : 'disabled'}>${th ? 'ปลูก' : 'Plant'}</button></div>`;
+      return `<div class="row">${ic ? `<img class="ic" src="${ic}" alt="">` : ''}<div class="grow"><b>${esc(itemName(sapKey))}${locked ? ' ★' : ''}</b><div class="sub">${th ? `โต ${def.growDays} วัน (มี ${have})` : `${def.growDays}d grow (Have ${have})`}${locked ? (th ? ' ล็อกดาว' : ' Star-locked') : ''}</div></div>
+        <button type="button" class="btn small mint" data-plant="${tid}" ${have > 0 && !locked ? '' : 'disabled'}>${th ? 'ปลูก' : 'Plant'}</button></div>`;
     }).join('');
+    const winterNote = isWinter ? `<p class="note">${esc(t('sys.orchard_winter_dormant'))}</p>` : '';
     const p = this.d.ui.modal({
       title: th ? 'ปลูกต้นผลไม้' : 'Plant Orchard Tree',
-      body: `<p class="note">${th ? 'ซื้อกล้าไม้ได้ที่ร้านยายผา' : 'Buy saplings at Grandma Pha’s shop'}</p>${opts}`,
+      body: `${winterNote}<p class="note">${th ? 'ซื้อกล้าไม้ได้ที่ร้านยายผา' : 'Buy saplings at Grandma Pha’s shop'}</p>${opts}`,
     });
     p?.querySelectorAll<HTMLButtonElement>('[data-plant]').forEach(btn => {
       btn.addEventListener('click', () => {

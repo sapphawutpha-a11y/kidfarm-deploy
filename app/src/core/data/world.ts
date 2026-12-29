@@ -176,6 +176,7 @@ export const MATERIALS: Record<string, number> = (() => {
 
 export const EXTRA_ITEMS: ReadonlySet<string> = new Set([
   'ladder', 'food_pet', 'log', 'ribbon_gold', 'ribbon_silver', 'boat_ticket',
+  ...Object.entries(MATERIALS).filter(([, v]) => v <= 0).map(([k]) => k),
 ]);
 
 export const CRAFT_CATS = ['material', 'farm', 'luck', 'jewel'] as const;

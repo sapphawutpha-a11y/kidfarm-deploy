@@ -210,6 +210,7 @@ export class GameController {
           enterFloor(this.s, newFloor);
           noteFloor(this.s, newFloor);
           this.scene.enterMineFloor(this.s, newFloor);
+          this.ui.toast(t('sys.mine_floor', { n: newFloor }), 'good', itemIconSrc('ladder'));
           this.ui.refreshHUD();
           this.after(true);
         }
@@ -939,6 +940,9 @@ export class GameController {
     this.ui.setNotifOpen(false);
     this.ui.setSpBoxOpen(false);
     this.ui.closeToolbar();
+    // R6A-P3-12 fix: clear stale toasts when tearing down a session
+    const tb = $('#toasts');
+    if (tb) tb.innerHTML = '';
     this.scene?.stopFishingVisual();
     this.input.clear();
   }
@@ -1196,7 +1200,7 @@ export class GameController {
 
   executeQuickSlot(): void {
     const s = this.s;
-    if (!s) return;
+    if (!s || this.sprinklerMoveMode) return;
     const curTool = this.tools[this.toolIdx] ?? 'hand';
     const nextId = nextQuickTool(s, this.tools, curTool);
     const nextIdx = this.tools.indexOf(nextId);
@@ -1263,6 +1267,12 @@ export class GameController {
       this.ui.toast(t('bomb_no_rocks'), 'bad', itemIconSrc('bomb'));
       return;
     }
+    // R6B-P3-03: gentle -2 stamina cost (Cozy balance, zero HP penalty)
+    if (s.player.stamina < 2) {
+      this.audio.sfx('error');
+      this.ui.toast(t('tired'), 'bad', itemIconSrc('bomb'));
+      return;
+    }
     // R5-P2 #14 fix: enforce favorite-lock via consumeItem()
     const took = consumeItem(s, 'bomb', 1);
     if (!took.ok) {
@@ -1273,8 +1283,9 @@ export class GameController {
       );
       return;
     }
+    s.player.stamina = Math.max(0, s.player.stamina - 2);
     const hit = this.scene.blastMineRocks(cx, cy, 2);
-    this.audio.sfx('pick');
+    this.audio.sfx('bomb');
     let count = 0;
     let toChest = 0;
     let toOverflow = 0;
@@ -1290,9 +1301,9 @@ export class GameController {
     }
     const th = isThai();
     const extraNote = toOverflow > 0
-      ? (th ? ` · เก็บสำรอง ${toOverflow}` : ` · ${toOverflow} to overflow`)
+      ? (th ? ` เก็บสำรอง ${toOverflow}` : ` (${toOverflow} to overflow)`)
       : toChest > 0
-        ? (th ? ` · ย้ายเข้าหีบ ${toChest}` : ` · ${toChest} to chest`)
+        ? (th ? ` ย้ายเข้าหีบ ${toChest}` : ` (${toChest} to chest)`)
         : '';
     this.ui.toast(
       (th ? `ระเบิดหิน ${hit.length} ก้อน (ได้แร่ ×${count})` : `Blasted ${hit.length} rocks (+${count} ores)`) + extraNote,

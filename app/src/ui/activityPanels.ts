@@ -502,7 +502,7 @@ export class ActivityPanels {
         case 'rpt_spouse_feed': {
           const r: MrRow = {
             ic: feedIc,
-            text: th ? `${safeNpcName(p.npc)} เติมอาหารไก่ให้แล้ว` : `${safeNpcName(p.npc)} filled the chicken trough`,
+            text: t('rpt_spouse_feed', { npc: safeNpcName(p.npc) }),
             tone: 'good',
           };
           villageRows.push(r);
@@ -1608,11 +1608,8 @@ export class ActivityPanels {
           ? RACE_TIERS.map(
               (tier, i) => {
                 const tierNames: Record<string, [string, string]> = {
-                  local: ['ระดับหมู่บ้าน', 'Local Cup'],
                   village: ['ระดับหมู่บ้าน', 'Village Cup'],
                   district: ['ระดับอำเภอ', 'District Cup'],
-                  provincial: ['ระดับจังหวัด', 'Provincial Cup'],
-                  national: ['ระดับประเทศ', 'National Cup'],
                   royal: ['ระดับหลวง', 'Royal Cup'],
                 };
                 const tLbl = tierNames[tier.id] ? (th ? tierNames[tier.id][0] : tierNames[tier.id][1]) : tier.id.toUpperCase();
@@ -1680,12 +1677,12 @@ export class ActivityPanels {
       const guardedClose = closeBtn.cloneNode(true) as HTMLButtonElement;
       closeBtn.replaceWith(guardedClose);
       guardedClose.addEventListener('click', () => {
-        if (finished) { this.ui.closeModal(); return; }
+        if (finished) { this.ui.closeModal(true); return; }
         p?.querySelector('#rpExitWarn')?.classList.remove('hidden');
       });
     }
     p?.querySelector('#rpStay')?.addEventListener('click', () => p.querySelector('#rpExitWarn')?.classList.add('hidden'));
-    p?.querySelector('#rpConfirmExit')?.addEventListener('click', () => this.ui.closeModal());
+    p?.querySelector('#rpConfirmExit')?.addEventListener('click', () => this.ui.closeModal(true));
     p?.querySelector('#rpBoost')?.addEventListener('click', () => { boost = Math.min(8, boost + 2.2); this.act.sfx('ui'); });
 
     this.stopTimers();
@@ -1857,7 +1854,7 @@ export class ActivityPanels {
       });
     }
     p?.querySelector('#arStay')?.addEventListener('click', () => p.querySelector('#arExitWarn')?.classList.add('hidden'));
-    p?.querySelector('#arConfirmExit')?.addEventListener('click', () => this.ui.closeModal());
+    p?.querySelector('#arConfirmExit')?.addEventListener('click', () => this.ui.closeModal(true));
     p?.querySelectorAll<HTMLButtonElement>('[data-mv]').forEach(btn => {
       btn.addEventListener('click', () => {
         const mv = btn.dataset.mv as 'peck' | 'wing' | 'guard' | 'special';

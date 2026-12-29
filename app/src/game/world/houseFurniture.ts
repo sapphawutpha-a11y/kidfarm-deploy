@@ -151,7 +151,8 @@ export function canPlaceSprinklerAt(
   if (map.doors[`${tx},${ty - 1}`]) return false;
   const inter = map.interact[k];
   if (inter && inter.type !== 'sprinkler') return false;
-  if (s.fields[k]?.crop) return false;
+  // R6B-P3-12 fix: disallow placing sprinkler on crops OR already-tilled soil (any FieldTile entry)
+  if (s.fields[k]) return false;
   const isSelf = !!ignoreTile && ignoreTile[0] === tx && ignoreTile[1] === ty;
   if (!isSelf && map.solid[ty]?.[tx]) return false;
   return true;

@@ -63,7 +63,7 @@ export function devRun(s: GameState, line: string): DevRunResult {
     case 'money': {
       const n = num(a, NaN);
       if (!Number.isFinite(n)) return fail('money <n>');
-      s.player.money = Math.max(0, s.player.money + n);
+      s.player.money = clamp(s.player.money + n, 0, 9_999_999);
       return done(`money = ${s.player.money}`);
     }
     case 'item': {

@@ -56,13 +56,13 @@ import { setLang } from '../../src/i18n';
 const fresh = (seed = 42) => newGame({ seed, name: 'Test', gender: 'f', lang: 'th' });
 
 describe('Phase 4.36 QA Regressions (Core)', () => {
-  it('#2: bicycle speed multiplier is 1.85x (faster than 1.58x sprint)', () => {
-    expect(BALANCE.BIKE_SPEED_MULT).toBe(1.85);
+  it('#2: bicycle speed multiplier is 2.2x (faster than 1.58x sprint and full-buff sprinting)', () => {
+    expect(BALANCE.BIKE_SPEED_MULT).toBe(2.2);
     const walk = BALANCE.PLAYER_WALK_SPEED;
     const sprint = walk * (1 + BALANCE.SPRINT_SPEED_BONUS);
     const bike = walk * BALANCE.BIKE_SPEED_MULT;
     expect(bike).toBeGreaterThan(sprint);
-    expect(bike).toBeCloseTo(133.2, 1);
+    expect(bike).toBeCloseTo(158.4, 1);
   });
 
   it('#3 & #13: chestPut / chestTake reject NaN, Infinity, 0, negative, and decimals', () => {

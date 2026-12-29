@@ -534,7 +534,16 @@ export function buildWorldMap(): WorldMap {
     if (prof) {
       for (const [dx, dy] of prof.blockedFixtures) {
         solid[y0 + dy][x0 + dx] = true;
-        act([[x0 + dx, y0 + dy]], { type: 'shopInspect', room: roomName });
+      }
+      for (const [dx, dy] of prof.blockedFixtures) {
+        const fx = x0 + dx;
+        const fy = y0 + dy;
+        const hasWalkableNeighbor = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([ox, oy]) => {
+          const nx = fx + ox;
+          const ny = fy + oy;
+          return nx >= 0 && ny >= 0 && nx < W && ny < H && !solid[ny][nx] && !npcOnly[ny][nx];
+        });
+        if (hasWalkableNeighbor) act([[fx, fy]], { type: 'shopInspect', room: roomName });
       }
       const [ix, iy] = prof.inspectOffset;
       act([[x0 + ix, y0 + iy]], { type: 'shopInspect', room: roomName });
@@ -559,7 +568,7 @@ export function buildWorldMap(): WorldMap {
   buildStdShop('restaurant', 31, 57, { type: 'npcCounter', npc: 'cook' },   [36, 18]);
   buildStdShop('tent',       46, 57, { type: 'npcCounter', npc: 'teller' }, [42, 18]);
 
-  room(67, 42, 78, 51);
+  room(67, 42, 78, 50);
   open(68, 46, 77, 49);
   solid[45][75] = false;
   act([[69, 45], [70, 45], [71, 45], [72, 45], [73, 45], [74, 45]], { type: 'barnTrough' });
@@ -645,7 +654,7 @@ export function buildWorldMap(): WorldMap {
     restaurant: { x0: 31, y0: 57, x1: 42, y1: 65 },
     tent: { x0: 46, y0: 57, x1: 57, y1: 65 },
     hut: { x0: 61, y0: 57, x1: 72, y1: 65 },
-    barn: { x0: 67, y0: 42, x1: 78, y1: 51 },
+    barn: { x0: 67, y0: 42, x1: 78, y1: 50 },
     carpenter: { x0: 1, y0: 69, x1: 12, y1: 77 },
     rancher: { x0: 16, y0: 69, x1: 27, y1: 77 },
   };

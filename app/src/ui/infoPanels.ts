@@ -320,9 +320,21 @@ export class InfoPanels {
       this.d.afterAction();
       this.openStatus('spirits');
     }));
-    p?.querySelectorAll<HTMLButtonElement>('[data-pp]').forEach(b => b.addEventListener('click', () => { const r = petPet(s, b.dataset.pp as PetKind); this.d.ui.toast(r.ok ? (th ? 'ลูบแล้ว!' : 'Petted!') : this.d.reasonText(r.reason), r.ok ? 'good' : 'bad', itemIconSrc(`pet_${b.dataset.pp}`)); this.d.afterAction(); this.openStatus('animals'); }));
+    p?.querySelectorAll<HTMLButtonElement>('[data-pp]').forEach(b => b.addEventListener('click', () => {
+      const r = petPet(s, b.dataset.pp as PetKind);
+      const msg = !r.ok ? this.d.reasonText(r.reason) : r.gained === false ? t('sys.pet_already_loved') : (th ? 'ลูบแล้ว!' : 'Petted!');
+      this.d.ui.toast(msg, !r.ok ? 'bad' : r.gained === false ? '' : 'good', itemIconSrc(`pet_${b.dataset.pp}`));
+      this.d.afterAction();
+      this.openStatus('animals');
+    }));
     p?.querySelectorAll<HTMLButtonElement>('[data-pf]').forEach(b => b.addEventListener('click', () => { const r = feedPet(s, b.dataset.pf as PetKind); this.d.ui.toast(r.ok ? (th ? 'ให้อาหารแล้ว!' : 'Fed!') : this.d.reasonText(r.reason), r.ok ? 'good' : 'bad', itemIconSrc(`pet_${b.dataset.pf}`)); this.d.afterAction(); this.openStatus('animals'); }));
-    p?.querySelectorAll<HTMLButtonElement>('[data-ph]').forEach(b => b.addEventListener('click', () => { const r = holdPet(s, b.dataset.ph as PetKind); this.d.ui.toast(r.ok ? (th ? 'อุ้มแล้ว!' : 'Holding!') : this.d.reasonText(r.reason), r.ok ? 'good' : 'bad', itemIconSrc(`pet_${b.dataset.ph}`)); this.d.afterAction(); this.openStatus('animals'); }));
+    p?.querySelectorAll<HTMLButtonElement>('[data-ph]').forEach(b => b.addEventListener('click', () => {
+      const r = holdPet(s, b.dataset.ph as PetKind);
+      const msg = !r.ok ? this.d.reasonText(r.reason) : r.gained === false ? t('sys.pet_already_loved') : (th ? 'อุ้มแล้ว!' : 'Holding!');
+      this.d.ui.toast(msg, !r.ok ? 'bad' : r.gained === false ? '' : 'good', itemIconSrc(`pet_${b.dataset.ph}`));
+      this.d.afterAction();
+      this.openStatus('animals');
+    }));
   }
 
   openQuests(): void {

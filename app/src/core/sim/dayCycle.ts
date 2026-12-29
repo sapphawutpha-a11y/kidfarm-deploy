@@ -66,19 +66,22 @@ export interface TickResult {
 export function tick(s: GameState, minutes: number): TickResult {
   const events: SimTransientEvents = { carpDone: [], spiritGrew: [], jobLog: [] };
   if (!Number.isFinite(minutes) || minutes <= 0) return { passout: false, events };
-  const from = s.time.min % 1440;
-  s.time.min += minutes;
+  // R6A-P2-10 fix: clamp effective delta to DAY_END_MIN so huge midnight steps never wrap into 09:00 for free carpenter work!
+  const remainingToday = Math.max(0, BALANCE.DAY_END_MIN - s.time.min);
+  const effMinutes = Math.min(minutes, remainingToday);
+  const from = s.time.min;
+  s.time.min += effMinutes;
   const passout = s.time.min >= BALANCE.DAY_END_MIN;
   if (passout) s.time.min = BALANCE.DAY_END_MIN;
 
   // Spirit auto-jobs (every 30 in-game minutes)
-  if (s.spirits.length) {
-    events.jobLog = jobsTick(s, minutes, events.spiritGrew);
+  if (s.spirits.length && effMinutes > 0) {
+    events.jobLog = jobsTick(s, effMinutes, events.spiritGrew);
   }
 
   // Carpenter job progress during working hours (Tuesday off, unified with NPCS.carpenter.holiday)
-  if (s.p43.job) {
-    const done = progressCarpJob(s, carpWorkMinutes(s, from, from + minutes));
+  if (s.p43.job && effMinutes > 0) {
+    const done = progressCarpJob(s, carpWorkMinutes(s, from, from + effMinutes));
     if (done) events.carpDone.push(done);
   }
 
@@ -157,27 +160,10 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
   const hens = alive.filter(c => c.sex === 'hen').length;
   const nestCap = Math.max(hens, 1);
 
-  // Dog bonus for chickens (applied BEFORE daily survival check so +3 HP can save low-HP chickens)
-  if (s.p3.pets.dog && alive.length > 0) {
-    for (const c of alive) {
-      if (!c.sick) {
-        c.aff = clamp(c.aff + 3, 0, 1000);
-        c.health = clamp(c.health + 3, 0, 100);
-      }
-    }
-    report.push({ key: 'rpt_pet_dog', p: {} });
-  }
-
+  const hasDogBonus = !!(s.p3.pets.dog && alive.length > 0);
+  if (hasDogBonus) report.push({ key: 'rpt_pet_dog', p: {} });
   // Phase 5 (v6.0.0): Golden chicken legendary aura gently lifts coop-mates' morale & health each morning
-  const hasGoldenAura = alive.some(c => c.breed === 'golden' && !c.sick);
-  if (hasGoldenAura && alive.length > 1) {
-    for (const c of alive) {
-      if (c.breed !== 'golden' && !c.sick) {
-        c.aff = clamp(c.aff + 10, 0, 1000);
-        c.health = clamp(c.health + 5, 0, 100);
-      }
-    }
-  }
+  const hasGoldenAura = alive.length > 1 && alive.some(c => c.breed === 'golden' && !c.sick);
 
   for (const c of alive) {
     const b = BREEDS[c.breed];
@@ -212,6 +198,15 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
     if (c.sick) {
       c.health += HEALTH.SICK;
       c.aff += AFF.SICK;
+    }
+    // R6A-P3-09: apply Dog (+3 HP) & Golden aura (+5 HP) AFTER decay and BEFORE survival check so full-HP chickens don't clip and lose the buffer
+    if (hasDogBonus && !c.sick) {
+      c.aff += 3;
+      c.health += 3;
+    }
+    if (hasGoldenAura && c.breed !== 'golden' && !c.sick) {
+      c.aff += 10;
+      c.health += 5;
     }
     c.health = clamp(Math.round(c.health), 0, 100);
     c.aff = clamp(Math.round(c.aff), 0, 1000);

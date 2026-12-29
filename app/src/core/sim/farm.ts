@@ -82,6 +82,7 @@ export function harvest(s: GameState, x: number, y: number): ActionResult {
   let bonus = false;
   if (hasTvItem(s, 'scarecrow') && rand(s) < 0.15) {
     grantItem(s, key, 1, { allowOverflow: true });
+    recordCollectionKey(s, key, 1);
     bonus = true;
   }
   if (def.regrow) {

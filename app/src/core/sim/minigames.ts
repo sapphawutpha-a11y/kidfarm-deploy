@@ -131,23 +131,31 @@ export function enterContest(s: GameState, animal: LivestockAnimal): ActionResul
   // P2-28 fix: transparent deterministic baseline (no hidden RNG failure when meeting Gold hearts + health)
   // and enforce minimum health (>= 50%) for Silver too
   const score = h * 10 + animal.health * 0.3 + Math.max(0, s.luck.today || 0) * 2;
-  const win = h >= C.MIN_HEARTS && animal.health >= C.MIN_HEALTH && score >= 90;
+  // R6B-P3-18 fix: make gold score threshold meaningful (>= 102 separates top 8-heart / lucky healthy animals from 7-heart silver)
+  const win = h >= C.MIN_HEARTS && animal.health >= C.MIN_HEALTH && score >= 102;
   const second = !win && h >= 5 && animal.health >= 50;
-  s.p42.contest[key] = win ? 'gold' : second ? 'silver' : 'lose';
+  const result = win ? 'gold' : second ? 'silver' : 'lose';
+  // R6B-P2-12 Cozy rule: only lock the year on medal win (gold/silver) so player can retry another animal on loss!
+  if (win || second) {
+    s.p42.contest[key] = result;
+  }
+  // R6B-P1-04 fix: apply prestige_festival (+10%) prize bonus AND increment stats.festivalWins on win!
+  const festMult = s.p50?.prestige?.prestige_festival ? 1 + BALANCE.PRESTIGE_BONUS.FESTIVAL_AFF_MULT : 1;
   let prize = 0;
   if (win) {
-    prize = C.PRIZE;
+    prize = Math.round(C.PRIZE * festMult);
     s.player.money += prize;
     s.stats.moneyEarned += prize;
+    s.stats.festivalWins++;
     grantItem(s, 'ribbon_gold', 1, { allowOverflow: true });
     animal.gradeBonus = Math.min(3, (animal.gradeBonus ?? 0) + 1);
   } else if (second) {
-    prize = Math.round(C.PRIZE / 3);
+    prize = Math.round((C.PRIZE / 3) * festMult);
     s.player.money += prize;
     s.stats.moneyEarned += prize;
     grantItem(s, 'ribbon_silver', 1, { allowOverflow: true });
   }
-  return { ok: true, result: s.p42.contest[key], name: animal.name, prize };
+  return { ok: true, result, name: animal.name, prize };
 }
 
 // ---------- Chicken Race ----------

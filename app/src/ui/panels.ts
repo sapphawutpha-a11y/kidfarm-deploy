@@ -220,7 +220,7 @@ export class PanelRenderer {
       full: ['พลังงานและความสุขเต็มแล้ว', 'Already at full energy & happiness'],
       young: ['ยังโตไม่เต็มวัย', 'Not fully grown yet'],
       elder: ['สัตว์วัยชราไม่สามารถผสมพันธุ์ได้', 'Elder animals cannot breed'],
-      sick: ['สัตว์กำลังป่วย ต้องป้อนยาก่อน', 'Animal is sick — give medicine first'],
+      sick: ['สัตว์กำลังป่วย ต้องป้อนยาก่อน', 'Animal is sick, give medicine first'],
       notFood: ['อาหารชนิดนี้ภูติไม่กิน', 'Spirit cannot eat this item'],
       gone: ['รายการนี้ไม่อยู่แล้ว', 'Item is no longer available'],
       notFav: ['ภูติไม่ได้ชอบสิ่งนี้เป็นพิเศษ', 'Not a favorite item'],
@@ -244,6 +244,7 @@ export class PanelRenderer {
       ore: 'need_ore',
       max: 'max_lv',
       already: 'already_today',
+      today: 'p42.ladder_err.today',
       clean: 'already_clean',
     };
     return t(map[reason ?? ''] ?? 'cant_here');
@@ -611,9 +612,10 @@ export class PanelRenderer {
       : '';
 
     const npcDef = id === 'pha' ? null : NPCS[id as NpcId];
+    const ringStarred = isStarred(s, 'ring');
     const proposeHtml =
       npcDef?.marry && !s.spouse && !s.wedding && (s.inv.ring ?? 0) > 0
-        ? `<button type="button" class="btn gold npc-svc-btn" data-a="propose">${itemIconSrc('ring') ? `<img class="btn-ic" src="${itemIconSrc('ring')}" alt="">` : ''}${esc(t('propose'))}</button>`
+        ? `<button type="button" class="btn gold npc-svc-btn" data-a="propose"${ringStarred ? ` disabled title="${esc(t('starred_blocked'))}"` : ''}>${itemIconSrc('ring') ? `<img class="btn-ic" src="${itemIconSrc('ring')}" alt="">` : ''}${esc(t('propose'))}${ringStarred ? ` (${th ? 'ล็อกดาว' : 'Starred'})` : ''}</button>`
         : '';
 
     const giftCount = Object.entries(s.inv)
@@ -757,9 +759,10 @@ export class PanelRenderer {
             this.ui.toast(this.reasonText(r.reason), 'bad');
           } else if (r.win) {
             this.act.sfx?.('win');
-            say([th ? `${String(r.name)} ชนะเลิศประกวดไก่! +${BALANCE.CHICKEN_FEST_PRIZE.toLocaleString()} บาท!` : `${String(r.name)} won the Chicken Festival! +${BALANCE.CHICKEN_FEST_PRIZE.toLocaleString()} THB!`]);
+            const wonPrize = Number(r.prize ?? BALANCE.CHICKEN_FEST_PRIZE).toLocaleString();
+            say([th ? `${String(r.name)} ชนะเลิศประกวดไก่! ได้รับรางวัล ${wonPrize} บาท!` : `${String(r.name)} won the Chicken Festival! +${wonPrize} THB!`]);
           } else {
-            say([th ? `${String(r.name)} ยังไม่ชนะ (♥${String(r.hearts ?? 0)}) ปีหน้าสู้ใหม่นะ!` : `${String(r.name)} did not win (♥${String(r.hearts ?? 0)}).`]);
+            say([th ? `${String(r.name)} ยังไม่ชนะ (${String(r.hearts ?? 0)} หัวใจ) วันนี้ลองพาตัวอื่นมาแข่งใหม่ได้นะ!` : `${String(r.name)} did not win (${String(r.hearts ?? 0)} hearts). You can try another chicken today!`]);
           }
           this.act.afterAction();
         } else if (a === 'contest') {

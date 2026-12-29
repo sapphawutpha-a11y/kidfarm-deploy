@@ -20,7 +20,7 @@ export const BALANCE = {
   // Movement (Bug #2 fix: flat 1.85x ONLY while riding bicycle)
   PLAYER_WALK_SPEED: 72,
   SPRINT_SPEED_BONUS: 0.58,     // sprint = 1.58x (113.76 px/s)
-  BIKE_SPEED_MULT: 1.85,        // riding bike = 1.85x (133.20 px/s)
+  BIKE_SPEED_MULT: 2.20,        // riding bike = 2.20x (158.40 px/s; faster than full-buff sprinting & stacks with speed dish)
 
   // Coop & chickens
   COOP_CAPACITY: 8,

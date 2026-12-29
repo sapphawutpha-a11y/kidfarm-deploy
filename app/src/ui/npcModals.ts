@@ -23,6 +23,7 @@ import {
   holdPet,
   inQuarrel,
   invCount,
+  isChickenFestDay,
   isStarred,
   matchCat,
   petOwned,
@@ -86,9 +87,16 @@ export class NpcModals {
         }
         if (r.win) {
           this.d.sfx('win');
-          this.d.ui.dialog([th ? `ชนะเลิศประกวดไข่! ได้รับรางวัล ${BALANCE.FESTIVAL_PRIZE.toLocaleString()} บาท + ไข่ทองคำ!` : `Won the Egg Festival! +${BALANCE.FESTIVAL_PRIZE.toLocaleString()} THB + Golden Egg!`], { portrait: this.d.npcAva('pha'), name: t('npc.pha') });
+          const wonPrize = Number(r.prize ?? BALANCE.FESTIVAL_PRIZE).toLocaleString();
+          this.d.ui.dialog(
+            [th ? `ชนะเลิศประกวดไข่! ได้รับรางวัล ${wonPrize} บาท และไข่ทองคำ!` : `Won the Egg Festival! +${wonPrize} THB and a Golden Egg!`],
+            { portrait: this.d.npcAva('pha'), name: t('npc.pha') }
+          );
         } else {
-          this.d.ui.dialog([th ? `ขอบคุณที่ร่วมประกวด (เกรด ${String(r.grade ?? 'C')}) ปีหน้าลองส่งเกรด S ดูนะ` : `Thanks for entering (Grade ${String(r.grade ?? 'C')}). Try Grade S next year!`], { portrait: this.d.npcAva('pha'), name: t('npc.pha') });
+          this.d.ui.dialog(
+            [th ? `เกรด ${String(r.grade ?? 'C')} ยังไม่ชนะเลิศนะ วันนี้ลองส่งไข่เกรด S มาลุ้นใหม่ได้อีก!` : `Grade ${String(r.grade ?? 'C')} did not win yet. You can try again today with a Grade S egg!`],
+            { portrait: this.d.npcAva('pha'), name: t('npc.pha') }
+          );
         }
         this.d.afterAction();
       })
@@ -100,11 +108,17 @@ export class NpcModals {
     const s = this.d.getState();
     if (!s) return;
     const th = isThai();
+    // R6B-P3-17 fix: only show Chicken Contest entry button on actual Chicken Festival day!
+    const canEnterFest = isChickenFestDay(s);
     const p = this.d.ui.modal({
       title: t('npc.pha'),
-      body: `<p class="note">${th ? 'คุณกำลังอุ้มไก่อยู่ เลือกว่าจะส่งประกวดหรือขายให้ยายผา' : 'You are carrying a chicken.'}</p>
+      body: `<p class="note">${
+        canEnterFest
+          ? (th ? 'กำลังอุ้มไก่อยู่ เลือกว่าจะส่งประกวดหรือขายให้ยายผา' : 'You are carrying a chicken. Enter the contest or sell it to Grandma Pha.')
+          : (th ? 'กำลังอุ้มไก่อยู่ ต้องการขายไก่ตัวนี้ให้ยายผาไหม' : 'You are carrying a chicken. Would you like to sell it to Grandma Pha?')
+      }</p>
         <div class="btnrow">
-          <button type="button" class="btn gold" id="cpFest">${esc(t('p42.fest_chicken'))}</button>
+          ${canEnterFest ? `<button type="button" class="btn gold" id="cpFest">${esc(t('p42.fest_chicken'))}</button>` : ''}
           <button type="button" class="btn pink" id="cpSell">${th ? 'ขายไก่ตัวนี้' : 'Sell Carried Chicken'}</button>
         </div>`,
     });
@@ -114,9 +128,10 @@ export class NpcModals {
       if (!r.ok) this.d.ui.toast(this.d.reasonText(r.reason), 'bad');
       else if (r.win) {
         this.d.sfx('win');
-        this.d.ui.dialog([th ? `${String(r.name)} ชนะเลิศประกวดไก่! +${BALANCE.CHICKEN_FEST_PRIZE.toLocaleString()} บาท!` : `${String(r.name)} won the Chicken Festival! +${BALANCE.CHICKEN_FEST_PRIZE.toLocaleString()} THB!`], { portrait: this.d.npcAva('pha'), name: t('npc.pha') });
+        const wonPrize = Number(r.prize ?? BALANCE.CHICKEN_FEST_PRIZE).toLocaleString();
+        this.d.ui.dialog([th ? `${String(r.name)} ชนะเลิศประกวดไก่! ได้รับรางวัล ${wonPrize} บาท!` : `${String(r.name)} won the Chicken Festival! +${wonPrize} THB!`], { portrait: this.d.npcAva('pha'), name: t('npc.pha') });
       } else {
-        this.d.ui.dialog([th ? `${String(r.name)} ยังไม่ชนะ (♥${String(r.hearts ?? 0)}) ปีหน้าสู้ใหม่นะ!` : `${String(r.name)} did not win (♥${String(r.hearts ?? 0)}).`], { portrait: this.d.npcAva('pha'), name: t('npc.pha') });
+        this.d.ui.dialog([th ? `${String(r.name)} ยังไม่ชนะ (${String(r.hearts ?? 0)} หัวใจ) วันนี้ลองพาตัวอื่นมาแข่งใหม่ได้นะ!` : `${String(r.name)} did not win (${String(r.hearts ?? 0)} hearts). You can try another chicken today!`], { portrait: this.d.npcAva('pha'), name: t('npc.pha') });
       }
       this.d.afterAction();
     });

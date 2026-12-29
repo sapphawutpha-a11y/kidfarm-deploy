@@ -27,6 +27,7 @@ import {
   hasPrivateBoat,
   liftOptions,
   mineGen,
+  playerBikeSpeedMult,
   playerWalkSpeedMult,
   readyMachineItems,
   type GameState,
@@ -778,6 +779,8 @@ export class WorldScene extends Phaser.Scene {
   toggleBike(): boolean {
     const s = this.hooks?.getState();
     if (!s || !s.p42.owned.bicycle) return false;
+    // R5-P2-05 fix: block parked-bike clicks, Action button, and B key while placing sprinkler!
+    if (this.hooks?.isSprinklerMoveMode?.()) return false;
     if (this.room !== 'out') {
       this.ridingBike = false;
       this.hooks?.onToast(t('p422.bike_out_only'), 'bad');
@@ -1057,7 +1060,9 @@ export class WorldScene extends Phaser.Scene {
         .setDepth(chest.y * TS + 14)
         .setInteractive({ useHandCursor: true });
       this.mineChest.on('pointerdown', () => {
-        if (this.room === 'mine' && !this.hooks?.isBlockingUI()) this.claimMineChest();
+        if (this.room !== 'mine' || this.hooks?.isBlockingUI() || !this.mineChest) return;
+        if (Math.hypot(this.playerPos.x - this.mineChest.x, this.playerPos.y - this.mineChest.y) > 38) return;
+        this.claimMineChest();
       });
       this.mineChestLabel = this.add
         .text(chest.x * TS + 8, chest.y * TS - 2, '💎', { fontSize: '6px', resolution: 4 })
@@ -1075,7 +1080,9 @@ export class WorldScene extends Phaser.Scene {
         .setDepth(44 * TS - 1)
         .setInteractive({ useHandCursor: true });
       this.mineLiftProp.on('pointerdown', () => {
-        if (this.room === 'mine' && !this.hooks?.isBlockingUI()) this.hooks?.onMineLiftPrompt?.();
+        if (this.room !== 'mine' || this.hooks?.isBlockingUI() || !this.mineLiftProp) return;
+        if (Math.hypot(this.playerPos.x - this.mineLiftProp.x, this.playerPos.y - this.mineLiftProp.y) > 38) return;
+        this.hooks?.onMineLiftPrompt?.();
       });
     }
   }
@@ -1245,7 +1252,7 @@ export class WorldScene extends Phaser.Scene {
     if (room === 'mine') {
       const targetFloor = opts?.floor ?? 1;
       this.enterMineFloor(s, targetFloor);
-      if (targetFloor === 1 && liftOptions(s).length > 0 && prevRoom !== 'mine') {
+      if (targetFloor === 1 && s.p42.checkpoints.length > 0 && prevRoom !== 'mine') {
         window.setTimeout(() => {
           if (this.room === 'mine' && this.mineFloor === 1) this.hooks?.onMineLiftPrompt?.();
         }, 420);
@@ -1298,13 +1305,15 @@ export class WorldScene extends Phaser.Scene {
         return { ok: false, reason: st.state };
       }
       if (!this.npcs.isShopkeeperOnDuty(room)) {
+        // R1-CARP-ONSITE fix: when Carpenter is actively building on the farm, tell the player he's on site instead of "commuting to open"!
+        const carpOnSite = room === 'carpenter' && !!(s.p43?.job && s.p43.job.minLeft > 0);
         const now = performance.now();
         if (now - this.lastDoorToastMs > 2200) {
           this.lastDoorToastMs = now;
           this.hooks?.onSfx('error');
-          this.hooks?.onToast(this.shopWaitingToast(st.npcId), 'bad');
+          this.hooks?.onToast(carpOnSite ? t('sys.carpenter_onsite') : this.shopWaitingToast(st.npcId), 'bad');
         }
-        return { ok: false, reason: 'npc_commuting' };
+        return { ok: false, reason: carpOnSite ? 'carpenter_onsite' : 'npc_commuting' };
       }
     }
     const doorEntry = Object.values(this.map.doors).find(d => d.room === room);
@@ -1930,6 +1939,22 @@ export class WorldScene extends Phaser.Scene {
     }
     if (obj) return { ...base, type: 'obj', obj };
 
+    // R6A-P3-13: inside shop rooms, allow talking across the counter when standing off-center or facing sideways along the counter aisle
+    if (SHOP_ROOMS.has(this.room)) {
+      const ptx = Math.floor(feetX / TS);
+      const pty = Math.floor(feetY / TS);
+      const isCounterObj = (o: InteractObj | undefined): o is InteractObj =>
+        !!o && (o.type === 'counter' || o.type === 'npcCounter' || o.type === 'carpenter' || o.type === 'rancher');
+      for (const ox of [0, -1, 1]) {
+        const cx = ptx + ox;
+        const cy = pty - 1;
+        const cObj = this.map.interact[`${cx},${cy}`];
+        if (isCounterObj(cObj)) {
+          return { ...base, tx: cx, ty: cy, px: cx * TS + 8, py: cy * TS + 8, type: 'obj', obj: cObj };
+        }
+      }
+    }
+
     if (this.room === 'out' && this.map.fieldTiles.has(`${tx},${ty}`)) {
       return { ...base, type: 'field' };
     }
@@ -1985,11 +2010,11 @@ export class WorldScene extends Phaser.Scene {
         this.playerPos.flipX = false;
       }
 
-      // Bug #2 fix: flat 1.85x ONLY while actively riding bicycle outdoors (never stacks with sprint!)
+      // R6A-P3-11: bicycle base 2.20x (158.4 px/s) beats full-buff sprinting and stacks with active speed dish (+12%), never stacks with foot sprint
       const targetSprint = !this.ridingBike && this.hooks.isSprinting() ? 1 : 0;
       this.sprintBlend += (targetSprint - this.sprintBlend) * Math.min(1, dt * 8);
       const speedMult = this.ridingBike
-        ? BALANCE.BIKE_SPEED_MULT
+        ? playerBikeSpeedMult(s)
         : (1 + this.sprintBlend * SPRINT_BOOST) * playerWalkSpeedMult(s, this.room);
       const step = BASE_SPEED * speedMult * mag * dt;
 

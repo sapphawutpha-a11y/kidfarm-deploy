@@ -185,6 +185,11 @@ export function playerWalkSpeedMult(s: GameState, room: string): number {
   return mult;
 }
 
+/** Bicycle speed multiplier (base 2.20x = 158.4 px/s) that also stacks with active food 'speed' buff (+12%). */
+export function playerBikeSpeedMult(s: GameState): number {
+  return BALANCE.BIKE_SPEED_MULT * (activeFoodBuff(s) === 'speed' ? 1.12 : 1);
+}
+
 /**
  * Phase 5 (v6.0.0) Weekly Village Social Gatherings (post-shop-hours, fair weather):
  *  - Friday 18:00-20:30: Evening supper circle outside Maprang's Kitchen

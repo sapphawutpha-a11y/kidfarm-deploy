@@ -234,6 +234,7 @@ export function shipItem(s: GameState, key: string, n: number = 1): boolean {
   const qty = parsePositiveInt(n);
   if (qty === null) return false;
   if (isStarred(s, key)) return false;
+  if (itemSellValue(key) <= 0) return false;
   if (!invTake(s, key, qty)) return false;
   s.ship[key] = (s.ship[key] ?? 0) + qty;
   return true;
