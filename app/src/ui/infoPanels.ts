@@ -612,11 +612,11 @@ export class InfoPanels {
     this.d.ui.modal({ title: t('p42.cal_title'), body, wide: true });
   }
 
-  /** Redesigned 2-tab Tools modal (เลือกใช้ | จัดชุดสลับ — 1..9 customizable quick-swap items). */
-  openToolsPanel(initialTab: 'act' | 'slot' = 'act'): void {
+  /** Single-page Tools & Quick-Swap modal (no tabs; top ON/OFF Edit Swap toggle). */
+  openToolsPanel(initialMode: 'act' | 'slot' = 'act'): void {
     const s = this.d.getState();
     if (!s) return;
-    let tab: 'act' | 'slot' = initialTab;
+    let editMode = initialMode === 'slot';
     const render = () => {
       const th = isThai();
       const tools = this.d.getTools();
@@ -624,6 +624,7 @@ export class InfoPanels {
       const curTool = tools[curIdx] ?? 'hand';
       const seedType = this.d.getSeedType();
       const quickList = resolveQuickTools(s, tools);
+      const quickSet = new Set(quickList);
 
       const labelOf = (id: string): string =>
         id === 'hand' ? (th ? 'ลูบ' : 'Pet') : id === 'hold' ? (th ? 'อุ้ม' : 'Hold') : t(`tools.${id}`);
@@ -641,18 +642,79 @@ export class InfoPanels {
         return itemIconSrc(`tool_${id}`) || itemIconSrc(id);
       };
 
-      const renderToolCard = (id: string, opts: { active?: boolean; badge?: string; mode: 'equip' | 'toggle' }): string => {
+      const renderToolCard = (id: string): string => {
         const ic = iconFor(id);
         const n = countOf(id);
-        const cls = `tc422${opts.active ? ' on' : ''}${n === 0 ? ' empty' : ''}${opts.badge ? ' pinned' : ''}`;
-        const attr = opts.mode === 'equip' ? `data-equip="${esc(id)}"` : `data-pin="${esc(id)}"`;
+        const pos = quickList.indexOf(id);
+        const inQuick = pos >= 0;
+        const isCurrent = id === curTool;
+        const cls = editMode
+          ? `tc422${inQuick ? ' pinned on' : ' unpinned'}${n === 0 ? ' empty' : ''}`
+          : `tc422${isCurrent ? ' on' : ''}${inQuick ? ' pinned' : ''}${n === 0 ? ' empty' : ''}`;
+        const attr = editMode ? `data-pin="${esc(id)}"` : `data-equip="${esc(id)}"`;
+        const badgeHtml = inQuick
+          ? `<em class="qnum">${pos + 1}</em>`
+          : editMode
+            ? '<em class="qnum qadd">+</em>'
+            : '';
         return `<button type="button" class="${cls}" ${attr}>
-          ${opts.badge ? `<em class="qnum">${esc(opts.badge)}</em>` : ''}
+          ${badgeHtml}
           ${ic ? `<img src="${ic}" alt="">` : ''}
           <span>${esc(labelOf(id))}</span>
           ${n !== null ? `<i>${n === 0 ? (th ? 'หมด' : '0') : n}</i>` : ''}
         </button>`;
       };
+
+      const curIcon = iconFor(curTool);
+      const curCount = countOf(curTool);
+      const curBaseLabel = labelOf(curTool);
+      const curLabel = curTool === 'seed' ? `${curBaseLabel} (${itemName(`crop_${seedType}`)})` : curBaseLabel;
+
+      const topBar = `
+        <div class="tools-top-bar">
+          <div class="tools-cur-pill">
+            ${curIcon ? `<img src="${curIcon}" alt="">` : ''}
+            <span>${th ? `ถืออยู่: ${esc(curLabel)}` : `Equipped: ${esc(curLabel)}`}</span>
+            ${curCount !== null ? `<i>${curCount === 0 ? (th ? 'หมด' : '0') : curCount}</i>` : ''}
+          </div>
+          <button type="button" id="btnSwapEdit" class="tools-edit-toggle${editMode ? ' on' : ''}" data-edit-toggle aria-pressed="${editMode ? 'true' : 'false'}">
+            <span class="tools-sw" aria-hidden="true"><i></i></span>
+            <span>${th ? 'โหมดจัดชุดสลับ' : 'Edit Swap'}</span>
+            <b>${quickList.length}/${MAX_QUICK_TOOLS}</b>
+          </button>
+        </div>
+      `;
+
+      let drawerHtml = '';
+      if (editMode) {
+        const orderChips = quickList
+          .map((id, idx) => {
+            const ic = iconFor(id);
+            return `<div class="qchip">
+              <span class="qchip-n">${idx + 1}</span>
+              ${ic ? `<img src="${ic}" alt="">` : ''}
+              <span class="qchip-lbl">${esc(labelOf(id))}</span>
+              ${idx > 0 ? `<button type="button" class="qchip-mv" data-qmv="${esc(id)}:-1" aria-label="move left">‹</button>` : ''}
+              ${idx < quickList.length - 1 ? `<button type="button" class="qchip-mv" data-qmv="${esc(id)}:1" aria-label="move right">›</button>` : ''}
+              ${quickList.length > 1 ? `<button type="button" class="qchip-rm" data-pin="${esc(id)}" aria-label="remove">×</button>` : ''}
+            </div>`;
+          })
+          .join('');
+        drawerHtml = `
+          <div class="tools-swap-drawer">
+            <div class="tsec-hd">
+              <b>${th ? `ลำดับสลับด่วน (${quickList.length}/${MAX_QUICK_TOOLS})` : `Swap Order (${quickList.length}/${MAX_QUICK_TOOLS})`}</b>
+              <button type="button" class="tsec-link" data-qreset>${th ? 'คืนค่าเริ่มต้น' : 'Reset'}</button>
+            </div>
+            <div class="qbar">${orderChips}</div>
+            <p class="tools-edit-hint">${th ? 'แตะเครื่องมือด้านล่างเพื่อเพิ่มหรือถอดจากชุดสลับ (1 ถึง 9 ชิ้น)' : 'Tap any tool below to pin or unpin from Quick Swap (1 to 9 items)'}</p>
+          </div>
+        `;
+      }
+
+      const otherTools = tools.filter(id => !quickSet.has(id));
+      const orderedTools = [...quickList, ...otherTools];
+      const allGrid = orderedTools.map(renderToolCard).join('');
 
       const cropIds = Object.keys(CROPS);
       const ownedSeeds = cropIds.filter(cid => (s.inv[`seed_${cid}`] ?? 0) > 0);
@@ -670,83 +732,32 @@ export class InfoPanels {
         })
         .join('');
 
-      let contentHtml = '';
-      if (tab === 'act') {
-        const quickSet = new Set(quickList);
-        const otherTools = tools.filter(id => !quickSet.has(id));
-        const quickGrid = quickList
-          .map((id, idx) => renderToolCard(id, { active: id === curTool, badge: String(idx + 1), mode: 'equip' }))
-          .join('');
-        const otherGrid = otherTools
-          .map(id => renderToolCard(id, { active: id === curTool, mode: 'equip' }))
-          .join('');
-
-        contentHtml = `
+      const body = `
+        ${topBar}
+        ${drawerHtml}
+        <div class="tsec-hd">
+          <b>${editMode ? (th ? 'เลือกเครื่องมือใส่ชุดสลับ' : 'Pick Tools for Quick Swap') : (th ? 'เครื่องมือทั้งหมด' : 'All Tools')}</b>
+          <span class="tsec-meta">${editMode ? (th ? 'แตะเพื่อเพิ่มหรือถอด' : 'Tap to pin or unpin') : (th ? `ชุดสลับ ${quickList.length} ชิ้น` : `${quickList.length} in Quick Swap`)}</span>
+        </div>
+        <div class="grid422">${allGrid}</div>
+        <div class="tools-seeds-sec">
           <div class="tsec-hd">
-            <b>${th ? `ชุดสลับด่วน (${quickList.length} ชิ้น)` : `Quick Swap (${quickList.length})`}</b>
-            <button type="button" class="tsec-link" data-t="slot">${th ? 'ตั้งค่าชุดสลับ' : 'Edit set'}</button>
-          </div>
-          <div class="grid422">${quickGrid}</div>
-          <div class="tsec-hd" style="margin-top:10px;">
             <b>${th ? 'เมล็ดพันธุ์ในกระเป๋า' : 'Seeds in Bag'}</b>
+            <span class="tsec-meta">${ownedSeeds.length ? (th ? `${ownedSeeds.length} ชนิด` : `${ownedSeeds.length} types`) : (th ? 'ยังไม่มีเมล็ด' : 'None')}</span>
           </div>
           <div class="seed-strip">${seedStrip}</div>
-          ${otherTools.length ? `<div class="tsec-hd" style="margin-top:10px;"><b>${th ? 'เครื่องมืออื่นๆ' : 'Other Tools'}</b></div><div class="grid422">${otherGrid}</div>` : ''}
-          <p class="note">${th ? 'แตะปุ่มสลับข้างปุ่ม "ใช้" เพื่อวนสลับชุดสลับด่วนทีละชิ้นทันที (กดค้างเพื่อจัดชุด)' : 'Tap the Swap button next to Use to cycle your Quick Swap set (hold to edit)'}</p>
-        `;
-      } else {
-        const orderChips = quickList
-          .map((id, idx) => {
-            const ic = iconFor(id);
-            return `<div class="qchip">
-              <span class="qchip-n">${idx + 1}</span>
-              ${ic ? `<img src="${ic}" alt="">` : ''}
-              <span class="qchip-lbl">${esc(labelOf(id))}</span>
-              ${idx > 0 ? `<button type="button" class="qchip-mv" data-qmv="${esc(id)}:-1" aria-label="move left">‹</button>` : ''}
-              ${idx < quickList.length - 1 ? `<button type="button" class="qchip-mv" data-qmv="${esc(id)}:1" aria-label="move right">›</button>` : ''}
-              ${quickList.length > 1 ? `<button type="button" class="qchip-rm" data-pin="${esc(id)}" aria-label="remove">×</button>` : ''}
-            </div>`;
-          })
-          .join('');
-        const allGrid = tools
-          .map(id => {
-            const pos = quickList.indexOf(id);
-            return renderToolCard(id, {
-              active: pos >= 0,
-              badge: pos >= 0 ? String(pos + 1) : undefined,
-              mode: 'toggle',
-            });
-          })
-          .join('');
-
-        contentHtml = `
-          <div class="tsec-hd">
-            <b>${th ? `ลำดับสลับ (${quickList.length}/${MAX_QUICK_TOOLS})` : `Swap Order (${quickList.length}/${MAX_QUICK_TOOLS})`}</b>
-            <button type="button" class="tsec-link" data-qreset>${th ? 'คืนค่าเริ่มต้น' : 'Reset'}</button>
-          </div>
-          <div class="qbar">${orderChips}</div>
-          <div class="tsec-hd" style="margin-top:10px;">
-            <b>${th ? 'แตะเลือกของที่ต้องการใส่ในชุดสลับ (1–9 ชิ้น)' : 'Tap tools to pin/unpin (1–9 items)'}</b>
-          </div>
-          <div class="grid422">${allGrid}</div>
-        `;
-      }
-
-      const body = `
-        <div class="tgt422">
-          <button type="button" data-t="act" class="${tab === 'act' ? 'on' : ''}">${th ? 'เลือกใช้' : 'Equip'}</button>
-          <button type="button" data-t="slot" class="${tab === 'slot' ? 'on' : ''}">${th ? `จัดชุดสลับ (${quickList.length})` : `Quick Swap (${quickList.length})`}</button>
         </div>
-        ${contentHtml}
+        <p class="note">${th ? 'แตะปุ่มสลับข้างปุ่มใช้เพื่อวนเครื่องมือทีละชิ้น หรือเปิดโหมดจัดชุดสลับด้านบนเพื่อเลือกของที่ใช้บ่อย' : 'Tap Swap next to Use to cycle your set, or toggle Edit Swap above to customize.'}</p>
       `;
-      const p = this.d.ui.modal({ title: th ? 'เครื่องมือ' : 'Tools', body, hideMoney: true, preserveScroll: true });
+
+      const p = this.d.ui.modal({ title: th ? 'เครื่องมือ' : 'Tools', body, wide: true, hideMoney: true, preserveScroll: true });
       p?.classList.add('tools422');
-      p?.querySelectorAll<HTMLButtonElement>('[data-t]').forEach(b =>
-        b.addEventListener('click', () => {
-          tab = b.dataset.t === 'slot' ? 'slot' : 'act';
-          render();
-        })
-      );
+      p?.classList.toggle('edit-mode', editMode);
+
+      p?.querySelector<HTMLButtonElement>('[data-edit-toggle]')?.addEventListener('click', () => {
+        editMode = !editMode;
+        render();
+      });
       p?.querySelectorAll<HTMLButtonElement>('[data-equip]').forEach(b =>
         b.addEventListener('click', () => {
           const id = b.dataset.equip ?? '';
@@ -770,6 +781,10 @@ export class InfoPanels {
             const si = tools.indexOf('seed');
             if (si >= 0) this.d.onToolSelected(si);
           }
+          if (editMode) {
+            render();
+            return;
+          }
           this.d.ui.closeModal();
         })
       );
@@ -787,7 +802,7 @@ export class InfoPanels {
             next.splice(pos, 1);
           } else {
             if (next.length >= MAX_QUICK_TOOLS) {
-              this.d.ui.toast(th ? `เลือกได้สูงสุด ${MAX_QUICK_TOOLS} ชิ้น (แตะชิ้นเดิมเพื่อนำออกก่อน)` : `Max ${MAX_QUICK_TOOLS} tools (unpin one first)`, 'bad');
+              this.d.ui.toast(th ? `เลือกได้สูงสุด ${MAX_QUICK_TOOLS} ชิ้น แตะชิ้นเดิมเพื่อนำออกก่อน` : `Max ${MAX_QUICK_TOOLS} tools, unpin one first`, 'bad');
               return;
             }
             next.push(id);
