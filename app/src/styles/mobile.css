@@ -26,6 +26,7 @@
   #hubPop .hub-subrow { gap: 5px; }
   #hubPop .iconbtn { min-height: 38px; padding: 4px 3px; gap: 1px; }
   #hubPop .iconbtn svg { width: 18px; height: 18px; }
+  #hubPop .iconbtn img.hub-ic { width: 20px; height: 20px; }
   #hubPop .iconbtn .hl { font-size: 10px; }
 
   #toolbar {
@@ -108,6 +109,9 @@
   }
   body.fishing-mode #toasts {
     top: calc(max(8px, env(safe-area-inset-top)) + 106px);
+  }
+  body.mini-scene-mode #toasts {
+    top: max(6px, env(safe-area-inset-top));
   }
   body:has(#sprinkBar:not(.hidden)) #toasts {
     top: calc(max(8px, env(safe-area-inset-top)) + 124px);

@@ -14,7 +14,7 @@ import { $, esc, type DialogState, type ModalOptions, type NotifEntry, type Port
 import { coalesceNotif } from './notifUtils';
 import { pxIcon } from './pixelIcons';
 
-export const APP_VERSION = 'v6.8.0';
+export const APP_VERSION = 'v6.9.0';
 
 const SVG_LUCK =
   '<svg class="luck-ic" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="8.5" r="5.5" fill="#d9c2ff" stroke="currentColor" stroke-width="1.6"/><path d="M8 6.5a2.4 2.4 0 0 1 2.2-1.2" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/><path d="M6.2 14.5h7.6l1 2.5H5.2z" fill="#b47a44" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -31,30 +31,36 @@ const SVG_BELL =
 const SVG_BROOM =
   '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M15 3l6 6-7.5 7.5-6-6z" fill="#d99a56" stroke="#3a2214" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.5 10.5L3 18l3 3 7.5-4.5z" fill="#f5d27a" stroke="#3a2214" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 
-// Exact Phase 4.36 pastel outline SVG icons for Hub Menu (zero emojis!)
+// Fallback outline SVGs (used only when staticIconUrl is unavailable in headless tests)
 const HUB_SVG = {
   people:
-    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6" fill="#f5c6a5" stroke="#3a2214" stroke-width="1.6"/><path d="M5.5 19.5c.8-3.5 3.1-5.5 6.5-5.5s5.7 2 6.5 5.5" fill="#df7262" stroke="#3a2214" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6" fill="#f5c6a5" stroke="#3a2214" stroke-width="1.6"/><path d="M5.5 19.5c.8-3.5 3.1-5.5 6.5-5.5s5.7 2 6.5 5.5" fill="#b8533d" stroke="#3a2214" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   animals:
-    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><ellipse cx="12" cy="14" rx="6.2" ry="5.2" fill="#f6d699" stroke="#3a2214" stroke-width="1.6"/><circle cx="15.5" cy="9.2" r="3.1" fill="#f6d699" stroke="#3a2214" stroke-width="1.6"/><path d="M18.3 9.2l2.1.7-2.1 1" fill="#e58d3e" stroke="#3a2214" stroke-width="1.3" stroke-linejoin="round"/><path d="M14.2 6.3c0-1.2 1.2-1.8 1.9-1 .6-.6 1.6 0 1.4 1" fill="#df5b4c" stroke="#3a2214" stroke-width="1.2" stroke-linecap="round"/><circle cx="16.4" cy="8.8" r="0.8" fill="#3a2214"/></svg>',
+    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><ellipse cx="12" cy="14" rx="6.2" ry="5.2" fill="#f6d699" stroke="#3a2214" stroke-width="1.6"/><circle cx="15.5" cy="9.2" r="3.1" fill="#f6d699" stroke="#3a2214" stroke-width="1.6"/><path d="M18.3 9.2l2.1.7-2.1 1" fill="#e58d3e" stroke="#3a2214" stroke-width="1.3" stroke-linejoin="round"/><path d="M14.2 6.3c0-1.2 1.2-1.8 1.9-1 .6-.6 1.6 0 1.4 1" fill="#b8533d" stroke="#3a2214" stroke-width="1.2" stroke-linecap="round"/><circle cx="16.4" cy="8.8" r="0.8" fill="#3a2214"/></svg>',
   spirits:
     '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 7c3.6 0 5.6 3.2 5.6 7 0 3.3-2.3 5.5-5.6 5.5S6.4 17.3 6.4 14c0-3.8 2-7 5.6-7z" fill="#fffdf6" stroke="#3a2214" stroke-width="1.6"/><path d="M12 7V4.3m0 0c-1.8-.3-2.6-1.2-2.2-2 1-.3 2.1.3 2.2 2zm0 0c1.8-.3 2.6-1.2 2.2-2-1-.3-2.1.3-2.2 2z" fill="#88c97a" stroke="#3a2214" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10.2" cy="12.6" r="0.9" fill="#3a2214"/><circle cx="13.8" cy="12.6" r="0.9" fill="#3a2214"/></svg>',
   bag:
     '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 8h14l-1.2 12H6.2z" fill="#e6ba78" stroke="#3a2214" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8" fill="none" stroke="#3a2214" stroke-width="1.6"/></svg>',
   album:
-    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 5.5C3 4.7 3.7 4 4.5 4H10c1.1 0 2 .9 2 2v14c0-.8-.7-1.5-1.5-1.5h-6C3.7 18.5 3 17.8 3 17z" fill="#f0b695" stroke="#3a2214" stroke-width="1.6"/><path d="M21 5.5c0-.8-.7-1.5-1.5-1.5H14c-1.1 0-2 .9-2 2v14c0-.8.7-1.5 1.5-1.5h6c.8 0 1.5-.7 1.5-1.5z" fill="#c9e3ef" stroke="#3a2214" stroke-width="1.6"/></svg>',
+    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 5.5C3 4.7 3.7 4 4.5 4H10c1.1 0 2 .9 2 2v14c0-.8-.7-1.5-1.5-1.5h-6C3.7 18.5 3 17.8 3 17z" fill="#e6c79c" stroke="#3a2214" stroke-width="1.6"/><path d="M21 5.5c0-.8-.7-1.5-1.5-1.5H14c-1.1 0-2 .9-2 2v14c0-.8.7-1.5 1.5-1.5h6c.8 0 1.5-.7 1.5-1.5z" fill="#dce7ef" stroke="#3a2214" stroke-width="1.6"/></svg>',
   guide:
-    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#c9e6df" stroke="#3a2214" stroke-width="1.6"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.7 1c0 1.5-2.3 1.9-2.3 3.4M12 17.2v.2" fill="none" stroke="#3a2214" stroke-width="1.9" stroke-linecap="round"/></svg>',
+    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#dcecd2" stroke="#3a2214" stroke-width="1.6"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.7 1c0 1.5-2.3 1.9-2.3 3.4M12 17.2v.2" fill="none" stroke="#3a2214" stroke-width="1.9" stroke-linecap="round"/></svg>',
   settings:
-    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M10.2 2.8h3.6l.6 2.3a7.1 7.1 0 0 1 1.7.7l2-1.2 2.5 2.5-1.2 2c.3.5.5 1.1.7 1.7l2.3.6v3.6l-2.3.6a7.1 7.1 0 0 1-.7 1.7l1.2 2-2.5 2.5-2-1.2a7.1 7.1 0 0 1-1.7.7l-.6 2.3h-3.6l-.6-2.3a7.1 7.1 0 0 1-1.7-.7l-2 1.2-2.5-2.5 1.2-2a7.1 7.1 0 0 1-.7-1.7l-2.3-.6v-3.6l2.3-.6c.2-.6.4-1.2.7-1.7l-1.2-2 2.5-2.5 2 1.2c.5-.3 1.1-.5 1.7-.7z" fill="#cfd8e3" stroke="#3a2214" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="#fff6e0" stroke="#3a2214" stroke-width="1.5"/></svg>',
+    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M10.2 2.8h3.6l.6 2.3a7.1 7.1 0 0 1 1.7.7l2-1.2 2.5 2.5-1.2 2c.3.5.5 1.1.7 1.7l2.3.6v3.6l-2.3.6a7.1 7.1 0 0 1-.7 1.7l1.2 2-2.5 2.5-2-1.2a7.1 7.1 0 0 1-1.7.7l-.6 2.3h-3.6l-.6-2.3a7.1 7.1 0 0 1-1.7-.7l-2 1.2-2.5-2.5 1.2-2a7.1 7.1 0 0 1-.7-1.7l-2.3-.6v-3.6l2.3-.6c.2-.6.4-1.2.7-1.7l-1.2-2 2.5-2.5 2 1.2c.5-.3 1.1-.5 1.7-.7z" fill="#d8cbb6" stroke="#3a2214" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="#fff6e0" stroke="#3a2214" stroke-width="1.5"/></svg>',
   arrange:
-    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" fill="#f5d59c" stroke="#3a2214" stroke-width="1.6" stroke-linejoin="round"/><rect x="8.5" y="13" width="7" height="5" rx="1" fill="#e89a6b" stroke="#3a2214" stroke-width="1.4"/></svg>',
+    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" fill="#f5d59c" stroke="#3a2214" stroke-width="1.6" stroke-linejoin="round"/><rect x="8.5" y="13" width="7" height="5" rx="1" fill="#c97d4d" stroke="#3a2214" stroke-width="1.4"/></svg>',
   grid:
     '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6" fill="currentColor"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" fill="currentColor"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" fill="currentColor"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" fill="currentColor"/></svg>',
 };
 
+/** Zero-extra-RAM painterly WebP icon renderer for #hubPop (reuses existing STATIC_ICONS assets). */
+function hubIconImg(key: string, fallbackSvg: string): string {
+  const url = staticIconUrl(key);
+  return url ? `<img class="hub-ic" src="${url}" alt="">` : fallbackSvg;
+}
+
 const QUICK_PET_SVG =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 56C6 38 4 18 18 11c9-4 14 3 14 7 0-4 5-11 14-7 14 7 12 27-14 45z' fill='%23ff7ea4' stroke='%235a2a3a' stroke-width='4' stroke-linejoin='round'/%3E%3Cellipse cx='21' cy='21' rx='5' ry='3.5' fill='rgba(255,255,255,0.75)' transform='rotate(-30 21 21)'/%3E%3C/svg%3E";
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 56C6 38 4 18 18 11c9-4 14 3 14 7 0-4 5-11 14-7 14 7 12 27-14 45z' fill='%23d46258' stroke='%233a2214' stroke-width='4' stroke-linejoin='round'/%3E%3Cellipse cx='21' cy='21' rx='5' ry='3.5' fill='rgba(255,248,236,0.72)' transform='rotate(-30 21 21)'/%3E%3C/svg%3E";
 
 export class UIManager {
   public dialogState: DialogState | null = null;
@@ -124,21 +130,21 @@ export class UIManager {
         <div class="hub-grid">
           <div class="hub-cat" id="hubCat1"></div>
           <div class="hub-subrow hub-subrow-3">
-            <button class="iconbtn" id="hStPeople" type="button">${HUB_SVG.people}<span class="hl" id="lblStPeople"></span></button>
-            <button class="iconbtn" id="hStAnimals" type="button">${HUB_SVG.animals}<span class="hl" id="lblStAnimals"></span></button>
-            <button class="iconbtn" id="hStSpirits" type="button">${HUB_SVG.spirits}<span class="hl" id="lblStSpirits"></span></button>
+            <button class="iconbtn" id="hStPeople" type="button">${hubIconImg('p_f_0_0', HUB_SVG.people)}<span class="hl" id="lblStPeople"></span></button>
+            <button class="iconbtn" id="hStAnimals" type="button">${hubIconImg('hen_native_0', HUB_SVG.animals)}<span class="hl" id="lblStAnimals"></span></button>
+            <button class="iconbtn" id="hStSpirits" type="button">${hubIconImg('sp_hom_walk_0', HUB_SVG.spirits)}<span class="hl" id="lblStSpirits"></span></button>
           </div>
           <div class="hub-div"></div>
           <div class="hub-subrow hub-subrow-2">
-            <button class="iconbtn" id="hBag" type="button">${HUB_SVG.bag}<span class="hl" id="lblBag"></span></button>
-            <button class="iconbtn" id="hAlbum" type="button">${HUB_SVG.album}<span class="hl" id="lblAlbum"></span></button>
+            <button class="iconbtn" id="hBag" type="button">${hubIconImg('icon_bag_1', HUB_SVG.bag)}<span class="hl" id="lblBag"></span></button>
+            <button class="iconbtn" id="hAlbum" type="button">${hubIconImg('deco423_diary', HUB_SVG.album)}<span class="hl" id="lblAlbum"></span></button>
           </div>
           <div class="hub-subrow hub-subrow-2">
-            <button class="iconbtn" id="hGuide" type="button">${HUB_SVG.guide}<span class="hl" id="lblGuide"></span></button>
-            <button class="iconbtn" id="hMenu" type="button">${HUB_SVG.settings}<span class="hl" id="lblSettings"></span></button>
+            <button class="iconbtn" id="hGuide" type="button">${hubIconImg('board_calendar', HUB_SVG.guide)}<span class="hl" id="lblGuide"></span></button>
+            <button class="iconbtn" id="hMenu" type="button">${hubIconImg('tool_hammer', HUB_SVG.settings)}<span class="hl" id="lblSettings"></span></button>
           </div>
           <div class="hub-subrow hidden" id="hArrangeRow">
-            <button class="iconbtn" id="hArrange" type="button">${HUB_SVG.arrange}<span class="hl" id="lblArrange"></span></button>
+            <button class="iconbtn" id="hArrange" type="button">${hubIconImg('house', HUB_SVG.arrange)}<span class="hl" id="lblArrange"></span></button>
           </div>
         </div>
       </div>

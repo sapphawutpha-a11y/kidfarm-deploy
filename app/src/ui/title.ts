@@ -71,7 +71,7 @@ export class TitleScreen {
       const cloudSub = cloudChecking
         ? t('save_mgr.loading')
         : cloudSummary
-          ? `${formatSummaryShort(cloudSummary)}${cloudSource === 'offline' ? ` · ${t('save_mgr.offline_cache')}` : ''}`
+          ? `${formatSummaryShort(cloudSummary)}${cloudSource === 'offline' ? ` (${t('save_mgr.offline_cache')})` : ''}`
           : cloudSource === 'offline'
             ? t('save_mgr.offline_cache')
             : t('save_mgr.empty');
@@ -113,7 +113,7 @@ export class TitleScreen {
             <button type="button" class="btn small ${L === 'en' ? 'pink' : ''}" data-l="en">English</button>
           </div>
         </div>
-        <div class="title-foot"><span id="tVer" role="button" tabindex="0">${APP_VERSION}</span>${this.host.isDevSave() ? ' · DEV' : ''} · ${this.host.isTouch() ? esc(t('help_touch')) : formatHelp(t('help'))}</div>
+        <div class="title-foot"><span id="tVer" role="button" tabindex="0">${APP_VERSION}</span>${this.host.isDevSave() ? ' (DEV)' : ''}<span class="tf-help">${this.host.isTouch() ? esc(t('help_touch')) : formatHelp(t('help'))}</span></div>
       </div>
     `;
 

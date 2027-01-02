@@ -108,7 +108,7 @@ export class InfoPanels {
     let content = '';
     if (tab === 'people') {
       const g = s.player.gender === 'm' ? 'm' : 'f';
-      const luckTxt = s.luck?.known ? tList('luck')[s.luck.today + 2] ?? '—' : '—';
+      const luckTxt = s.luck?.known ? tList('luck')[s.luck.today + 2] ?? (th ? 'ยังไม่ทราบ' : 'Unknown') : (th ? 'ยังไม่ได้เสี่ยงเซียมซี' : 'Not checked');
       const score = farmScore(s);
       const rk = farmRank(score);
       const coinSrc = itemIconSrc('coin');
@@ -117,10 +117,10 @@ export class InfoPanels {
       content = `<div class="st45-card">
           <img class="ava" src="assets/portraits/player_${g}.jpg" alt="">
           <div class="grow">
-            <b>${esc(s.player.name)}</b> · <span class="sub">${esc(this.d.ui.dateText())}</span>
-            <div class="sub">${esc(t('p45.stamina_fmt', { cur: Math.max(0, Math.round(s.player.stamina)), max: maxSt }))} · <span class="coin-inline">${coinSrc ? `<img class="coin-hdr" src="${coinSrc}" alt="">` : ''}${s.player.money.toLocaleString()}</span></div>
+            <b>${esc(s.player.name)}</b> <span class="sub">(${esc(this.d.ui.dateText())})</span>
+            <div class="sub">${esc(t('p45.stamina_fmt', { cur: Math.max(0, Math.round(s.player.stamina)), max: maxSt }))}, <span class="coin-inline">${coinSrc ? `<img class="coin-hdr" src="${coinSrc}" alt="">` : ''}${s.player.money.toLocaleString()}</span></div>
             <div class="bar"><i style="width:${stPct}%"></i></div>
-            <div class="sub">${esc(t('p45.luck_today'))}: ${esc(luckTxt)} · ${score.toLocaleString()} pts (${esc(t(rk))})</div>
+            <div class="sub">${esc(t('p45.luck_today'))}: ${esc(luckTxt)}, ${score.toLocaleString()} pts (${esc(t(rk))})</div>
           </div>
         </div>
         <div class="st45-sec">${esc(t('p45.tools_head'))}</div>
@@ -129,7 +129,7 @@ export class InfoPanels {
             .map(k => {
               const ic = itemIconSrc(`tool_${k}`) || itemIconSrc(k);
               const lv = (s.tools as Record<string, number>)[k] ?? 0;
-              return `<span class="chip">${ic ? `<img src="${ic}" alt="">` : ''}${esc(t(`tools.${k}`))} · ${esc(lvNames[lv] ?? `Lv${lv}`)}</span>`;
+              return `<span class="chip">${ic ? `<img src="${ic}" alt="">` : ''}${esc(t(`tools.${k}`))} (${esc(lvNames[lv] ?? `Lv${lv}`)})</span>`;
             })
             .join('')}
           <span class="chip${s.p43?.axe ? ' gold' : ''}">${esc(t(s.p43?.axe ? 'p45.axe_yes' : 'p45.axe_no'))}</span>
@@ -138,17 +138,17 @@ export class InfoPanels {
           const evals = Object.entries(s.story?.yearEval ?? {}).filter(([, v]) => v && typeof v === 'object') as Array<[string, { score: number; rank: string }]>;
           if (!evals.length) return '';
           return `<div class="st45-sec">${th ? 'ประวัติประเมินผลประจำปี' : 'Year-End Evaluations'}</div>` +
-            evals.map(([yk, ev]) => `<div class="row"><b>${esc(yk.toUpperCase())}</b><div class="grow sub">${ev.score.toLocaleString()} pts · ${esc(t(ev.rank))}</div></div>`).join('');
+            evals.map(([yk, ev]) => `<div class="row"><b>${esc(yk.toUpperCase())}</b><div class="grow sub">${ev.score.toLocaleString()} pts (${esc(t(ev.rank))})</div></div>`).join('');
         })()}
         <div class="st45-sec">${esc(t('p45.villagers_head'))}</div>` +
         (['pha', ...NPC_IDS] as AllNpcId[])
           .map(id => {
             const npc = id === 'pha' ? null : NPCS[id as NpcId];
-            const hol = npc && npc.holiday >= 0 ? ` · ${weekdayName(npc.holiday, getLang())}` : '';
+            const hol = npc && npc.holiday >= 0 ? `, ${weekdayName(npc.holiday, getLang())}` : '';
             const spTag = s.spouse === id ? ` <span class="tag gold">${esc(t('p45.spouse_tag'))}</span>` : '';
             return `<div class="row">
               <img class="npc-ava" src="${esc(this.d.npcAva(id))}" alt="">
-              <div class="grow"><b>${esc(t(`npc.${id}`))}</b> · <span class="sub">${esc(t(`role.${id}`))}</span>${spTag}<div class="sub">${this.d.ui.heartsHTML(s.npc[id]?.aff ?? 0)}${esc(hol)}</div></div>
+              <div class="grow"><b>${esc(t(`npc.${id}`))}</b> <span class="sub">(${esc(t(`role.${id}`))})</span>${spTag}<div class="sub">${this.d.ui.heartsHTML(s.npc[id]?.aff ?? 0)}${esc(hol)}</div></div>
             </div>`;
           })
           .join('');
@@ -163,16 +163,16 @@ export class InfoPanels {
               return `<div class="row" data-c="${esc(c.id)}" style="cursor:pointer">
                 ${ic ? `<img class="ic" src="${ic}" alt="">` : ''}
                 <div class="grow"><b>${esc(c.name)}</b> <span class="tag ${st === 'ok' ? '' : st}">${esc(t(`status.${st}`))}</span>
-                <div class="sub">${esc(t(`breeds.${c.breed}`))} · ${esc(t(`stage.${c.stage}`))} · ${pxIcon('heart', 'sm')}${hearts(c)} · ${c.health}%</div></div>
+                <div class="sub">${esc(t(`breeds.${c.breed}`))}, ${esc(t(`stage.${c.stage}`))}, ${pxIcon('heart', 'sm')}${hearts(c)}, ${c.health}%</div></div>
               </div>`;
             })
             .join('')
-        : `<p class="empty">—</p>`;
+        : `<p class="empty">${th ? 'ยังไม่มีรายการ' : 'None yet'}</p>`;
 
       let barnHtml = `<div class="st45-sec">${esc(t('p45.ranch_head'))}</div>`;
       if (barnReady(s)) {
         const ansList = aliveAnimals(s);
-        barnHtml += `<p class="note">${ansList.length}/${s.ranch.cap} · ${esc(t(s.ranch.doorOpen ? 'p4.door_open' : 'p4.door_closed'))}</p>`;
+        barnHtml += `<p class="note">${ansList.length}/${s.ranch.cap}, ${esc(t(s.ranch.doorOpen ? 'p4.door_open' : 'p4.door_closed'))}</p>`;
         barnHtml += ansList.length
           ? ansList
               .map(a => {
@@ -181,11 +181,11 @@ export class InfoPanels {
                 const stLbl = a.stage === 'elder' ? t('p45.stage_elder') : t(`p4.stage.${a.stage}`);
                 return `<div class="row" data-an="${esc(a.id)}" style="cursor:pointer">
                   ${ic ? `<img class="ic" src="${ic}" alt="">` : ''}
-                  <div class="grow"><b>${esc(a.name)}</b> ${stTag}<div class="sub">${esc(t(`p4.kind.${a.kind}`))} · ${esc(stLbl)} · ${pxIcon('heart', 'sm')}${Math.floor(a.aff / 100)} · ${a.health}%</div></div>
+                  <div class="grow"><b>${esc(a.name)}</b> ${stTag}<div class="sub">${esc(t(`p4.kind.${a.kind}`))}, ${esc(stLbl)}, ${pxIcon('heart', 'sm')}${Math.floor(a.aff / 100)}, ${a.health}%</div></div>
                 </div>`;
               })
               .join('')
-          : `<p class="empty">—</p>`;
+          : `<p class="empty">${th ? 'ยังไม่มีรายการ' : 'None yet'}</p>`;
       } else {
         barnHtml += `<p class="note">${esc(t('p45.no_barn'))}</p>`;
       }
@@ -210,7 +210,7 @@ export class InfoPanels {
             .join('')
         : '';
 
-      content = `<div class="st45-sec">${esc(t('p45.chickens_head'))} (${chsList.length}/${s.coop.capacity}) · ${esc(t('coop_clean', { n: s.coop.clean }))} · ${esc(t(s.coop.doorOpen ? 'door_open' : 'coop_door_closed'))}</div>${chs}${barnHtml}${petsHtml}`;
+      content = `<div class="st45-sec">${esc(t('p45.chickens_head'))} (${chsList.length}/${s.coop.capacity}), ${esc(t('coop_clean', { n: s.coop.clean }))}, ${esc(t(s.coop.doorOpen ? 'door_open' : 'coop_door_closed'))}</div>${chs}${barnHtml}${petsHtml}`;
     } else {
       const list = orderedSpirits(s);
       const thr = BALANCE.SPIRIT_STAGE_XP;
@@ -245,7 +245,7 @@ export class InfoPanels {
                     <span class="sp-rank">#${idx + 1}</span>
                     ${ic ? `<img class="ic" src="${ic}" alt="">` : ''}
                     <div class="grow">
-                      <b>${esc(t(`sp.${sp.type}`))}</b> · <span class="sub">${esc(tList('sp_stage')[stg] ?? `Lv${stg + 1}`)} · EN ${en}/100</span>
+                      <b>${esc(t(`sp.${sp.type}`))}</b> <span class="sub">(${esc(tList('sp_stage')[stg] ?? `Lv${stg + 1}`)}, EN ${en}/100)</span>
                       <div class="sp45-stat-row">
                         <span class="sp45-happy-lbl ${happyCls}">${pxIcon('heart', 'sm')} ${happy}/100</span>
                         ${happyBadge}
@@ -315,7 +315,7 @@ export class InfoPanels {
         const parts: string[] = [];
         if (enG > 0) parts.push(`+${enG} EN`);
         if (hpG > 0) parts.push(`+${hpG} ♥`);
-        this.d.ui.toast(parts.join(' · ') || `+${hpG} ♥`, 'good');
+        this.d.ui.toast(parts.join(', ') || `+${hpG} ♥`, 'good');
       } else {
         this.d.ui.toast(this.d.reasonText(r.reason), 'bad');
       }
@@ -354,8 +354,8 @@ export class InfoPanels {
             return `<div class="row">
               <img class="npc-ava" src="${esc(this.d.npcAva(q.npc))}" alt="">
               <div class="grow">
-                <b>${esc(t(`npc.${q.npc}`))}</b> · ${esc(catLabel(q.cat))} ×${q.qty}
-                <div class="sub">${q.done ? (th ? 'ส่งเรียบร้อย' : 'Completed') : `${th ? 'มีอยู่' : 'Have'} ${Math.min(have, q.qty)}/${q.qty}`} · ${q.money.toLocaleString()} ${th ? 'บาท' : 'THB'} · +${q.aff} ${pxIcon('heart', 'sm')}</div>
+                <b>${esc(t(`npc.${q.npc}`))}</b>: ${esc(catLabel(q.cat))} ×${q.qty}
+                <div class="sub">${q.done ? (th ? 'ส่งเรียบร้อย' : 'Completed') : `${th ? 'มีอยู่' : 'Have'} ${Math.min(have, q.qty)}/${q.qty}`}, ${q.money.toLocaleString()} ${th ? 'บาท' : 'THB'}, +${q.aff} ${pxIcon('heart', 'sm')}</div>
               </div>
               <button type="button" class="btn small ${q.done ? '' : 'mint'}" data-q="${esc(String(q.id))}" ${q.done ? 'disabled' : ''}>${q.done ? '✓' : (th ? 'ส่ง' : 'Deliver')}</button>
             </div>`;
@@ -413,7 +413,7 @@ export class InfoPanels {
     };
 
     const score = farmScore(s);
-    const goalsHtml = `<div class="sp45-card"><b>${esc(t('score'))}:</b> ${score.toLocaleString()} · <b>${esc(t('rank'))}:</b> ${esc(t(farmRank(score)))}</div>` +
+    const goalsHtml = `<div class="sp45-card"><b>${esc(t('score'))}:</b> ${score.toLocaleString()}, <b>${esc(t('rank'))}:</b> ${esc(t(farmRank(score)))}</div>` +
       CHAPTERS.map((ch, i) => `<div class="goal ${i < s.story.chapter ? 'done' : i === s.story.chapter ? 'cur' : ''}"><b>${i + 1}. ${esc(tList(`ch.${ch.id}`)[0] ?? ch.id)}</b><div class="sub">${esc(tList(`ch.${ch.id}`)[1] ?? '')}</div></div>`).join('');
 
     const contentHtml = isGoals
@@ -498,7 +498,7 @@ export class InfoPanels {
           } else {
             for (const r of sec.rows) {
               if (`${r.join(' ')} ${sec.heading}`.toLowerCase().includes(ql)) {
-                hits.push(`<div class="guide-hit"><span class="guide-hit-tag">${esc(tag)} · ${esc(sec.heading)}</span><br>${r.map(c => esc(c)).join(' · ')}</div>`);
+                hits.push(`<div class="guide-hit"><span class="guide-hit-tag">${esc(tag)} / ${esc(sec.heading)}</span><br>${r.map(c => esc(c)).join(', ')}</div>`);
               }
             }
           }
@@ -567,7 +567,7 @@ export class InfoPanels {
       </div>
       ${
         s.luck.forecastKnown
-          ? `<div class="stat"><span>${th ? 'พยากรณ์พรุ่งนี้' : 'Tomorrow Forecast'}</span><b>${esc(wxTom)} · ${esc(tomLabel)}</b></div>`
+          ? `<div class="stat"><span>${th ? 'พยากรณ์พรุ่งนี้' : 'Tomorrow Forecast'}</span><b>${esc(wxTom)} (${esc(tomLabel)})</b></div>`
           : hasWxTom
             ? `<div class="stat"><span>${th ? 'พยากรณ์อากาศพรุ่งนี้ (ทีวี)' : 'Tomorrow Weather (TV)'}</span><b>${esc(wxTom)}</b></div><p class="note">${th ? 'ดูดวงกับหมอจัน (100฿) เพื่อรู้โชควันพรุ่งนี้' : 'Visit Jan (100฿) for tomorrow’s luck forecast.'}</p>`
             : `<p class="note">${th ? 'ดูดวงกับหมอจันเพื่อรู้พยากรณ์อากาศและโชควันพรุ่งนี้' : 'Visit Jan for tomorrow’s forecast.'}</p>`
@@ -605,7 +605,7 @@ export class InfoPanels {
         const who = (['pha', ...NPC_IDS] as AllNpcId[])
           .filter(id => id !== 'pha' && NPCS[id as NpcId]?.holiday === i)
           .map(id => t(`npc.${id}`));
-        return `<div class="row hol419${i === todayWd ? ' today' : ''}"><b style="min-width:74px">${esc(wd)}${i === todayWd ? ` · ${esc(t('p419.today'))}` : ''}</b><div class="grow sub">${esc(who.length ? who.join(', ') : t('p419.hol_none'))}</div></div>`;
+        return `<div class="row hol419${i === todayWd ? ' today' : ''}"><b style="min-width:74px">${esc(wd)}${i === todayWd ? ` (${esc(t('p419.today'))})` : ''}</b><div class="grow sub">${esc(who.length ? who.join(', ') : t('p419.hol_none'))}</div></div>`;
       })
       .join('');
     body += `<h3 class="hol419h">${esc(t('p419.hol_title'))}</h3>${holRows}`;
@@ -883,7 +883,7 @@ export class InfoPanels {
       </div>
       <p class="note"><b>${esc(t('help_title'))}:</b> ${esc(t('help'))}</p>
       <div style="text-align:center;margin-top:4px;font-size:11.5px;color:var(--ink2)">
-        <span id="sVer" role="button" tabindex="0">${APP_VERSION}</span> · ${th ? `วันที่ ${s.time.day} (${weekdayName(weekdayOf(s.time.day), 'th')})` : `Day ${s.time.day} (${weekdayName(weekdayOf(s.time.day), 'en')})`}
+        <span id="sVer" role="button" tabindex="0">${APP_VERSION}</span>, ${th ? `วันที่ ${s.time.day} (${weekdayName(weekdayOf(s.time.day), 'th')})` : `Day ${s.time.day} (${weekdayName(weekdayOf(s.time.day), 'en')})`}
       </div>
     `;
     const p = this.d.ui.modal({ title: t('hub.menu'), body, hideMoney: true, wide: true });

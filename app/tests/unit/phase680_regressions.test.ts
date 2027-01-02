@@ -111,10 +111,10 @@ describe('v6.8.0 Phase 1 — R8 QA Bug Fixes & Coop Dial Alignment', () => {
     expect(COOP_INCUBATOR_DIAL_ANCHORS[2].angle).toBe(0);
   });
 
-  it('bumps APP_VERSION and package.json to v6.8.0 with clean race_podium_no_prize TH/EN strings', () => {
-    expect(APP_VERSION).toBe('v6.8.0');
+  it('uses v6.x APP_VERSION and package.json with clean race_podium_no_prize TH/EN strings', () => {
+    expect(APP_VERSION).toMatch(/^v6\.\d+\.\d+$/);
     const pkg = JSON.parse(readRel('package.json')) as { version: string };
-    expect(pkg.version).toBe('6.8.0');
+    expect(pkg.version).toMatch(/^6\.\d+\.\d+$/);
     setLang('th');
     expect(t('race_podium_no_prize')).not.toMatch(/[—·]/);
     setLang('en');

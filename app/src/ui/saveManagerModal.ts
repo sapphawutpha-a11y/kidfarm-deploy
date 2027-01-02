@@ -33,7 +33,7 @@ export function formatSummaryShort(s: SaveSummary | null): string {
   const th = isThai();
   const yd = th ? `ปี ${s.year} วันที่ ${s.date}` : `Y${s.year} D${s.date}`;
   const money = `${s.money.toLocaleString()} ${th ? 'บาท' : 'THB'}`;
-  return `${yd} · ${money} · ${s.name}`;
+  return `${yd}, ${money} (${s.name})`;
 }
 
 export function formatTimestamp(iso: string | null | undefined): string {
@@ -77,15 +77,15 @@ export class SaveManagerModal {
       : ov.cloudSource === 'offline'
         ? esc(t('save_mgr.offline_cache'))
         : ov.cloud
-          ? `${esc(formatSummaryShort(ov.cloud))}${cloudTime ? ` · ${esc(cloudTime)}` : ''}`
+          ? `${esc(formatSummaryShort(ov.cloud))}${cloudTime ? ` (${esc(cloudTime)})` : ''}`
           : esc(t('save_mgr.empty'));
 
     const cloudExtra = cloudLoggedIn && ov.cloudSource === 'offline' && ov.cloud
-      ? `<div class="sub">${esc(formatSummaryShort(ov.cloud))}${cloudTime ? ` · ${esc(cloudTime)}` : ''}</div>`
+      ? `<div class="sub">${esc(formatSummaryShort(ov.cloud))}${cloudTime ? ` (${esc(cloudTime)})` : ''}</div>`
       : '';
 
     const localStatusSub = ov.local
-      ? `${esc(formatSummaryShort(ov.local))}${localTime ? ` · ${esc(localTime)}` : ''}`
+      ? `${esc(formatSummaryShort(ov.local))}${localTime ? ` (${esc(localTime)})` : ''}`
       : esc(t('save_mgr.empty'));
 
     const backupsHtml = ov.backups.length
