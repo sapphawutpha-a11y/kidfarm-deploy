@@ -4,6 +4,12 @@
 
 /* Mobile Landscape (e.g. 844x390) */
 @media (max-height: 460px) {
+  :root {
+    --tbtn: 50px;
+    --tgap: 6px;
+    --tedge: max(10px, env(safe-area-inset-right));
+    --tbot: max(10px, env(safe-area-inset-bottom));
+  }
   /* K4 + R2-A02-NEW2 fix: place #notifPop clearly LEFT of #rightDock & BELOW money pill so it NEVER overlaps */
   #notifPop {
     right: calc(max(8px, env(safe-area-inset-right)) + 96px);
@@ -13,18 +19,18 @@
     max-height: calc(100dvh - 88px);
   }
 
-  /* P2#3 + R3-A02-NEW1 fix: keep #hubPop clear of BOTH bottom touch controls AND top HUD on 844x390 landscape */
+  /* P2#3 + Phase 3 v6.10.0: place #hubPop cleanly LEFT of the 3-column 50x50px touch grid on 844x390 landscape */
   #hubPop {
-    right: calc(max(8px, env(safe-area-inset-right)) + 96px);
-    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 78px);
-    max-height: calc(100dvh - 170px);
+    right: calc(max(10px, env(safe-area-inset-right)) + 174px);
+    bottom: max(10px, env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 86px);
     overflow-y: auto;
-    width: min(244px, 56vw);
+    width: min(232px, 50vw);
     padding: 8px 10px;
   }
   #hubPop .hub-grid { gap: 5px; }
-  #hubPop .hub-subrow { gap: 5px; }
-  #hubPop .iconbtn { min-height: 38px; padding: 4px 3px; gap: 1px; }
+  #hubPop .hub-grid.hub-grid-2 { gap: 5px; }
+  #hubPop .iconbtn { min-height: 42px; padding: 4px 3px; gap: 1px; }
   #hubPop .iconbtn svg { width: 18px; height: 18px; }
   #hubPop .iconbtn img.hub-ic { width: 20px; height: 20px; }
   #hubPop .iconbtn .hl { font-size: 10px; }
@@ -110,8 +116,14 @@
   body.fishing-mode #toasts {
     top: calc(max(8px, env(safe-area-inset-top)) + 106px);
   }
+  /* Phase 3 v6.10.0: top-left placement keeps race banner title AND podium completely unobstructed */
   body.mini-scene-mode #toasts {
     top: max(6px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    right: auto;
+    transform: none;
+    align-items: flex-start;
+    max-width: min(42vw, 240px);
   }
   body:has(#sprinkBar:not(.hidden)) #toasts {
     top: calc(max(8px, env(safe-area-inset-top)) + 124px);
@@ -212,15 +224,15 @@
   .tools422 .grid422 { gap: 5px; }
   .tc422 { padding: 6px 5px; gap: 4px; font-size: 11px; }
   .tc422 img { width: 20px; height: 20px; flex: 0 0 20px; }
-  /* R1-M1 + R2-A02-NEW1 fix: anchor #hubPop cleanly above #hHub (top ~168px) and clear of #joyZone on 375px/390px portrait */
+  /* R1-M1 + Phase 3 v6.10.0: anchor #hubPop cleanly above #hHub and clear of #joyZone on 375px/390px portrait */
   #hubPop {
-    right: max(10px, env(safe-area-inset-right));
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 184px);
-    width: min(212px, calc(100vw - 24px));
-    max-height: calc(100dvh - 260px);
+    right: var(--tedge);
+    bottom: calc(var(--tbot) + var(--tbtn) + var(--tgap) + var(--tbtn) + var(--tgap) + 46px);
+    width: min(216px, calc(100vw - 24px));
+    max-height: calc(100dvh - 266px);
   }
-  /* P3#9 + R4-P2-19 fix: keep #joyZone clear of #tRunConfirm and right safe-area on narrow screens */
-  #touch #joyZone { width: min(40vw, calc(100vw - 216px - env(safe-area-inset-right))); }
+  /* P3#9 + Phase 3 v6.10.0: keep #joyZone clear of leftmost [วิ่ง] column (196px from right) */
+  #touch #joyZone { width: min(40vw, calc(100vw - 208px - env(safe-area-inset-right))); }
   /* R8-P3-06 fix: keep long modal titles (e.g. Save Manager & Auto-Backups) clear of ribbon fold & Close button on portrait mobile */
   html.skin42-ready #modal .panel > header {
     padding: 8px 68px 13px 38px;

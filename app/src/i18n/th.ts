@@ -43,7 +43,7 @@ export const TH = {
     "ใบไม้ร่วง",
     "หนาว"
   ],
-  "date_fmt": "{wd} · ปี {year} · {season} วันที่ {date}",
+  "date_fmt": "{wd} ปี {year}, {season} วันที่ {date}",
   "weather": {
     "sunny": "แดดออก",
     "rain": "ฝนตก",

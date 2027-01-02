@@ -99,16 +99,19 @@ export class TitleScreen {
         <h1>${esc(t('title'))}</h1>
         <div class="sub">${esc(t('subtitle'))}</div>
         <div class="col">
-          ${continueBlock}
-          <button type="button" class="btn ${hasAnyContinue ? '' : 'pink'}" id="tNew">${esc(t('new_game'))}</button>
-          <div style="display:flex;gap:8px">
-            <button type="button" class="btn mint" id="tSaveMgr" style="flex:1">${esc(t('save_mgr.btn'))}</button>
-            <button type="button" class="btn sky" id="tImport" style="flex:1">${esc(t('import'))}</button>
+          <div class="title-primary">
+            ${continueBlock}
+            <button type="button" class="btn ${hasAnyContinue ? '' : 'pink'}" id="tNew">${esc(t('new_game'))}</button>
+          </div>
+          <div class="title-sep" aria-hidden="true"></div>
+          <div class="title-sec-row">
+            <button type="button" class="btn mint" id="tSaveMgr">${esc(t('save_mgr.btn'))}</button>
+            <button type="button" class="btn sky" id="tImport">${esc(t('import'))}</button>
           </div>
           ${cloud.available ? (cloud.user
             ? `<button type="button" class="btn" id="tAcct">${esc(t('p34.acct_as', { u: cloud.user }))}</button>`
-            : `<div style="display:flex;gap:8px"><button type="button" class="btn" id="tLogin" style="flex:1">${esc(t('p34.acct_login'))}</button><button type="button" class="btn sky" id="tReg" style="flex:1">${esc(t('p34.acct_new'))}</button></div>`) : ''}
-          <div style="display:flex;gap:8px;justify-content:center">
+            : `<div class="title-sec-row"><button type="button" class="btn" id="tLogin">${esc(t('p34.acct_login'))}</button><button type="button" class="btn sky" id="tReg">${esc(t('p34.acct_new'))}</button></div>`) : ''}
+          <div class="title-lang-row">
             <button type="button" class="btn small ${L === 'th' ? 'pink' : ''}" data-l="th">ไทย</button>
             <button type="button" class="btn small ${L === 'en' ? 'pink' : ''}" data-l="en">English</button>
           </div>

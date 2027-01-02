@@ -138,15 +138,15 @@ body.fishing-mode #toasts {
 .tab42 { border: 1.5px solid var(--ink); border-radius: 8px; background: #fff9ec; padding: 2px 8px; font-size: 12px; }
 .tab42.on { background: #f6cc5f; font-weight: 700; }
 
-/* Right-Edge Dock (above red ใช้ button, exact Phase 4.36 pic 3 & 5) */
+/* Right-Edge Dock (Row 2 Col 3 aligned with uniform 56x56px touch grid) */
 #rightDock {
   position: fixed;
-  right: max(12px, env(safe-area-inset-right));
-  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 78px);
+  right: var(--tedge);
+  bottom: calc(var(--tbot) + var(--tbtn) + var(--tgap));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 6px;
+  gap: var(--tgap);
   z-index: var(--z-dock);
   pointer-events: none;
 }
@@ -192,12 +192,12 @@ body.fishing-mode #toasts {
   display: inline-flex;
   align-items: center;
 }
-/* Compact square icon-only tool slot matching Phase 4.36 pic 5 */
+/* Uniform square tool slot matching touch button size (--tbtn) */
 #tToolsToggle {
-  width: 48px;
-  height: 48px;
+  width: var(--tbtn);
+  height: var(--tbtn);
   padding: 0;
-  border-radius: 11px;
+  border-radius: 12px;
   border: 2.5px solid var(--ink);
   background: linear-gradient(180deg, #915f38 0%, #6f4424 100%);
   box-shadow: inset 0 1.5px 0 rgba(255, 232, 185, 0.38), 0 3px 0 var(--ink);
@@ -210,31 +210,31 @@ body.fishing-mode #toasts {
 #tToolsToggle .seed-sub { position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; background: var(--parchment); border: 1.5px solid var(--ink); border-radius: 50%; object-fit: contain; }
 #tToolsToggle .badge { top: -6px; left: -6px; right: auto; }
 
-/* Exact Phase 4.36 wooden-bevel #hubPop (direct sibling of #rightDock at var(--z-hub)) */
+/* Symmetric 2x4 wooden-bevel #hubPop (direct sibling of #rightDock at var(--z-hub)) */
 #hubPop {
   position: fixed;
-  right: calc(max(12px, env(safe-area-inset-right)) + 94px);
-  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 78px);
-  width: min(244px, calc(100vw - 114px));
+  right: calc(var(--tedge) + var(--tbtn) + 18px);
+  bottom: calc(var(--tbot) + var(--tbtn) + var(--tgap));
+  width: min(232px, calc(100vw - 104px));
   max-height: calc(100vh - 140px);
   overflow-y: auto;
-  padding: 12px;
+  padding: 10px;
   background: var(--parchment);
   border: 3px solid var(--ink);
-  border-radius: 16px;
+  border-radius: 14px;
   box-shadow: inset 0 0 0 2px #cfa670, 0 5px 0 rgba(58, 34, 20, 0.34);
   z-index: var(--z-hub);
   animation: pop 0.16s ease-out;
 }
-#hubPop .hub-date { font-size: 12px; font-weight: 700; color: var(--ink); margin-bottom: 6px; }
+#hubPop .hub-date {
+  font-size: 12px; font-weight: 700; color: var(--ink);
+  text-align: center; padding-bottom: 6px; margin-bottom: 8px;
+  border-bottom: 1.5px solid rgba(110, 74, 43, 0.25);
+}
 #hubPop .hub-grid { display: flex; flex-direction: column; gap: 7px; }
-#hubPop .hub-cat { font-size: 11px; font-weight: 700; color: #6e4a2b; text-align: center; padding-bottom: 3px; border-bottom: 1.5px solid rgba(110, 74, 43, 0.25); }
-#hubPop .hub-div { height: 1.5px; background: rgba(110, 74, 43, 0.22); margin: 1px 0; }
-#hubPop .hub-subrow { display: grid; gap: 7px; width: 100%; }
-#hubPop .hub-subrow-3 { grid-template-columns: repeat(3, 1fr); }
-#hubPop .hub-subrow-2 { grid-template-columns: repeat(2, 1fr); }
+#hubPop .hub-grid.hub-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 #hubPop .iconbtn {
-  height: auto; min-height: 52px; padding: 6px 4px;
+  height: auto; min-height: 56px; padding: 6px 4px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   border-radius: 10px;
   border: 2px solid #5a381d;
@@ -244,7 +244,7 @@ body.fishing-mode #toasts {
 #hubPop .iconbtn:active { transform: translateY(1px); }
 #hubPop .iconbtn svg { width: 22px; height: 22px; }
 #hubPop .iconbtn img.hub-ic { width: 24px; height: 24px; object-fit: contain; display: block; pointer-events: none; }
-#hubPop .iconbtn .hl { font-size: 11px; font-weight: 700; color: var(--ink); line-height: 1.2; }
+#hubPop .iconbtn .hl { font-size: 11px; font-weight: 700; color: var(--ink); line-height: 1.2; text-align: center; }
 
 /* Keyboard toolbar popup (hidden by default on touch, closable via Esc — Low #9) */
 #toolbar {
@@ -400,26 +400,53 @@ body.modal-open #rightDock * {
 #touch .joy-arrows span:nth-child(3) { left: 4px; top: 50%; transform: translateY(-50%); }
 #touch .joy-arrows span:nth-child(4) { right: 4px; top: 50%; transform: translateY(-50%); }
 
-/* Red ใช้ button (bottom-right anchor) */
+/* Uniform 56x56px 3x2 touch action grid (Phase 3 v6.10.0 — Row 1: วิ่ง/สลับ/ใช้, Row 2: โยน/เรียก/เครื่องมือ) */
+#touch .act,
+#touch .quick420,
+#touch .run-confirm,
+#touch .sbtn {
+  position: fixed;
+  width: var(--tbtn);
+  height: var(--tbtn);
+  border-radius: 12px;
+  border: 2.5px solid var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  pointer-events: auto;
+  z-index: 21;
+  box-shadow: inset 0 1.5px 0 rgba(255, 248, 232, 0.55), 0 3px 0 var(--ink);
+}
+#touch .act:active,
+#touch .quick420:active,
+#touch .run-confirm:active,
+#touch .sbtn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+/* Row 1 Col 3: ใช้ (warm Thai terracotta highlight at exact same 56x56px size) */
 #touch .act {
-  position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
-  width: 66px; height: 66px; border-radius: 16px; border: 3px solid var(--ink);
-  background: linear-gradient(180deg, #df7262 0%, #b84b3a 100%);
-  color: #fff8e6; font-size: 18px; font-weight: 700;
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.38), 0 4px 0 var(--ink);
-  pointer-events: auto; z-index: 21;
+  right: var(--tedge);
+  bottom: var(--tbot);
+  background: linear-gradient(180deg, #c9644d 0%, #9f402c 100%);
+  color: #fff8ec;
+  font-size: 16px;
+  font-weight: 700;
 }
-/* Quick-swap button (left of ใช้): 1-tap cycles pinned favorite tools (1-9), long-press edits set */
+
+/* Row 1 Col 2: สลับ (Quick-swap favorite tool) */
 #touch .quick420 {
-  position: fixed; right: calc(max(12px, env(safe-area-inset-right)) + 84px); bottom: max(16px, env(safe-area-inset-bottom));
-  width: 56px; height: 56px; border-radius: 15px; border: 2.5px solid var(--ink);
-  background: linear-gradient(180deg, #fffaf0 0%, #edd39c 100%);
-  color: var(--ink); font-size: 10px; font-weight: 700;
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.72), 0 3px 0 var(--ink);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px;
-  pointer-events: auto; z-index: 21;
+  right: calc(var(--tedge) + var(--tbtn) + var(--tgap));
+  bottom: var(--tbot);
+  background: linear-gradient(180deg, #fcf4e0 0%, #e4ca96 100%);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 700;
 }
-#touch .quick420 img#tSlotImg420 { width: 25px; height: 25px; object-fit: contain; pointer-events: none; margin-top: 3px; }
+#touch .quick420 img#tSlotImg420 { width: 25px; height: 25px; object-fit: contain; pointer-events: none; margin-top: 2px; }
 #touch .quick420 img.seed-sub {
   position: absolute; left: 3px; bottom: 3px; width: 14px; height: 14px;
   object-fit: contain; pointer-events: none;
@@ -438,35 +465,40 @@ body.modal-open #rightDock * {
   background: rgba(255, 248, 232, 0.94); border: 1px solid #b5864c;
   font-size: 8.5px; line-height: 1.2; font-weight: 700; color: #4a2e14; pointer-events: none;
 }
-#touch .quick420:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 
-/* Merged Sprint + Bicycle (long-press 0.5s toggles bike!) */
+/* Row 1 Col 1: วิ่ง + Bike (long-press 0.5s toggles bike) */
 #touch .run-confirm {
-  position: fixed; right: calc(max(12px, env(safe-area-inset-right)) + 148px); bottom: max(16px, env(safe-area-inset-bottom));
-  width: 54px; height: 54px; border-radius: 14px; border: 2.5px solid var(--ink);
-  background: linear-gradient(180deg, #fbf0cf 0%, #dfc48e 100%);
-  color: var(--ink); font-size: 10px; font-weight: 700;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  pointer-events: auto; opacity: 0.78; z-index: 21;
-  box-shadow: 0 3px 0 var(--ink);
+  right: calc(var(--tedge) + (var(--tbtn) + var(--tgap)) * 2);
+  bottom: var(--tbot);
+  background: linear-gradient(180deg, #f7ecd0 0%, #d8bc84 100%);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 700;
+  gap: 1px;
+  opacity: 0.88;
 }
-#touch .run-confirm.ready, #touch .run-confirm.bike422on { opacity: 1; background: linear-gradient(180deg, #fae288 0%, #e0a336 100%); }
-#touch .run-confirm.locked { opacity: 1; background: linear-gradient(180deg, #f3a64b 0%, #cf572c 100%); color: #fff8e6; }
-#touch .run-confirm img.bike422 { display: none; width: 28px; height: 28px; object-fit: contain; pointer-events: none; }
+#touch .run-confirm.ready, #touch .run-confirm.bike422on { opacity: 1; background: linear-gradient(180deg, #f4d378 0%, #d6962a 100%); }
+#touch .run-confirm.locked { opacity: 1; background: linear-gradient(180deg, #e08d47 0%, #b8533d 100%); color: #fff8e6; }
+#touch .run-confirm img.bike422 { display: none; width: 26px; height: 26px; object-fit: contain; pointer-events: none; }
 #touch .run-confirm.bike422on img.bike422 { display: block; }
 #touch .run-confirm.bike422on svg { display: none; }
 
-/* Spirit เรียก / ขว้าง cleanly stacked directly above Quick Slot */
+/* Row 2 Col 2 & Col 1: Spirit เรียก & โยน (exact same 56x56px, aligned flush with #tToolsToggle) */
 #touch .sbtn {
-  position: fixed; right: calc(max(12px, env(safe-area-inset-right)) + 86px);
-  width: 50px; height: 42px; border-radius: 12px; border: 2.5px solid var(--ink);
-  background: #fff3b0; font-size: 11px; font-weight: 700;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0;
-  pointer-events: auto; z-index: 21; box-shadow: 0 2px 0 var(--ink);
+  bottom: calc(var(--tbot) + var(--tbtn) + var(--tgap));
+  gap: 2px;
+  color: var(--ink);
 }
-#touch .sbtn img { width: 16px; object-fit: contain; }
-#touch .whis { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 66px); }
-#touch .thr { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 116px); background: #e2d4ff; }
+#touch .sbtn img { width: 22px; height: 22px; object-fit: contain; pointer-events: none; }
+#touch .sbtn span { font-size: 10px; line-height: 1.1; font-weight: 700; color: var(--ink); pointer-events: none; }
+#touch .whis {
+  right: calc(var(--tedge) + var(--tbtn) + var(--tgap));
+  background: linear-gradient(180deg, #fbf0cf 0%, #e6cb8c 100%);
+}
+#touch .thr {
+  right: calc(var(--tedge) + (var(--tbtn) + var(--tgap)) * 2);
+  background: linear-gradient(180deg, #efe4f5 0%, #d3c0de 100%);
+}
 
 /* Outdoor free sprinkler placement bar (R3-P1-01: positioned cleanly below top HUD & money+bell row, nowrap buttons) */
 #sprinkBar {

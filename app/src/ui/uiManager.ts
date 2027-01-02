@@ -14,7 +14,7 @@ import { $, esc, type DialogState, type ModalOptions, type NotifEntry, type Port
 import { coalesceNotif } from './notifUtils';
 import { pxIcon } from './pixelIcons';
 
-export const APP_VERSION = 'v6.9.0';
+export const APP_VERSION = 'v6.10.0';
 
 const SVG_LUCK =
   '<svg class="luck-ic" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="8.5" r="5.5" fill="#d9c2ff" stroke="currentColor" stroke-width="1.6"/><path d="M8 6.5a2.4 2.4 0 0 1 2.2-1.2" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/><path d="M6.2 14.5h7.6l1 2.5H5.2z" fill="#b47a44" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -127,25 +127,16 @@ export class UIManager {
       <div id="hubPop" class="hidden" role="menu">
         <div class="hub-date" id="hDate"></div>
         <span class="luck hidden" id="hLuck"></span>
-        <div class="hub-grid">
-          <div class="hub-cat" id="hubCat1"></div>
-          <div class="hub-subrow hub-subrow-3">
-            <button class="iconbtn" id="hStPeople" type="button">${hubIconImg('p_f_0_0', HUB_SVG.people)}<span class="hl" id="lblStPeople"></span></button>
-            <button class="iconbtn" id="hStAnimals" type="button">${hubIconImg('hen_native_0', HUB_SVG.animals)}<span class="hl" id="lblStAnimals"></span></button>
-            <button class="iconbtn" id="hStSpirits" type="button">${hubIconImg('sp_hom_walk_0', HUB_SVG.spirits)}<span class="hl" id="lblStSpirits"></span></button>
-          </div>
-          <div class="hub-div"></div>
-          <div class="hub-subrow hub-subrow-2">
-            <button class="iconbtn" id="hBag" type="button">${hubIconImg('icon_bag_1', HUB_SVG.bag)}<span class="hl" id="lblBag"></span></button>
-            <button class="iconbtn" id="hAlbum" type="button">${hubIconImg('deco423_diary', HUB_SVG.album)}<span class="hl" id="lblAlbum"></span></button>
-          </div>
-          <div class="hub-subrow hub-subrow-2">
-            <button class="iconbtn" id="hGuide" type="button">${hubIconImg('board_calendar', HUB_SVG.guide)}<span class="hl" id="lblGuide"></span></button>
-            <button class="iconbtn" id="hMenu" type="button">${hubIconImg('tool_hammer', HUB_SVG.settings)}<span class="hl" id="lblSettings"></span></button>
-          </div>
-          <div class="hub-subrow hidden" id="hArrangeRow">
-            <button class="iconbtn" id="hArrange" type="button">${hubIconImg('house', HUB_SVG.arrange)}<span class="hl" id="lblArrange"></span></button>
-          </div>
+        <div class="hub-grid hub-grid-2">
+          <button class="iconbtn" id="hStPeople" type="button">${hubIconImg('p_f_0_0', HUB_SVG.people)}<span class="hl" id="lblStPeople"></span></button>
+          <button class="iconbtn" id="hStAnimals" type="button">${hubIconImg('hen_native_0', HUB_SVG.animals)}<span class="hl" id="lblStAnimals"></span></button>
+          <button class="iconbtn" id="hStSpirits" type="button">${hubIconImg('sp_hom_walk_0', HUB_SVG.spirits)}<span class="hl" id="lblStSpirits"></span></button>
+          <button class="iconbtn" id="hBag" type="button">${hubIconImg('icon_bag_1', HUB_SVG.bag)}<span class="hl" id="lblBag"></span></button>
+          <button class="iconbtn" id="hAlbum" type="button">${hubIconImg('deco423_diary', HUB_SVG.album)}<span class="hl" id="lblAlbum"></span></button>
+          <button class="iconbtn" id="hGuide" type="button">${hubIconImg('board_calendar', HUB_SVG.guide)}<span class="hl" id="lblGuide"></span></button>
+          <button class="iconbtn hidden" id="hArrange" type="button">${hubIconImg('house', HUB_SVG.arrange)}<span class="hl" id="lblArrange"></span></button>
+          <button class="iconbtn" id="hCal" type="button">${hubIconImg('deco423_wall_calendar', HUB_SVG.guide)}<span class="hl" id="lblCal"></span></button>
+          <button class="iconbtn" id="hMenu" type="button">${hubIconImg('tool_hammer', HUB_SVG.settings)}<span class="hl" id="lblSettings"></span></button>
         </div>
       </div>
 
@@ -224,6 +215,7 @@ export class UIManager {
     $('#hAlbum')?.addEventListener('click', () => { this.setHub(false); this.host?.openCompendium(); });
     $('#hGuide')?.addEventListener('click', () => { this.setHub(false); this.host?.openGuide(); });
     $('#hMenu')?.addEventListener('click', () => { this.setHub(false); this.host?.openMenu(); });
+    $('#hCal')?.addEventListener('click', () => { this.setHub(false); this.host?.openCalendar?.(); });
     $('#hArrange')?.addEventListener('click', () => { this.setHub(false); this.host?.onEnterArrange?.(); });
 
     $('#hHub')?.addEventListener('click', e => {
@@ -256,7 +248,7 @@ export class UIManager {
       if (!s) return;
       if (this.host?.openCalendar) this.host.openCalendar();
       else if (s.luck.known) this.host?.openFortune();
-      else this.toast(`${this.dateText()} · ${t(`weather.${s.weather.today}`)}`);
+      else this.toast(`${this.dateText()} (${t(`weather.${s.weather.today}`)})`);
     });
     $('#hLuckBadge')?.addEventListener('click', e => {
       e.stopPropagation();
@@ -469,6 +461,7 @@ export class UIManager {
     set('#lblBag', t('hub.bag'));
     set('#lblAlbum', th ? 'สมุดภาพ' : 'Album');
     set('#lblGuide', th ? 'คู่มือ' : 'Guide');
+    set('#lblCal', th ? 'ปฏิทิน' : 'Calendar');
     set('#lblSettings', t('hub.menu'));
     set('#lblArrange', th ? 'จัดแต่งบ้าน' : 'Arrange House');
     set('#tRunLbl', this.host?.isRidingBike() ? t('p422.run_bike') : t('run_btn'));
@@ -542,7 +535,7 @@ export class UIManager {
     if (!s || !this.initialized) return;
     const cal = calendar(s.time.day);
     const floor = this.host?.getFloor();
-    const floorSfx = floor != null ? ` · ${t('floor', { n: floor })}` : '';
+    const floorSfx = floor != null ? ` (${t('floor', { n: floor })})` : '';
     const dateStr = `${this.dateText()}${floorSfx}`;
     const hDate = $('#hDate');
     if (hDate) hDate.textContent = dateStr;
@@ -731,7 +724,10 @@ export class UIManager {
     if (this.isSpBoxOpen()) this.renderSpBox();
 
     const tw = $('#tWhis');
-    if (tw) tw.textContent = t('whistle');
+    if (tw) {
+      const bellIcon = staticIconUrl('tool_bell');
+      tw.innerHTML = `${bellIcon ? `<img src="${bellIcon}" alt="">` : ''}<span>${esc(t('whistle'))}</span>`;
+    }
     const tt = $('#tThr');
     if (tt) {
       const selIcon = staticIconUrl(`sp_${selTy}_walk_0`) || staticIconUrl(`sp_${selTy}_0`) || SpriteCanvases[`sp_${selTy}_0_0`]?.toDataURL() || '';
@@ -806,7 +802,8 @@ export class UIManager {
     const hp = $('#hubPop');
     if (open) {
       const inHouse = this.host?.getCurrentRoom?.() === 'house';
-      $('#hArrangeRow')?.classList.toggle('hidden', !inHouse);
+      $('#hArrange')?.classList.toggle('hidden', !inHouse);
+      $('#hCal')?.classList.toggle('hidden', inHouse);
     }
     hp?.classList.toggle('hidden', !open);
     $('#hHub')?.setAttribute('aria-expanded', String(open));

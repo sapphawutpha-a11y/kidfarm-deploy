@@ -83,4 +83,10 @@
   --z-modal: 80;
   --z-toast: 90;
   --z-crash: 300;
+
+  /* Unified touch action button grid (Phase 3 v6.10.0 — exact 56x56px 3x2 cluster) */
+  --tbtn: 56px;
+  --tgap: 8px;
+  --tedge: max(12px, env(safe-area-inset-right));
+  --tbot: max(12px, env(safe-area-inset-bottom));
 }

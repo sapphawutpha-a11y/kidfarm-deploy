@@ -54,7 +54,7 @@ export const EN: WidenedTranslationDict = {
     "Fall",
     "Winter"
   ],
-  "date_fmt": "{wd} · Y{year} · {season} {date}",
+  "date_fmt": "{wd}, Y{year} {season} Day {date}",
   "weather": {
     "sunny": "Sunny",
     "rain": "Rain",

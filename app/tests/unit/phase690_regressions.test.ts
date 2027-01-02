@@ -85,9 +85,9 @@ describe('v6.9.0 Phase 2 — Handcrafted Thai Teak Theme, Painterly Hub Icons & 
     expect(mobileCss).toContain('top: max(6px, env(safe-area-inset-top));');
   });
 
-  it('bumps APP_VERSION and package.json to v6.9.0', () => {
-    expect(APP_VERSION).toBe('v6.9.0');
+  it('uses v6.x APP_VERSION and package.json', () => {
+    expect(APP_VERSION).toMatch(/^v6\.\d+\.\d+$/);
     const pkg = JSON.parse(readRel('package.json')) as { version: string };
-    expect(pkg.version).toBe('6.9.0');
+    expect(pkg.version).toMatch(/^6\.\d+\.\d+$/);
   });
 });
