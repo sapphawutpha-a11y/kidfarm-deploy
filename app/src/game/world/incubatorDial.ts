@@ -46,12 +46,12 @@ export interface IncubatorDomeAnchor {
  * (measured directly on interior_coop418, interior_coop16, and interior_coop24 at 1024x768).
  */
 export const COOP_INCUBATOR_DIAL_ANCHORS: Readonly<Record<1 | 2 | 3, IncubatorDomeAnchor>> = {
-  // Coop Lv1 (interior_coop418): centered on copper dome body, upright 0° (R6B-P2-06)
-  1: { px: 844, py: 158, sizePx: 54, angle: INCUBATOR_DIAL_BASE_ANGLE },
+  // Coop Lv1 (interior_coop418): centered inside copper dome cap, upright 0° (R6B-P2-06 / R8 rim fix)
+  1: { px: 832, py: 154, sizePx: 46, angle: INCUBATOR_DIAL_BASE_ANGLE },
   // Coop Lv2 (interior_coop16): centered on upright incubator dome cap, upright 0° (R6B-P2-06)
   2: { px: 904, py: 130, sizePx: 48, angle: INCUBATOR_DIAL_BASE_ANGLE },
-  // Coop Lv3 (interior_coop24): centered on copper dome body, upright 0° (R6A-P2-04)
-  3: { px: 844, py: 158, sizePx: 54, angle: INCUBATOR_DIAL_BASE_ANGLE },
+  // Coop Lv3 (interior_coop24): centered inside copper dome cap, upright 0° (R6A-P2-04 / R8 rim fix)
+  3: { px: 832, py: 154, sizePx: 46, angle: INCUBATOR_DIAL_BASE_ANGLE },
 };
 
 /** Canvas geometry constants for the 64x64 smooth watercolor-ink dial texture. */

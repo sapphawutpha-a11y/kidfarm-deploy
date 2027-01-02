@@ -478,8 +478,7 @@ export function maybeInstallQaHook(ctl: GameController): void {
       if (!ctl.s) return false;
       const ck = ctl.s.chickens.find(c => c.alive && (c.stage === 'adult' || c.stage === 'elder') && !c.sick) ?? ctl.s.chickens.find(c => c.alive);
       if (!ck) return false;
-      ctl.enterChickenRace(ck.id, tierIdx, 15.5, [13.2, 13.8, 14.4]);
-      return true;
+      return ctl.enterChickenRace(ck.id, tierIdx, 15.5, [13.2, 13.8, 14.4]);
     },
     exitChickenRace: () => ctl.exitChickenRace(false),
     raceControl: action => {

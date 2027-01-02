@@ -249,6 +249,7 @@ export class GameController {
       },
       setModalActionHook: fn => { this.input.onModalAction = fn; },
       onEnterDeepSea: (island, hasBoat, charter) => this.enterFishingSpot(island, hasBoat, charter),
+      canEnterChickenRace: () => this.canEnterChickenRace(),
       onEnterChickenRace: (cid, tierIdx, youSpd, aiSpds) => this.enterChickenRace(cid, tierIdx, youSpd, aiSpds),
       onEnterContestStage: plan => this.enterContestStage(plan),
     });
@@ -759,14 +760,17 @@ export class GameController {
     });
     p?.querySelector('#recLatest')?.addEventListener('click', () => {
       if (!latestBackup) return;
-      void this.restoreBackup(latestBackup.id, 'local').then(ok => {
+      void (async () => {
+        const ok = await this.restoreBackup(latestBackup.id, 'local');
         if (!ok) return;
         this.ui.closeModal(true);
         this.lastLocalCorrupt = false;
-        // R7-P2-01 fix: use real i18n key save_mgr.restored_local (save_mgr.restored does not exist)
-        this.ui.toast(t('save_mgr.restored_local'), 'good');
-        void this.continueLocal();
-      });
+        // R8-P3-04 fix: toast AFTER continueLocal() finishes resume()/teardownSession() so it is not wiped immediately
+        await this.continueLocal();
+        if (this.s && !this.lastLocalCorrupt) {
+          this.ui.toast(t('save_mgr.restored_local'), 'good');
+        }
+      })();
     });
     p?.querySelector('#recMgr')?.addEventListener('click', () => {
       this.ui.closeModal(true);
@@ -1063,7 +1067,7 @@ export class GameController {
           },
           onLeverClick: actionType => this.interactions.onObject({ type: actionType }),
           onSpiritClick: id => {
-            if (!this.ui.isBlocking() && !this.sprinklerMoveMode) {
+            if (!this.ui.isBlocking() && !this.sprinklerMoveMode && !this.arrange?.active) {
               this.panels.npcModals.openSpiritCard(id);
             }
           },
@@ -1645,9 +1649,14 @@ export class GameController {
     void this.saveNow(true);
   }
 
+  /** Whether ChickenRaceScene can be launched safely right now without overlapping another mini-scene. */
+  canEnterChickenRace(): boolean {
+    return !!(this.s && this.game && !this.inFishingScene && !this.inRaceScene && !this.inContestScene);
+  }
+
   /** Sleep World + Overlay and launch decoupled live 4-lane ChickenRaceScene (~0 MB extra RAM!). */
-  enterChickenRace(cid: number, tierIdx: number, youSpd: number, aiSpds: number[]): void {
-    if (!this.s || !this.game || this.inFishingScene || this.inRaceScene) return;
+  enterChickenRace(cid: number, tierIdx: number, youSpd: number, aiSpds: number[]): boolean {
+    if (!this.canEnterChickenRace() || !this.game) return false;
     this.cancelSprinklerMove();
     if (this.scene?.ridingBike) {
       this.scene.toggleBike();
@@ -1676,6 +1685,7 @@ export class GameController {
       onSfx: (n: string) => this.audio.sfx(n),
       onToast: (m: string, k?: '' | 'good' | 'bad', ic?: string) => this.ui.toast(m, k, ic),
     });
+    return true;
   }
 
   exitChickenRace(reopenMenu = false): void {

@@ -84,7 +84,8 @@ export interface ActivityPanelActions {
   onFishingPhase?: (phase: 'wait' | 'bite' | 'reel' | 'stop') => void;
   setModalActionHook?: (fn: (() => void) | null) => void;
   onEnterDeepSea?: (island: IslandId, hasBoat: boolean, charter?: { usedTicket?: boolean; paid?: number }) => void;
-  onEnterChickenRace?: (cid: number, tierIdx: number, youSpd: number, aiSpds: number[]) => void;
+  canEnterChickenRace?: () => boolean;
+  onEnterChickenRace?: (cid: number, tierIdx: number, youSpd: number, aiSpds: number[]) => boolean | void;
   onEnterContestStage?: (plan: import('../core').ContestStagePlan) => void;
 }
 
@@ -1648,6 +1649,10 @@ export class ActivityPanels {
       btn.addEventListener('click', () => {
         const cid = Number((p.querySelector('#rcCk') as HTMLSelectElement | null)?.value ?? 0);
         const ti = Number(btn.dataset.rt ?? 0);
+        if (this.act.canEnterChickenRace && !this.act.canEnterChickenRace()) {
+          this.ui.toast(th ? 'ลงแข่งไม่ได้ในขณะนี้' : 'Cannot enter race right now', 'bad');
+          return;
+        }
         const chk = raceCanStart(s, cid, ti);
         if (!chk.ok) {
           this.ui.toast(th ? 'ลงแข่งไม่ได้ (เงิน/โควตา/ไก่ไม่พร้อม)' : 'Cannot enter race', 'bad');

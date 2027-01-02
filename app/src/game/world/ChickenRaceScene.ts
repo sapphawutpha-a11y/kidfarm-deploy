@@ -8,6 +8,7 @@
 import Phaser from 'phaser';
 import {
   RACE_TIERS,
+  applyRaceCheerBoost,
   buildRaceTrackGimmicks,
   evaluateRaceCheer,
   raceFinish,
@@ -766,9 +767,10 @@ export class ChickenRaceScene extends Phaser.Scene {
     this.cheerCooldown = 0.82;
     this.cheerFlashTimer = 0.42;
     this.cheerFlashGolden = res.golden;
-    you.boost = Math.max(you.boost, res.boost);
-    you.boostTimer = Math.max(you.boostTimer, res.duration);
-    you.turboActive = res.golden;
+    const nextBoost = applyRaceCheerBoost(you, res);
+    you.boost = nextBoost.boost;
+    you.boostTimer = nextBoost.boostTimer;
+    you.turboActive = nextBoost.turboActive;
 
     // Make cheering village crowd hop with excitement!
     for (const sp of this.spectators) sp.hop = res.golden ? 1.0 : 0.45;
@@ -1142,7 +1144,7 @@ export class ChickenRaceScene extends Phaser.Scene {
         ? this.resultPlace === 2
           ? t('race_podium_refund', { money: this.resultMoney.toLocaleString(), unit })
           : t('race_podium_prize', { money: this.resultMoney.toLocaleString(), unit })
-        : t('race_podium_no_prize', { unit });
+        : t('race_podium_no_prize');
 
     const titleTxt = this.add
       .text(0, -ch / 2 + (compact ? 26 : 32), titleStr, {

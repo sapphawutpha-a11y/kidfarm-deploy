@@ -358,6 +358,25 @@ export function evaluateRaceCheer(cursorPos: number): { golden: boolean; boost: 
   return { golden: false, boost: RACE_TRACK_CONFIG.COZY_CHEER_BOOST, duration: RACE_TRACK_CONFIG.COZY_CHEER_DURATION };
 }
 
+/** Merge a cheer boost onto a racer without letting a weaker cheer extend Turbo timer or clear mud immunity. */
+export function applyRaceCheerBoost(
+  cur: { boost: number; boostTimer: number; turboActive: boolean },
+  res: { boost: number; duration: number; golden: boolean }
+): { boost: number; boostTimer: number; turboActive: boolean } {
+  if (cur.boostTimer <= 0 || res.boost >= cur.boost) {
+    return {
+      boost: res.boost,
+      boostTimer: Math.max(cur.boostTimer, res.duration),
+      turboActive: (cur.boostTimer > 0 && cur.turboActive) || res.golden,
+    };
+  }
+  return {
+    boost: cur.boost,
+    boostTimer: cur.boostTimer,
+    turboActive: cur.turboActive || res.golden,
+  };
+}
+
 /** Speed multiplier from track gimmicks in a lane (Turbo Dash skims cleanly over mud puddles!). */
 export function raceGimmickSpeedMult(
   progressPct: number,

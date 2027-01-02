@@ -217,6 +217,28 @@
   }
   /* P3#9 + R4-P2-19 fix: keep #joyZone clear of #tRunConfirm and right safe-area on narrow screens */
   #touch #joyZone { width: min(40vw, calc(100vw - 216px - env(safe-area-inset-right))); }
+  /* R8-P3-06 fix: keep long modal titles (e.g. Save Manager & Auto-Backups) clear of ribbon fold & Close button on portrait mobile */
+  html.skin42-ready #modal .panel > header {
+    padding: 8px 68px 13px 38px;
+    background-size: calc(100% - 58px) 100%;
+  }
+  html.skin42-ready #modal .panel > header h2 {
+    font-size: clamp(12.5px, 3.3vw, 15px);
+    max-width: 100%;
+  }
   /* R6-A01-03 fix: clean bottom breathing room inside scrollable modal bodies on portrait mobile */
   .panel .body { padding-bottom: 16px; }
+}
+
+/* Narrow Portrait Phones (e.g. 390x844, 375x667, 360x640) */
+@media (max-width: 420px) {
+  html.skin42-ready #modal .panel > header {
+    padding: 7px 66px 12px 30px;
+    min-height: 42px;
+    background-size: calc(100% - 56px) 100%;
+  }
+  html.skin42-ready #modal .panel > header h2 {
+    font-size: clamp(11.5px, 3.05vw, 13.5px);
+    padding: 0 4px;
+  }
 }
