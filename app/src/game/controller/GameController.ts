@@ -291,6 +291,7 @@ export class GameController {
       getSeedType: () => this.seedType,
       getFloor: () => (this.scene?.room === 'mine' ? this.scene.mineFloor : null),
       getSpiritCounts: () => (this.s && this.scene ? this.scene.spirits.counts(this.s) : null),
+      hasCallableSpiritNearby: () => !!this.scene?.hasCallableSpiritNearby(),
       isTouch: () => this.input.isTouch(),
       isSprinting: () => this.input.isSprinting(),
       isRidingBike: () => !!this.scene?.ridingBike,
@@ -1041,6 +1042,7 @@ export class GameController {
             for (const cb of cbs) cb();
           },
           onCycleSpirit: () => this.ui.refreshSquad(),
+          onNearCallableSpiritChange: near => this.ui.setWhistleNearby(near),
           onDirty: () => this.after(true),
           onMineLadderDown: next => {
             if (!this.s || !this.scene) return;
@@ -1110,15 +1112,15 @@ export class GameController {
         this.game = new Phaser.Game({
           type: /[?&]canvas\b/.test(window.location.search) ? Phaser.CANVAS : Phaser.AUTO,
           parent: 'game',
-          pixelArt: true,
-          antialias: false,
-          roundPixels: true,
+          pixelArt: false,
+          antialias: true,
+          roundPixels: false,
           backgroundColor: '#2b2140',
           audio: { noAudio: true },
           render: {
             powerPreference: 'default',
-            antialiasGL: false,
-            roundPixels: true,
+            antialiasGL: true,
+            roundPixels: false,
             clearBeforeRender: true,
           },
           scale: {

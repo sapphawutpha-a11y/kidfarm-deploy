@@ -48,21 +48,22 @@ describe('v5.5.0 Phase 3 Regressions — 16-bit Pixel Unification, UI Fixes & 3-
     expect(scriptSrc).toContain('alpha_quality=100');
   });
 
-  it('3. Enables Phaser pixelArt: true, setRoundPixels(true), and calibrated player scale matching NPCs/animals/bike', () => {
+  it('3. Enables smooth sub-pixel WorldScene movement with calibrated player scale matching NPCs/animals/bike', () => {
     const gcSrc = fs.readFileSync(path.join(ROOT, 'src/game/controller/GameController.ts'), 'utf-8');
-    expect(gcSrc).toMatch(/pixelArt:\s*true/);
+    expect(gcSrc).toMatch(/roundPixels:\s*false/);
 
     const wsSrc = fs.readFileSync(path.join(ROOT, 'src/game/world/WorldScene.ts'), 'utf-8');
-    expect(wsSrc).toContain('setRoundPixels(true)');
+    expect(wsSrc).toContain('setRoundPixels(false)');
     // PLAYER_BASE_SCALE = INV_S * 1.16 (0.29) matches npcSystem.ts INV_SCALE = 0.29 so player matches NPCs, animals & bike
     expect(wsSrc).toMatch(/const PLAYER_BASE_SCALE\s*=\s*INV_S \* 1\.16/);
     expect(wsSrc).toContain("if (this.room === 'house')");
   });
 
-  it('4. Renders Coop Incubator Dial as compact 64x64 watercolor-ink brass gauge (16x less VRAM than 256px bloat)', () => {
+  it('4. Renders Coop Incubator Plaque as compact 112x52 floating teak/parchment gauge (low VRAM)', () => {
     const dialSrc = fs.readFileSync(path.join(ROOT, 'src/game/world/incubatorDial.ts'), 'utf-8');
     expect(dialSrc).toContain('THAI_COZY_PALETTE');
-    expect(dialSrc).toContain('const DIAL_CANVAS_SIZE = 64;');
+    expect(dialSrc).toContain('const PLAQUE_W = 112;');
+    expect(dialSrc).toContain('const PLAQUE_H = 52;');
     expect(dialSrc).not.toContain('const DIAL_CANVAS_SIZE = 256');
   });
 

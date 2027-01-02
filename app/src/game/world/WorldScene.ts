@@ -91,6 +91,7 @@ export interface WorldSceneHooks {
   onEmergencySave: () => void;
   onReady: () => void;
   onCycleSpirit: () => void;
+  onNearCallableSpiritChange?: (near: boolean) => void;
   onSpiritClick?: (id: number) => void;
   onDirty: () => void;
   onMineLadderDown: (nextFloor: number) => void;
@@ -188,6 +189,7 @@ export class WorldScene extends Phaser.Scene {
   private field2Done = false;
   private lastLevelCheckMs = 0;
   private lastDoorToastMs = 0;
+  private lastNearCallableSpirit: boolean | null = null;
   private doorHold: string | null = null;
   private teleporting = false;
   private stuckTimer = 0;
@@ -516,12 +518,16 @@ export class WorldScene extends Phaser.Scene {
     }
     this.cameras.main.setSize(w, h);
     this.cameras.main.setZoom(z);
-    this.cameras.main.setRoundPixels(true);
+    this.cameras.main.setRoundPixels(false);
     this.updateRoomMasks();
     if (this.playerPos.x || this.playerPos.y) this.updateCamera();
   }
 
-  /** Exact Phase 4.36 room-clamped camera center (world.js:1315-1323). */
+  hasCallableSpiritNearby(): boolean {
+    return this.spirits.hasCallableNearby(this.playerPos.x, this.playerPos.y, this.room);
+  }
+
+  /** Exact Phase 4.36 room-clamped camera center (world.js:1315-1323), smooth sub-pixel scroll. */
   updateCamera(): void {
     const cam = this.cameras.main;
     const rm = this.map?.rooms[this.room] ?? this.map?.rooms.out;
@@ -544,7 +550,7 @@ export class WorldScene extends Phaser.Scene {
     let cy = this.playerPos.y - 8 + this.cameraShiftY;
     cx = rw <= vw ? rx + rw / 2 : Phaser.Math.Clamp(cx, rx + vw / 2, rx + rw - vw / 2);
     cy = rh <= vh ? ry + rh / 2 : Phaser.Math.Clamp(cy, ry + vh / 2, ry + rh - vh / 2);
-    cam.centerOn(Math.round(cx), Math.round(cy));
+    cam.centerOn(cx, cy);
   }
 
   private updateRoomMasks(): void {
@@ -1243,6 +1249,7 @@ export class WorldScene extends Phaser.Scene {
 
   teleportTo(s: GameState, room: string, tx: number, ty: number, opts?: { floor?: number }): void {
     const prevRoom = this.room;
+    this.lastNearCallableSpirit = null;
     if (prevRoom === 'out' && room !== 'out' && this.ridingBike) {
       s.p420.bikeAt = [Math.round(this.playerPos.x), Math.round(this.playerPos.y)];
       this.ridingBike = false;
@@ -2339,9 +2346,9 @@ export class WorldScene extends Phaser.Scene {
     }
     applyTex(this, this.playerSprite, pk);
 
-    const breath = Math.sin(time / 480);
-    const sx = moving ? pScale * (1 + Math.sin(this.playerPos.anim * 1.4) * 0.018) : pScale * (1 - breath * 0.012);
-    const sy = moving ? pScale * (1 - Math.sin(this.playerPos.anim * 1.4) * 0.018) : pScale * (1 + breath * 0.016);
+    const breath = Math.sin(time / 520);
+    const sx = moving ? pScale : pScale * (1 - breath * 0.006);
+    const sy = moving ? pScale : pScale * (1 + breath * 0.008);
     const rideTexKey = `ride_${g}_${dirName}_${moving ? Math.floor(this.playerPos.anim) % 4 : 0}`;
     const showRider = this.ridingBike && this.room === 'out' && this.hasTex(rideTexKey);
 
@@ -2363,14 +2370,13 @@ export class WorldScene extends Phaser.Scene {
         .setDepth(this.playerPos.y - 1);
     } else {
       this.rideSprite.setVisible(false);
-      const lean = moving ? (this.playerPos.dir === 2 ? (this.playerPos.flipX ? -2.2 : 2.2) : Math.sin(this.playerPos.anim * 1.2) * 1.2) : 0;
       this.playerSprite
         .setVisible(true)
         .setPosition(this.playerPos.x, this.playerPos.y)
         .setScale(sx, sy)
         .setFlipX(this.playerPos.flipX)
         .setDepth(this.playerPos.y);
-      if (this.fx.busyUntil <= time) this.playerSprite.setAngle(lean);
+      if (this.fx.busyUntil <= time) this.playerSprite.setAngle(0);
       this.playerShadow
         .setPosition(this.playerPos.x, this.playerPos.y - 1)
         .setScale(pMul, pMul)
@@ -2495,6 +2501,11 @@ export class WorldScene extends Phaser.Scene {
     this.updateChickens(dt, s);
     this.updateAnimals(dt, s);
     this.spirits.update(dt, s, this.playerPos.x, this.playerPos.y, this.playerPos.faceX, this.playerPos.faceY);
+    const nearSp = this.hasCallableSpiritNearby();
+    if (nearSp !== this.lastNearCallableSpirit) {
+      this.lastNearCallableSpirit = nearSp;
+      this.hooks.onNearCallableSpiritChange?.(nearSp);
+    }
     this.pets.update(dt, this.room, cp);
     this.resolvePlayerSeparation(dt);
     this.interiors.updateIncubator(s, this.room, time);
@@ -2655,16 +2666,28 @@ export class WorldScene extends Phaser.Scene {
       accum(ent.img.x, ent.img.y, 13.5);
     }
     if (pushX !== 0 || pushY !== 0) {
-      const step = Math.min(1, dt * 16);
+      const step = Math.min(1, dt * 8);
       const tx = px + pushX * step;
       const ty = py + pushY * step;
+      let moved = false;
       if (!this.blocked(tx, ty)) {
         this.playerPos.x = tx;
         this.playerPos.y = ty;
+        moved = true;
       } else if (!this.blocked(tx, py)) {
         this.playerPos.x = tx;
+        moved = true;
       } else if (!this.blocked(px, ty)) {
         this.playerPos.y = ty;
+        moved = true;
+      }
+      if (moved) {
+        if (this.rideSprite.visible) {
+          this.rideSprite.setPosition(this.playerPos.x, this.rideSprite.y + (this.playerPos.y - py)).setDepth(this.playerPos.y);
+        } else {
+          this.playerSprite.setPosition(this.playerPos.x, this.playerPos.y).setDepth(this.playerPos.y);
+        }
+        this.playerShadow.setPosition(this.playerPos.x, this.playerPos.y - 1).setDepth(this.playerPos.y - 1);
       }
     }
   }
@@ -2730,7 +2753,7 @@ export class WorldScene extends Phaser.Scene {
         if (!isSolid(this.map, ntx, nty) && !isWater(this.map, ntx, nty) && roomAt(this.map, ntx, nty) === expectedRoom) {
           ent.img.x += vx;
           ent.img.y += vy;
-          ent.img.flipX = dx < 0;
+          if (Math.abs(dx) > 3.5) ent.img.flipX = dx < 0;
           ent.t += dt * (holdingFeed ? 9 : 6);
         } else {
           ent.tx = ent.img.x;
@@ -2748,11 +2771,6 @@ export class WorldScene extends Phaser.Scene {
       }
       const tk = `${ent.base}_${Math.floor(ent.t) % 2}`;
       applyTex(this, ent.img, tk);
-      c.px = Math.round(ent.img.x);
-      c.py = Math.round(ent.img.y);
-      ent.img.setDepth(ent.img.y);
-      ent.shadow.setPosition(ent.img.x, ent.img.y - 1).setDepth(ent.img.y - 1);
-      ent.icon?.setPosition(ent.img.x, ent.img.y - ent.img.displayHeight - 3).setDepth(ent.img.y + 1);
     }
     // Gentle crop brush sway when the player walks past planted field tiles (zero per-frame alloc)
     if (this.room === 'out' && this.cropSprites.size > 0) {
@@ -2772,7 +2790,7 @@ export class WorldScene extends Phaser.Scene {
         }
       }
     }
-    // Gentle pairwise separation so chickens don't stack on top of each other
+    // Gentle anti-jitter pairwise separation so chickens don't stack on top of each other
     for (let i = 0; i < visibleList.length; i++) {
       for (let j = i + 1; j < visibleList.length; j++) {
         const a = visibleList[i].ent;
@@ -2784,7 +2802,7 @@ export class WorldScene extends Phaser.Scene {
           const d = Math.sqrt(d2);
           const nx = d > 0.1 ? dx / d : 1;
           const ny = d > 0.1 ? dy / d : 0;
-          const push = (12 - d) * Math.min(1, dt * 6) * 0.5;
+          const push = (12 - d) * Math.min(1, dt * 3.2) * 0.5;
           if (!this.isBlockedInArea(a.img.x - nx * push, a.img.y - ny * push, visibleList[i].area)) {
             a.img.x -= nx * push;
             a.img.y -= ny * push;
@@ -2796,12 +2814,22 @@ export class WorldScene extends Phaser.Scene {
         }
       }
     }
+    // Sync state coords, depth, shadow, and icon AFTER separation (zero 1-frame lag)
+    for (const [cid, ent] of this.chickenSprites) {
+      if (!ent.img.visible) continue;
+      const c = byId.get(cid);
+      if (!c) continue;
+      c.px = Math.round(ent.img.x);
+      c.py = Math.round(ent.img.y);
+      ent.img.setDepth(ent.img.y);
+      ent.shadow.setPosition(ent.img.x, ent.img.y - 1).setDepth(ent.img.y - 1);
+      ent.icon?.setPosition(ent.img.x, ent.img.y - ent.img.displayHeight - 3).setDepth(ent.img.y + 1);
+    }
   }
 
   private updateAnimals(dt: number, s: GameState): void {
     if (!this.animalSprites.size) return;
     const area = s.ranch.doorOpen ? this.map.areas.pasture : this.map.areas.barnFloor;
-    const nowSec = (this.time?.now ?? 0) / 1000;
     const hasCowWalk4 = this.hasTex('cow_walk_0');
     const visibleList = this.animalVisScratch;
     visibleList.length = 0;
@@ -2857,15 +2885,7 @@ export class WorldScene extends Phaser.Scene {
           ? `${ent.base}_graze`
           : `${ent.base}_0`;
       applyTex(this, ent.img, tk);
-      const strideBob = moving
-        ? useCowWalk4
-          ? 0
-          : Math.abs(Math.sin(ent.t * Math.PI)) * 0.55
-        : Math.sin(nowSec * 2 + ent.tx * 0.05) * 0.22;
-      ent.img.setOrigin(0.5, 1 + strideBob * 0.012);
-      ent.img.setDepth(ent.img.y);
-      ent.shadow.setPosition(ent.img.x, ent.img.y - 1).setDepth(ent.img.y - 1);
-      ent.icon?.setPosition(ent.img.x, ent.img.y - ent.img.displayHeight - 4).setDepth(ent.img.y + 1);
+      ent.img.setOrigin(0.5, 1);
     }
     // Gentle anti-jitter pairwise separation so cows & sheep part smoothly without vibrating
     for (let i = 0; i < visibleList.length; i++) {
@@ -2889,6 +2909,13 @@ export class WorldScene extends Phaser.Scene {
           }
         }
       }
+    }
+    // Sync depth, shadow, and icon AFTER separation (zero 1-frame lag)
+    for (let i = 0; i < visibleList.length; i++) {
+      const ent = visibleList[i];
+      ent.img.setDepth(ent.img.y);
+      ent.shadow.setPosition(ent.img.x, ent.img.y - 1).setDepth(ent.img.y - 1);
+      ent.icon?.setPosition(ent.img.x, ent.img.y - ent.img.displayHeight - 4).setDepth(ent.img.y + 1);
     }
   }
 

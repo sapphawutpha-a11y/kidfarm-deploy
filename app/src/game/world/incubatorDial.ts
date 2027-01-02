@@ -1,14 +1,15 @@
 /**
- * Diegetic Brass Incubator Dial Renderer (Phase 6.5.0 — R6A-P2-04 + R6B-P2-06).
+ * Diegetic Floating Teak & Parchment Incubator Plaque Renderer (Phase v6.12.0).
  *
- * Generates and caches upright (0°), smooth anti-aliased 64×64 watercolor-ink
- * Phaser CanvasTextures (~16 KB VRAM each) mounted cleanly onto each coop level's
- * painted copper dome without jagged rotated pixel staircases or dark shadow bars:
+ * Generates and caches upright (0°), smooth anti-aliased 112×52 watercolor-ink
+ * Phaser CanvasTextures (~23 KB VRAM each) floating cleanly ABOVE each coop level's
+ * painted copper dome (zero overlap with the slanted dome cap or top knob):
  *   1. Per-level backdrop pixel anchors (`COOP_INCUBATOR_DIAL_ANCHORS`) for Coop Lv1–3.
- *   2. Neat non-overlapping egg silhouettes (1–3 slots: cream, golden, or dashed empty).
- *   3. Smooth curved amber progress arc around the warm parchment face.
- *   4. Snug upright brass countdown pill (`3d`/`2d`/`1d`/`!`) at top-right shoulder
- *      with blinking amber crown lamp.
+ *   2. Warm Thai teak frame with centered downward pointer aiming straight at the dome.
+ *   3. Neat non-overlapping egg silhouettes (1–3 slots: cream, golden, or dashed empty)
+ *      plus a slim amber progress bar.
+ *   4. Crisp upright brass-parchment countdown badge (`3d`/`2d`/`1d`/`!`) with blinking
+ *      amber corner indicator lamp.
  */
 import type Phaser from 'phaser';
 import { THAI_COZY_PALETTE } from '../../assets';
@@ -16,7 +17,7 @@ import { BALANCE, type GameState } from '../../core';
 
 const FILTER_LINEAR = 0 as Phaser.Textures.FilterMode; // Phaser.Textures.FilterMode.LINEAR
 
-/** Upright 0° angle across all coop levels so digits and circular bezel never staircase (R6A-P2-04). */
+/** Upright 0° angle across all coop levels so digits and wood borders never staircase. */
 export const INCUBATOR_DIAL_BASE_ANGLE = 0;
 
 /** Canonical interior backdrop resolution shared across all coop levels. */
@@ -31,54 +32,55 @@ export interface BackdropRectTiles {
 }
 
 export interface IncubatorDomeAnchor {
-  /** Center X of the copper dome cap in 1024x768 backdrop pixels. */
+  /** Center X of the floating plaque in 1024x768 backdrop pixels. */
   px: number;
-  /** Center Y of the copper dome cap in 1024x768 backdrop pixels. */
+  /** Center Y of the floating plaque in 1024x768 backdrop pixels. */
   py: number;
-  /** Dial canvas display width/height in 1024x768 backdrop pixels. */
+  /** Plaque display width in 1024x768 backdrop pixels (height scales by PLAQUE_H/PLAQUE_W). */
   sizePx: number;
   /** Rotation angle in degrees (0° upright for clean anti-aliased readability). */
   angle: number;
 }
 
 /**
- * Single source of truth for incubator copper-dome anchors across all 3 coop levels
- * (measured directly on interior_coop418, interior_coop16, and interior_coop24 at 1024x768).
+ * Single source of truth for floating incubator plaque anchors across all 3 coop levels
+ * (positioned cleanly above the copper dome on interior_coop418, coop16, and coop24).
  */
 export const COOP_INCUBATOR_DIAL_ANCHORS: Readonly<Record<1 | 2 | 3, IncubatorDomeAnchor>> = {
-  // Coop Lv1 (interior_coop418): centered inside copper dome cap, upright 0° (R6B-P2-06 / R8 rim fix)
-  1: { px: 832, py: 154, sizePx: 46, angle: INCUBATOR_DIAL_BASE_ANGLE },
-  // Coop Lv2 (interior_coop16): centered on upright incubator dome cap, upright 0° (R6B-P2-06)
-  2: { px: 904, py: 130, sizePx: 48, angle: INCUBATOR_DIAL_BASE_ANGLE },
-  // Coop Lv3 (interior_coop24): centered inside copper dome cap, upright 0° (R6A-P2-04 / R8 rim fix)
-  3: { px: 832, py: 154, sizePx: 46, angle: INCUBATOR_DIAL_BASE_ANGLE },
+  // Coop Lv1 (interior_coop418): centered cleanly above slanted copper dome
+  1: { px: 838, py: 110, sizePx: 76, angle: INCUBATOR_DIAL_BASE_ANGLE },
+  // Coop Lv2 (interior_coop16): centered cleanly above upright incubator dome
+  2: { px: 888, py: 92, sizePx: 78, angle: INCUBATOR_DIAL_BASE_ANGLE },
+  // Coop Lv3 (interior_coop24): centered cleanly above slanted copper dome
+  3: { px: 840, py: 110, sizePx: 80, angle: INCUBATOR_DIAL_BASE_ANGLE },
 };
 
-/** Canvas geometry constants for the 64x64 smooth watercolor-ink dial texture. */
-const DIAL_CANVAS_SIZE = 64;
-const SW_CX = 47;
-const SW_CY = 15;
-const SW_CROWN_CY = 5;
+/** Canvas geometry constants for the 112x52 smooth teak & parchment floating plaque. */
+const PLAQUE_W = 112;
+const PLAQUE_H = 52;
+const BADGE_CX = 85;
+const BADGE_CY = 23;
 
-/** Normalized countdown badge center offset inside the 64x64 dial canvas (relative to center 32,32). */
-const STOPWATCH_REL_X = (SW_CX - DIAL_CANVAS_SIZE / 2) / DIAL_CANVAS_SIZE;
-const STOPWATCH_REL_Y = (SW_CY - DIAL_CANVAS_SIZE / 2) / DIAL_CANVAS_SIZE;
+/** Normalized countdown badge center offset relative to plaque center. */
+const STOPWATCH_REL_X = (BADGE_CX - PLAQUE_W / 2) / PLAQUE_W;
+const STOPWATCH_REL_Y = (BADGE_CY - PLAQUE_H / 2) / PLAQUE_H;
 
-/** Normalized stopwatch crown lamp offset inside the 64x64 dial canvas. */
-const STOPWATCH_CROWN_REL_X = (SW_CX - DIAL_CANVAS_SIZE / 2) / DIAL_CANVAS_SIZE;
-const STOPWATCH_CROWN_REL_Y = (SW_CROWN_CY - DIAL_CANVAS_SIZE / 2) / DIAL_CANVAS_SIZE;
+/** Normalized blinking lamp offset on the top-right wooden corner of the plaque. */
+const STOPWATCH_CROWN_REL_X = 0.42;
+const STOPWATCH_CROWN_REL_Y = -0.34;
 
 function rotateLocalOffset(
   dialX: number,
   dialY: number,
-  dialSize: number,
+  dialW: number,
+  dialH: number,
   relX: number,
   relY: number,
   angleDeg: number,
 ): { x: number; y: number } {
   const rad = (angleDeg * Math.PI) / 180;
-  const lx = relX * dialSize;
-  const ly = relY * dialSize;
+  const lx = relX * dialW;
+  const ly = relY * dialH;
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);
   return {
@@ -88,8 +90,8 @@ function rotateLocalOffset(
 }
 
 /**
- * Computes the exact world-space position of the mini brass countdown badge center given
- * the dial's world position, display size, and rotation angle (degrees).
+ * Computes the exact world-space position of the countdown badge center given
+ * the plaque's world position, display width, and rotation angle (degrees).
  */
 export function computeStopwatchWorldPos(
   dialX: number,
@@ -97,12 +99,13 @@ export function computeStopwatchWorldPos(
   dialSize: number,
   angleDeg = INCUBATOR_DIAL_BASE_ANGLE,
 ): { x: number; y: number } {
-  return rotateLocalOffset(dialX, dialY, dialSize, STOPWATCH_REL_X, STOPWATCH_REL_Y, angleDeg);
+  const dialH = dialSize * (PLAQUE_H / PLAQUE_W);
+  return rotateLocalOffset(dialX, dialY, dialSize, dialH, STOPWATCH_REL_X, STOPWATCH_REL_Y, angleDeg);
 }
 
 /**
- * Computes the exact world-space position of the mini stopwatch's top crown lamp
- * so the blinking amber dot tracks the crown across all coop levels and dial sizes.
+ * Computes the exact world-space position of the top-right corner indicator lamp
+ * so the blinking amber dot tracks the plaque across all coop levels and sizes.
  */
 export function computeStopwatchCrownPos(
   dialX: number,
@@ -110,13 +113,15 @@ export function computeStopwatchCrownPos(
   dialSize: number,
   angleDeg = INCUBATOR_DIAL_BASE_ANGLE,
 ): { x: number; y: number } {
-  return rotateLocalOffset(dialX, dialY, dialSize, STOPWATCH_CROWN_REL_X, STOPWATCH_CROWN_REL_Y, angleDeg);
+  const dialH = dialSize * (PLAQUE_H / PLAQUE_W);
+  return rotateLocalOffset(dialX, dialY, dialSize, dialH, STOPWATCH_CROWN_REL_X, STOPWATCH_CROWN_REL_Y, angleDeg);
 }
 
 export interface ResolvedIncubatorDialLayout {
   x: number;
   y: number;
   size: number;
+  height: number;
   angle: number;
   crownX: number;
   crownY: number;
@@ -124,8 +129,8 @@ export interface ResolvedIncubatorDialLayout {
 }
 
 /**
- * Resolves exact world-space dial position, proportional size, upright angle, and
- * stopwatch crown lamp coordinates for any coop level (1, 2, or 3).
+ * Resolves exact world-space floating plaque position, proportional size, upright angle,
+ * and corner indicator lamp coordinates for any coop level (1, 2, or 3).
  */
 export function resolveIncubatorDialLayout(
   coopLevel: number,
@@ -139,20 +144,22 @@ export function resolveIncubatorDialLayout(
   const x = imgRect.x0 * tileSize + (anchor.px / COOP_BACKDROP_W) * worldW;
   const y = imgRect.y0 * tileSize + (anchor.py / COOP_BACKDROP_H) * worldH;
   const size = (anchor.sizePx / COOP_BACKDROP_W) * worldW;
+  const height = size * (PLAQUE_H / PLAQUE_W);
   const crown = computeStopwatchCrownPos(x, y, size, anchor.angle);
   return {
     x,
     y,
     size,
+    height,
     angle: anchor.angle,
     crownX: crown.x,
     crownY: crown.y,
-    crownRadius: Math.max(0.65, size * 0.048),
+    crownRadius: Math.max(0.85, size * 0.036),
   };
 }
 
 /**
- * Computes the pulsing indicator light alpha & scale for the mini stopwatch.
+ * Computes the pulsing indicator light alpha & scale for the plaque corner lamp.
  * Pulses steadily while incubating and slightly faster when 1 day remains.
  */
 export function computeStopwatchBlink(
@@ -163,7 +170,7 @@ export function computeStopwatchBlink(
   const periodMs = hatchingSoon ? 320 : 620;
   const wave = 0.5 + 0.5 * Math.sin(timeMs / periodMs);
   return {
-    alpha: 0.18 + wave * 0.72,
+    alpha: 0.22 + wave * 0.72,
     scale: 0.88 + wave * 0.28,
   };
 }
@@ -183,7 +190,7 @@ export interface IncubatorDialSummary {
   textureKey: string;
 }
 
-/** Pure helper computing normalized dial state & cache key (unit-testable without DOM/Phaser). */
+/** Pure helper computing normalized plaque state & cache key (unit-testable without DOM/Phaser). */
 export function summarizeIncubatorDial(input: IncubatorDialState): IncubatorDialSummary {
   const slots = Math.max(1, Math.min(3, Math.floor(input.slots || 1)));
   const eggs = input.eggs.slice(0, slots);
@@ -219,7 +226,6 @@ function drawSmoothEgg(
   const P = THAI_COZY_PALETTE;
   ctx.save();
   ctx.beginPath();
-  // Organic egg silhouette (slightly narrower crown, fuller base)
   ctx.moveTo(cx, cy - ry);
   ctx.bezierCurveTo(cx + rx * 0.85, cy - ry * 0.9, cx + rx * 1.08, cy + ry * 0.25, cx, cy + ry);
   ctx.bezierCurveTo(cx - rx * 1.08, cy + ry * 0.25, cx - rx * 0.85, cy - ry * 0.9, cx, cy - ry);
@@ -230,7 +236,7 @@ function drawSmoothEgg(
     ctx.fill();
     ctx.setLineDash([2, 2]);
     ctx.strokeStyle = P.teakLight;
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = 1.25;
     ctx.stroke();
     ctx.restore();
     return;
@@ -249,165 +255,148 @@ function drawSmoothEgg(
   ctx.fillStyle = grad;
   ctx.fill();
   ctx.strokeStyle = P.inkWood;
-  ctx.lineWidth = 1.25;
+  ctx.lineWidth = 1.4;
   ctx.stroke();
 
   // Warm specular droplet on upper-left of egg
   ctx.beginPath();
   ctx.ellipse(cx - rx * 0.3, cy - ry * 0.28, rx * 0.22, ry * 0.3, -0.3, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
   ctx.fill();
   ctx.restore();
 }
 
+function drawPlaqueOutline(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, r: number, tipY: number): void {
+  const mx = (x0 + x1) / 2;
+  ctx.beginPath();
+  ctx.moveTo(x0 + r, y0);
+  ctx.lineTo(x1 - r, y0);
+  ctx.quadraticCurveTo(x1, y0, x1, y0 + r);
+  ctx.lineTo(x1, y1 - r);
+  ctx.quadraticCurveTo(x1, y1, x1 - r, y1);
+  ctx.lineTo(mx + 6.5, y1);
+  ctx.lineTo(mx, tipY);
+  ctx.lineTo(mx - 6.5, y1);
+  ctx.lineTo(x0 + r, y1);
+  ctx.quadraticCurveTo(x0, y1, x0, y1 - r);
+  ctx.lineTo(x0, y0 + r);
+  ctx.quadraticCurveTo(x0, y0, x0 + r, y0);
+  ctx.closePath();
+}
+
 /**
- * Ensures the cached upright 64×64 smooth watercolor-ink brass gauge CanvasTexture
- * exists in Phaser's TextureManager (linear filtered, warm Thai Cozy palette, ~16 KB VRAM).
+ * Ensures the cached upright 112×52 smooth Thai teak & parchment floating plaque CanvasTexture
+ * exists in Phaser's TextureManager (linear filtered, ~23 KB VRAM).
  */
 export function ensureIncubatorDialTexture(scene: Phaser.Scene, summary: IncubatorDialSummary): string {
   const key = summary.textureKey;
   if (scene.textures.exists(key)) return key;
 
   const P = THAI_COZY_PALETTE;
-  const size = DIAL_CANVAS_SIZE;
-  const tex = scene.textures.createCanvas(key, size, size);
+  const tex = scene.textures.createCanvas(key, PLAQUE_W, PLAQUE_H);
   if (!tex) return key;
   const ctx = tex.getContext();
   ctx.imageSmoothingEnabled = true;
-  ctx.clearRect(0, 0, size, size);
+  ctx.clearRect(0, 0, PLAQUE_W, PLAQUE_H);
 
-  const cx = 27;
-  const cy = 36;
-  const outerR = 20.5;
-  const innerR = 16;
-
-  // 1. Subtle soft contact rim around bezel (ZERO dark horizontal shadow bar over eggs!)
+  // 1. Soft grounding shadow under plaque & pointer notch
   ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy + 1.2, outerR + 1.6, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(58, 34, 20, 0.22)';
+  drawPlaqueOutline(ctx, 4, 6, 108, 44, 10, 50);
+  ctx.fillStyle = 'rgba(58, 34, 20, 0.24)';
   ctx.fill();
   ctx.restore();
 
-  // 2. Small brass hanging loop at top of dial
+  // 2. Outer teak wood plaque body with dark warm-ink outline
   ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy - outerR - 2.2, 3.6, 0, Math.PI * 2);
-  ctx.fillStyle = P.brassLight;
-  ctx.fill();
-  ctx.lineWidth = 1.6;
-  ctx.strokeStyle = P.inkWood;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(cx, cy - outerR - 2.2, 1.3, 0, Math.PI * 2);
-  ctx.fillStyle = P.inkWood;
-  ctx.fill();
-  ctx.restore();
-
-  // 3. Smooth brushed-brass outer bezel
-  ctx.save();
-  const bezelGrad = ctx.createLinearGradient(cx - outerR, cy - outerR, cx + outerR, cy + outerR);
-  bezelGrad.addColorStop(0, '#fae29c');
-  bezelGrad.addColorStop(0.48, P.brassMid);
-  bezelGrad.addColorStop(1, '#8c5a26');
-  ctx.beginPath();
-  ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
-  ctx.fillStyle = bezelGrad;
+  drawPlaqueOutline(ctx, 4, 4, 108, 42, 10, 48);
+  const woodGrad = ctx.createLinearGradient(0, 4, 0, 42);
+  woodGrad.addColorStop(0, '#8a5934');
+  woodGrad.addColorStop(1, '#5c3a21');
+  ctx.fillStyle = woodGrad;
   ctx.fill();
   ctx.lineWidth = 2.0;
-  ctx.strokeStyle = P.inkWood;
+  ctx.strokeStyle = '#3a2214';
   ctx.stroke();
+  ctx.restore();
 
-  // Subtle brass bevel shine arc
+  // 3. Inner warm cream parchment panel
+  ctx.save();
   ctx.beginPath();
-  ctx.arc(cx, cy, outerR - 2.1, Math.PI * 1.12, Math.PI * 1.56);
-  ctx.strokeStyle = 'rgba(255, 250, 224, 0.72)';
-  ctx.lineWidth = 1.6;
-  ctx.lineCap = 'round';
-  ctx.stroke();
-
-  // 4. Warm cream parchment inner dial face
-  const faceGrad = ctx.createRadialGradient(cx - 4, cy - 5, 2, cx, cy, innerR);
-  faceGrad.addColorStop(0, '#fffdf5');
-  faceGrad.addColorStop(0.7, P.parchment);
-  faceGrad.addColorStop(1, '#e6d0a6');
-  ctx.beginPath();
-  ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+  ctx.roundRect(7.5, 7.5, 97, 31, 7);
+  const faceGrad = ctx.createLinearGradient(0, 7.5, 0, 38.5);
+  faceGrad.addColorStop(0, '#fff9eb');
+  faceGrad.addColorStop(1, '#edd8ae');
   ctx.fillStyle = faceGrad;
   ctx.fill();
-  ctx.lineWidth = 1.3;
-  ctx.strokeStyle = '#6e4522';
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = '#c8a26a';
   ctx.stroke();
+  ctx.restore();
 
-  // 5. Smooth curved progress arc along upper inner rim
-  const arcR = innerR - 2.8;
-  const arcStart = Math.PI * 0.88;
-  const arcSpan = Math.PI * 1.24;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.arc(cx, cy, arcR, arcStart, arcStart + arcSpan);
-  ctx.strokeStyle = '#dfcca4';
-  ctx.lineWidth = 2.4;
-  ctx.stroke();
-
-  if (summary.progress > 0) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, arcR, arcStart, arcStart + arcSpan * summary.progress);
-    ctx.strokeStyle = summary.hasGolden ? '#f0a61a' : P.marigold;
-    ctx.lineWidth = 2.4;
-    ctx.stroke();
+  // 4. Left area (x=10..62): 1..3 cleanly spaced smooth eggs
+  const eggCenterX = 36;
+  const eggY = 20.5;
+  if (summary.slots === 1) {
+    drawSmoothEgg(ctx, eggCenterX, eggY, 6.2, 8.2, summary.slotStates[0] ?? 'empty');
+  } else if (summary.slots === 2) {
+    drawSmoothEgg(ctx, eggCenterX - 9, eggY + 0.5, 5.4, 7.2, summary.slotStates[0] ?? 'empty');
+    drawSmoothEgg(ctx, eggCenterX + 9, eggY + 0.5, 5.4, 7.2, summary.slotStates[1] ?? 'empty');
+  } else {
+    drawSmoothEgg(ctx, eggCenterX - 15.5, eggY + 1, 4.7, 6.4, summary.slotStates[0] ?? 'empty');
+    drawSmoothEgg(ctx, eggCenterX, eggY + 0.2, 5.1, 6.9, summary.slotStates[1] ?? 'empty');
+    drawSmoothEgg(ctx, eggCenterX + 15.5, eggY + 1, 4.7, 6.4, summary.slotStates[2] ?? 'empty');
   }
 
-  // 6. Soft warm straw nest base
+  // 5. Slim amber progress bar along bottom of egg tray (x=12..62, y=32.5..36)
+  ctx.save();
   ctx.beginPath();
-  ctx.ellipse(cx, cy + 8.5, 10.2, 3.2, 0, 0, Math.PI * 2);
-  ctx.fillStyle = P.thatchWarm;
+  ctx.roundRect(12, 32.5, 48, 3.8, 2);
+  ctx.fillStyle = '#dec99e';
   ctx.fill();
-  ctx.strokeStyle = '#8b5e34';
-  ctx.lineWidth = 0.9;
-  ctx.stroke();
-
-  // 7. Cleanly spaced smooth eggs (1, 2, or 3 slots — zero overlap/clutter!)
-  if (summary.slots === 1) {
-    drawSmoothEgg(ctx, cx, cy + 2.2, 5.2, 6.8, summary.slotStates[0] ?? 'empty');
-  } else if (summary.slots === 2) {
-    drawSmoothEgg(ctx, cx - 5.2, cy + 2.8, 4.1, 5.4, summary.slotStates[0] ?? 'empty');
-    drawSmoothEgg(ctx, cx + 5.2, cy + 2.8, 4.1, 5.4, summary.slotStates[1] ?? 'empty');
-  } else {
-    drawSmoothEgg(ctx, cx - 6.8, cy + 3.4, 3.4, 4.6, summary.slotStates[0] ?? 'empty');
-    drawSmoothEgg(ctx, cx + 6.8, cy + 3.4, 3.4, 4.6, summary.slotStates[2] ?? 'empty');
-    drawSmoothEgg(ctx, cx, cy + 1.8, 3.7, 5.0, summary.slotStates[1] ?? 'empty');
+  if (summary.progress > 0) {
+    ctx.beginPath();
+    ctx.roundRect(12, 32.5, Math.max(5, 48 * summary.progress), 3.8, 2);
+    ctx.fillStyle = summary.hasGolden ? '#f0a61a' : P.marigold;
+    ctx.fill();
   }
   ctx.restore();
 
-  // 8. Crisp upright brass countdown pill snug on top-right shoulder (never clips dome!)
-  if (summary.filled > 0) {
-    const bw = 24;
-    const bh = 16;
-    const bx = SW_CX - bw / 2;
-    const by = SW_CY - bh / 2;
-    const br = 7;
+  // 6. Subtle vertical parchment divider between eggs & countdown badge
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(64.5, 11);
+  ctx.lineTo(64.5, 35);
+  ctx.strokeStyle = '#d3b584';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.restore();
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(bx, by, bw, bh, br);
-    const pillGrad = ctx.createLinearGradient(bx, by, bx, by + bh);
-    pillGrad.addColorStop(0, '#fff9e6');
-    pillGrad.addColorStop(1, '#f5d996');
-    ctx.fillStyle = pillGrad;
-    ctx.fill();
-    ctx.lineWidth = 1.8;
-    ctx.strokeStyle = P.inkWood;
-    ctx.stroke();
-
-    const lbl = summary.minDays > 0 ? `${Math.min(4, summary.minDays)}d` : '!';
-    ctx.fillStyle = P.inkWood;
-    ctx.font = '700 10.5px "Chakra Petch", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(lbl, SW_CX, SW_CY + 0.5);
-    ctx.restore();
+  // 7. Right area (x=68..102): crisp upright brass-parchment countdown badge
+  const isReady = summary.filled > 0 && summary.minDays === 0;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(68, 11, 33, 24, 7);
+  const pillGrad = ctx.createLinearGradient(68, 11, 68, 35);
+  if (isReady) {
+    pillGrad.addColorStop(0, '#ffe37f');
+    pillGrad.addColorStop(1, '#e8a224');
+  } else {
+    pillGrad.addColorStop(0, '#fffaf0');
+    pillGrad.addColorStop(1, '#f3d89c');
   }
+  ctx.fillStyle = pillGrad;
+  ctx.fill();
+  ctx.lineWidth = 1.7;
+  ctx.strokeStyle = '#3a2214';
+  ctx.stroke();
+
+  const lbl = summary.filled > 0 ? (summary.minDays > 0 ? `${Math.min(4, summary.minDays)}d` : '!') : '-';
+  ctx.fillStyle = '#3a2214';
+  ctx.font = '700 13.5px "Chakra Petch", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(lbl, BADGE_CX - 0.5, BADGE_CY + 0.5);
+  ctx.restore();
 
   tex.refresh();
   tex.setFilter(FILTER_LINEAR);
@@ -416,7 +405,7 @@ export function ensureIncubatorDialTexture(scene: Phaser.Scene, summary: Incubat
 
 export const INCUBATOR_DIAL_TEX_PREFIX = 'inc_dial_v3_';
 
-/** R6B-P3-21 fix: remove stale incubator dial canvas textures from Phaser TextureManager. */
+/** R6B-P3-21 fix: remove stale incubator plaque canvas textures from Phaser TextureManager. */
 export function cleanupIncubatorDialTextures(scene: Phaser.Scene, keepKey?: string): number {
   let removed = 0;
   try {

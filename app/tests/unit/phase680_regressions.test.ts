@@ -104,10 +104,10 @@ describe('v6.8.0 Phase 1 — R8 QA Bug Fixes & Coop Dial Alignment', () => {
     expect(mobileCss).toContain('padding: 8px 68px 13px 38px;');
   });
 
-  it('R6A-P2-04 + R6B-P2-06: Coop Lv1 & Lv3 incubator dial sit inside copper dome at upright 0°', () => {
+  it('R6A-P2-04 + R6B-P2-06: Coop Lv1 & Lv3 incubator plaques float cleanly above dome at upright 0°', () => {
     expect(INCUBATOR_DIAL_BASE_ANGLE).toBe(0);
-    expect(COOP_INCUBATOR_DIAL_ANCHORS[1]).toEqual({ px: 832, py: 154, sizePx: 46, angle: 0 });
-    expect(COOP_INCUBATOR_DIAL_ANCHORS[3]).toEqual({ px: 832, py: 154, sizePx: 46, angle: 0 });
+    expect(COOP_INCUBATOR_DIAL_ANCHORS[1]).toEqual({ px: 838, py: 110, sizePx: 76, angle: 0 });
+    expect(COOP_INCUBATOR_DIAL_ANCHORS[3]).toEqual({ px: 840, py: 110, sizePx: 80, angle: 0 });
     expect(COOP_INCUBATOR_DIAL_ANCHORS[2].angle).toBe(0);
   });
 

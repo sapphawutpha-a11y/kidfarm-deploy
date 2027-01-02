@@ -182,13 +182,14 @@ describe('Phase 1 (v6.5.0) — R7 QA Fixes, Shoreline Bait EV, Upright Brass Dia
     expect(goldPond - basePond).toBeGreaterThan(450);
   });
 
-  it('R6A-P2-04 & R6B-P2-06: incubator dial is upright 0° across all coop levels with smooth 64px canvas and zero dark shadow bar', () => {
+  it('R6A-P2-04 & R6B-P2-06: incubator plaque is upright 0° across all coop levels with smooth 112x52 canvas and zero dark shadow bar', () => {
     expect(INCUBATOR_DIAL_BASE_ANGLE).toBe(0);
     expect(COOP_INCUBATOR_DIAL_ANCHORS[1].angle).toBe(0);
     expect(COOP_INCUBATOR_DIAL_ANCHORS[2].angle).toBe(0);
     expect(COOP_INCUBATOR_DIAL_ANCHORS[3].angle).toBe(0);
     const dialSrc = fs.readFileSync(path.join(SRC_ROOT, 'game/world/incubatorDial.ts'), 'utf8');
-    expect(dialSrc).toContain('const DIAL_CANVAS_SIZE = 64;');
+    expect(dialSrc).toContain('const PLAQUE_W = 112;');
+    expect(dialSrc).toContain('const PLAQUE_H = 52;');
     expect(dialSrc).not.toContain('ctx.fillRect(8, 28, 11, 2)');
   });
 

@@ -59,6 +59,7 @@ export interface UIHostCallbacks {
   getSeedType: () => string;
   getFloor: () => number | null;
   getSpiritCounts: () => { selType: string; counts: Record<string, { f: number; all: number }> } | null;
+  hasCallableSpiritNearby?: () => boolean;
   isTouch: () => boolean;
   isSprinting: () => boolean;
   isRidingBike: () => boolean;

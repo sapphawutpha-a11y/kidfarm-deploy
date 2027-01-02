@@ -204,7 +204,7 @@ export class InteriorRenderer {
     this.incDial = this.scene.add
       .image(initLayout.x, initLayout.y, initKey)
       .setOrigin(0.5, 0.5)
-      .setDisplaySize(initLayout.size, initLayout.size)
+      .setDisplaySize(initLayout.size, initLayout.height)
       .setAngle(initLayout.angle)
       .setDepth(ipy + 14)
       .setVisible(false);
@@ -391,6 +391,7 @@ export class InteriorRenderer {
       eggs: s.incubator,
     });
     const minDays = summary.minDays;
+    const bobY = Math.sin(timeMs / 540) * 0.75;
     if (this.incDial) {
       if (this.incDialKey !== summary.textureKey || !this.scene.textures.exists(this.incDialKey)) {
         const texKey = ensureIncubatorDialTexture(this.scene, summary);
@@ -400,17 +401,17 @@ export class InteriorRenderer {
         cleanupIncubatorDialTextures(this.scene, texKey);
       }
       this.incDial
-        .setPosition(layout.x, layout.y)
+        .setPosition(layout.x, layout.y + bobY)
         .setAngle(layout.angle)
-        .setDisplaySize(layout.size, layout.size)
+        .setDisplaySize(layout.size, layout.height)
         .setDepth(ipy + 14)
         .setVisible(true);
     }
-    // Crisp blinking indicator lamp anchored to the mini stopwatch crown (zero outer glow circles)
+    // Crisp blinking indicator lamp anchored to the top-right wooden corner of the plaque
     const blink = computeStopwatchBlink(timeMs, minDays);
     if (this.incWatchDot) {
       this.incWatchDot
-        .setPosition(layout.crownX, layout.crownY)
+        .setPosition(layout.crownX, layout.crownY + bobY)
         .setRadius(layout.crownRadius)
         .setAlpha(blink.alpha)
         .setDepth(ipy + 16)

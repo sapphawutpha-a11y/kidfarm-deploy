@@ -27,10 +27,10 @@ describe('v6.10.0 Phase 3 — Uniform Touch Buttons, Symmetric 2-Col Hub & Balan
     expect(hudCss).toMatch(/#tToolsToggle\s*\{[\s\S]*?width:\s*var\(--tbtn\);[\s\S]*?height:\s*var\(--tbtn\);/);
   });
 
-  it('gives #tWhis a painterly tool_bell icon matching #tThr visual rhythm', () => {
-    expect(STATIC_ICONS.has('tool_bell')).toBe(true);
+  it('gives #tWhis a painterly icon_spirit_whistle icon matching #tThr visual rhythm', () => {
+    expect(STATIC_ICONS.has('icon_spirit_whistle')).toBe(true);
     const uiSrc = readRel('src/ui/uiManager.ts');
-    expect(uiSrc).toContain("staticIconUrl('tool_bell')");
+    expect(uiSrc).toContain("staticIconUrl('icon_spirit_whistle')");
   });
 
   it('uses symmetric 2-column #hubPop grid with contextual #hCal (outdoors) and #hArrange (indoors)', () => {

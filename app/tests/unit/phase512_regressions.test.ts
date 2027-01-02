@@ -78,8 +78,8 @@ describe('Phase 5.12: Diegetic brass incubator dial summary (Fix #1)', () => {
     const b1 = computeStopwatchBlink(0, 3);
     const b2 = computeStopwatchBlink(975, 3);
     expect(b2.alpha).not.toBeCloseTo(b1.alpha, 2);
-    expect(b2.alpha).toBeGreaterThanOrEqual(0.18);
-    expect(b2.alpha).toBeLessThanOrEqual(0.91);
+    expect(b2.alpha).toBeGreaterThanOrEqual(0.22);
+    expect(b2.alpha).toBeLessThanOrEqual(0.95);
   });
   it('resolves pixel-accurate incubator dial layout and crown lamp across Coop Lv1, Lv2, and Lv3', () => {
     const map = buildWorldMap();
@@ -91,16 +91,16 @@ describe('Phase 5.12: Diegetic brass incubator dial summary (Fix #1)', () => {
     expect(l1.size).toBeLessThan(l2.size);
     expect(l2.size).toBeLessThan(l3.size);
 
-    // Lv1 and Lv3 share tilted 16° dome; Lv2 uses upright 4° dome
+    // All coop levels use upright 0° floating plaque
     expect(l1.angle).toBe(INCUBATOR_DIAL_BASE_ANGLE);
     expect(l3.angle).toBe(INCUBATOR_DIAL_BASE_ANGLE);
     expect(l2.angle).toBe(COOP_INCUBATOR_DIAL_ANCHORS[2].angle);
 
-    // Lv3 dial center must land directly on the copper dome body (~648.7, 1364.7), not drifted left at ~634
-    expect(l3.x).toBeGreaterThan(645);
-    expect(l3.x).toBeLessThan(652);
-    expect(l3.y).toBeGreaterThan(1355);
-    expect(l3.y).toBeLessThan(1370);
+    // Lv3 floating plaque sits cleanly above the copper dome (y < 1360)
+    expect(l3.x).toBeGreaterThanOrEqual(638);
+    expect(l3.x).toBeLessThan(655);
+    expect(l3.y).toBeGreaterThan(1340);
+    expect(l3.y).toBeLessThan(1360);
 
     // Crown lamp tracks above-right of the dial center on every level
     for (const lay of [l1, l2, l3]) {

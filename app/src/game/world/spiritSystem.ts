@@ -28,7 +28,8 @@ import { isWater, nearestWalkable, roomAt, TS, type WorldMap } from './map';
 const FOLLOW_SPEED = 95;
 const WORK_SPEED = 60;
 const THROW_RANGE = 6 * TS;
-const WHISTLE_R = 5 * TS;
+const WHISTLE_R = 6 * TS;
+export const SPIRIT_WHISTLE_RANGE = WHISTLE_R;
 const TASK_R = 3;
 const INV_SCALE = 0.25;
 
@@ -279,6 +280,18 @@ export class SpiritSystem {
     this.selType = sp.type;
     const order = (s.p45.spiritOrder ?? []).filter(x => x !== id);
     s.p45.spiritOrder = [id, ...order];
+  }
+
+  hasCallableNearby(px: number, py: number, room: string, radius = WHISTLE_R): boolean {
+    const r2 = radius * radius;
+    for (const e of this.ents.values()) {
+      if (e.mode === 'follow' || e.mode === 'fly') continue;
+      if (roomAt(this.map, Math.floor(e.img.x / TS), Math.floor((e.img.y - 2) / TS)) !== room) continue;
+      const dx = e.img.x - px;
+      const dy = e.img.y - py;
+      if (dx * dx + dy * dy <= r2) return true;
+    }
+    return false;
   }
 
   whistle(px: number, py: number, room: string): number {

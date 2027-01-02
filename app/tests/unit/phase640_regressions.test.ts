@@ -73,11 +73,11 @@ describe('Phase 4 (v6.4.0) Icons, Compendium, Mobile UI, Interiors & Visual Poli
     }
   });
 
-  it('R6A-P2-04 / R6B-P2-06: Coop Lv1, Lv2, and Lv3 incubator dials are lowered onto dome body', () => {
+  it('R6A-P2-04 / R6B-P2-06: Coop Lv1, Lv2, and Lv3 floating incubator plaques sit cleanly above dome', () => {
     const map = buildWorldMap();
-    expect(COOP_INCUBATOR_DIAL_ANCHORS[1].py).toBeGreaterThan(150);
-    expect(COOP_INCUBATOR_DIAL_ANCHORS[2].py).toBeGreaterThan(125);
-    expect(COOP_INCUBATOR_DIAL_ANCHORS[3].py).toBeGreaterThan(150);
+    expect(COOP_INCUBATOR_DIAL_ANCHORS[1].py).toBeLessThan(120);
+    expect(COOP_INCUBATOR_DIAL_ANCHORS[2].py).toBeLessThan(120);
+    expect(COOP_INCUBATOR_DIAL_ANCHORS[3].py).toBeLessThan(120);
     const l1 = resolveIncubatorDialLayout(1, map.interiors.coop, 16);
     const l2 = resolveIncubatorDialLayout(2, ZONES419.coop2.img, 16);
     const l3 = resolveIncubatorDialLayout(3, ZONES419.coop3.img, 16);

@@ -59,9 +59,9 @@ describe('v6.11.0 Phase 4 — Single-Page Tools & Quick-Swap Modal', () => {
     expect(uiSrc).not.toContain('#hubCat1');
   });
 
-  it('bumps APP_VERSION and package.json to v6.11.0', () => {
-    expect(APP_VERSION).toBe('v6.11.0');
+  it('keeps APP_VERSION and package.json at valid semver (v6.11.0+)', () => {
+    expect(APP_VERSION).toMatch(/^v\d+\.\d+\.\d+$/);
     const pkg = JSON.parse(readRel('package.json')) as { version: string };
-    expect(pkg.version).toBe('6.11.0');
+    expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });

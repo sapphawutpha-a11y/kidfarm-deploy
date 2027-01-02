@@ -14,7 +14,7 @@ import { $, esc, type DialogState, type ModalOptions, type NotifEntry, type Port
 import { coalesceNotif } from './notifUtils';
 import { pxIcon } from './pixelIcons';
 
-export const APP_VERSION = 'v6.11.0';
+export const APP_VERSION = 'v6.12.0';
 
 const SVG_LUCK =
   '<svg class="luck-ic" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="8.5" r="5.5" fill="#d9c2ff" stroke="currentColor" stroke-width="1.6"/><path d="M8 6.5a2.4 2.4 0 0 1 2.2-1.2" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/><path d="M6.2 14.5h7.6l1 2.5H5.2z" fill="#b47a44" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -698,14 +698,26 @@ export class UIManager {
     if (lbl) lbl.textContent = isThai() ? 'สลับ' : 'Swap';
   }
 
+  private whistleNearby = false;
+
+  setWhistleNearby(near: boolean): void {
+    this.whistleNearby = near;
+    const s = this.host?.getState();
+    const inFishing = document.body.classList.contains('fishing-mode');
+    const show = !inFishing && !!(s && s.spirits.length > 0) && near;
+    $('#tWhis')?.classList.toggle('hidden', !show);
+  }
+
   refreshSquad(): void {
     const s = this.host?.getState();
     const el = $('#hSquad');
     const inFishing = document.body.classList.contains('fishing-mode');
     const spInfo = this.host?.getSpiritCounts();
     const has = !inFishing && !!(s && s.spirits.length > 0 && spInfo);
+    const near = this.host?.hasCallableSpiritNearby ? this.host.hasCallableSpiritNearby() : this.whistleNearby;
+    this.whistleNearby = near;
     el?.classList.toggle('hidden', !has);
-    $('#tWhis')?.classList.toggle('hidden', !has);
+    $('#tWhis')?.classList.toggle('hidden', !has || !near);
     $('#tThr')?.classList.toggle('hidden', !has || !Object.values(spInfo?.counts ?? {}).some(c => c.f > 0));
     if (!has || !el || !spInfo) return;
 
@@ -724,8 +736,8 @@ export class UIManager {
 
     const tw = $('#tWhis');
     if (tw) {
-      const bellIcon = staticIconUrl('tool_bell');
-      tw.innerHTML = `${bellIcon ? `<img src="${bellIcon}" alt="">` : ''}<span>${esc(t('whistle'))}</span>`;
+      const whistleIcon = staticIconUrl('icon_spirit_whistle');
+      tw.innerHTML = `${whistleIcon ? `<img src="${whistleIcon}" alt="">` : ''}<span>${esc(t('whistle'))}</span>`;
     }
     const tt = $('#tThr');
     if (tt) {

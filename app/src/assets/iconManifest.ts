@@ -148,6 +148,7 @@ export const STATIC_ICONS: ReadonlySet<string> = new Set([
   "icon_shop_scarecrow",
   "icon_shop_sprinkler",
   "icon_sick",
+  "icon_spirit_whistle",
   "icon_treasure",
   "icon_treasure_old",
   "icon_trophy_cow",
