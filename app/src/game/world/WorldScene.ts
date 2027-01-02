@@ -1318,11 +1318,13 @@ export class WorldScene extends Phaser.Scene {
         const wds = tList('weekday');
         const hol = st.holiday ?? -1;
         const holTxt = hol >= 0 ? t('npc_holiday_fmt', { wd: wds[hol] ?? '' }) : t('npc_shop_daily');
-        const msg = t('npc_closed_hint', {
-          open: `${String(st.openH ?? 9).padStart(2, '0')}:00`,
-          close: `${String(st.closeH ?? 17).padStart(2, '0')}:00`,
-          hol: holTxt,
-        });
+        const msg = st.state === 'festival'
+          ? t('npc_festival_closed_hint')
+          : t('npc_closed_hint', {
+              open: `${String(st.openH ?? 9).padStart(2, '0')}:00`,
+              close: `${String(st.closeH ?? 17).padStart(2, '0')}:00`,
+              hol: holTxt,
+            });
         const now = performance.now();
         if (now - this.lastDoorToastMs > 2200) {
           this.lastDoorToastMs = now;
@@ -2141,11 +2143,13 @@ export class WorldScene extends Phaser.Scene {
                   const wds = tList('weekday');
                   const hol = st.holiday ?? -1;
                   const holTxt = hol >= 0 ? t('npc_holiday_fmt', { wd: wds[hol] ?? '' }) : t('npc_shop_daily');
-                  const msg = t('npc_closed_hint', {
-                    open: `${String(st.openH ?? 9).padStart(2, '0')}:00`,
-                    close: `${String(st.closeH ?? 17).padStart(2, '0')}:00`,
-                    hol: holTxt,
-                  });
+                  const msg = st.state === 'festival'
+                    ? t('npc_festival_closed_hint')
+                    : t('npc_closed_hint', {
+                        open: `${String(st.openH ?? 9).padStart(2, '0')}:00`,
+                        close: `${String(st.closeH ?? 17).padStart(2, '0')}:00`,
+                        hol: holTxt,
+                      });
                   this.hooks.onSfx('error');
                   this.hooks.onToast(msg, 'bad');
                 }
@@ -2220,7 +2224,9 @@ export class WorldScene extends Phaser.Scene {
           const label = signTitle !== `signs.${this.room}.title` ? signTitle : bName !== `bld.${this.room}` ? bName : this.room;
           const openStr = `${String(st.openH ?? 9).padStart(2, '0')}:00`;
           const closeStr = `${String(st.closeH ?? 17).padStart(2, '0')}:00`;
-          if (st.state === 'holiday') {
+          if (st.state === 'festival') {
+            this.hooks.onToast(t('npc_festival_closed_hint'), 'bad');
+          } else if (st.state === 'holiday') {
             const wds = tList('weekday');
             const hol = st.holiday ?? -1;
             const holTxt = hol >= 0 ? t('npc_holiday_fmt', { wd: wds[hol] ?? '' }) : t('npc_shop_daily');

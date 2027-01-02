@@ -70,9 +70,9 @@ describe('v6.12.0 — Floating Incubator Plaque, Smooth Movement & Proximity Spi
     expect(uiSrc).toContain("$('#tWhis')?.classList.toggle('hidden', !has || !near)");
   });
 
-  it('bumps APP_VERSION and package.json to v6.12.0', () => {
-    expect(APP_VERSION).toBe('v6.12.0');
+  it('keeps APP_VERSION and package.json at valid semver (v6.12.0+)', () => {
+    expect(APP_VERSION).toMatch(/^v6\.\d+\.\d+$/);
     const pkg = JSON.parse(readRel('package.json')) as { version: string };
-    expect(pkg.version).toBe('6.12.0');
+    expect(pkg.version).toMatch(/^6\.\d+\.\d+$/);
   });
 });

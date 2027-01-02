@@ -403,6 +403,7 @@ export class GameController {
       if (!saveCloudCacheRaw(user, json)) {
         this.ui.toast(t('sys.storage_full_save'), 'bad');
       }
+      this.lastCloudRev = Cloud.rev;
       this.lastCloudRaw = json;
       this.lastCloudUser = user;
       this.lastCloudUpdatedAt = new Date().toISOString();
@@ -562,24 +563,34 @@ export class GameController {
     if (!localRaw) return false;
     const user = Cloud.user;
     const expectedEpoch = Cloud.epoch;
-    let baseRev = this.lastCloudRev || Cloud.rev;
-    let prevCloudRaw: string | null = loadCloudCacheRaw(user);
-    try {
-      const remote = await Cloud.pull();
-      if (Cloud.epoch !== expectedEpoch || Cloud.user !== user) return false;
-      if (remote.ok) {
-        if (typeof remote.rev === 'number' && Number.isFinite(remote.rev)) {
-          baseRev = remote.rev;
-          Cloud.setRev(remote.rev);
-        }
-        if (remote.data) prevCloudRaw = remote.data;
-      }
-    } catch {
-      /* offline: fall back to cache backup + queued push */
+    if (Cloud.pausedByTab) {
+      this.ui.toast(t('sys.import_cloud_paused'), 'bad');
+      return false;
     }
+    let prevCloudRaw: string | null = loadCloudCacheRaw(user);
+    let remote: Awaited<ReturnType<typeof Cloud.pull>> | null = null;
+    try {
+      remote = await Cloud.pull();
+    } catch {
+      remote = null;
+    }
+    if (Cloud.pausedByTab) {
+      this.ui.toast(t('sys.import_cloud_paused'), 'bad');
+      return false;
+    }
+    if (Cloud.epoch !== expectedEpoch || Cloud.user !== user) return false;
+    if (!remote || !remote.ok) {
+      this.ui.toast(t('sys.cloud_sync_fail'), 'bad');
+      return false;
+    }
+    if (typeof remote.rev === 'number' && Number.isFinite(remote.rev)) {
+      Cloud.setRev(remote.rev);
+      this.lastCloudRev = Cloud.rev;
+    }
+    if (remote.data) prevCloudRaw = remote.data;
     if (prevCloudRaw) pushAutoBackup(prevCloudRaw, 'cloud', 'copy_to_cloud');
     // R6B-P2-13 / R6B-P1-01 / R7-P2-02 fix: push FIRST, never mutate cloud_cache or return success on ANY failure (409/500/401/offline)!
-    const res = await Cloud.push(localRaw, baseRev);
+    const res = await Cloud.push(localRaw, Cloud.rev);
     if (res.aborted) return false;
     if (res.conflict) {
       Cloud.pausedByConflict = true;
@@ -590,6 +601,7 @@ export class GameController {
       this.ui.toast(res.status === 401 ? t('sys.session_expired') : t('sys.cloud_sync_fail'), 'bad');
       return false;
     }
+    this.lastCloudRev = Cloud.rev;
     if (this.playing && this.activeSaveMode === 'cloud') {
       try {
         this.resume(deserialize(localRaw));
@@ -610,7 +622,10 @@ export class GameController {
       const remote = await Cloud.pull();
       if (Cloud.epoch !== expectedEpoch || Cloud.user !== user) return false;
       if (remote.ok && remote.data) {
-        if (typeof remote.rev === 'number' && Number.isFinite(remote.rev)) Cloud.setRev(remote.rev);
+        if (typeof remote.rev === 'number' && Number.isFinite(remote.rev)) {
+          Cloud.setRev(remote.rev);
+          this.lastCloudRev = Cloud.rev;
+        }
         cloudRaw = remote.data;
         this.lastCloudRaw = remote.data;
         this.lastCloudUser = user;
@@ -669,24 +684,34 @@ export class GameController {
     if (!Cloud.user) return false;
     const user = Cloud.user;
     const expectedEpoch = Cloud.epoch;
-    let baseRev = this.lastCloudRev || Cloud.rev;
-    let prevCloudRaw: string | null = loadCloudCacheRaw(user);
-    try {
-      const remote = await Cloud.pull();
-      if (Cloud.epoch !== expectedEpoch || Cloud.user !== user) return false;
-      if (remote.ok) {
-        if (typeof remote.rev === 'number' && Number.isFinite(remote.rev)) {
-          baseRev = remote.rev;
-          Cloud.setRev(remote.rev);
-        }
-        if (remote.data) prevCloudRaw = remote.data;
-      }
-    } catch {
-      /* offline fallback */
+    if (Cloud.pausedByTab) {
+      this.ui.toast(t('sys.import_cloud_paused'), 'bad');
+      return false;
     }
+    let prevCloudRaw: string | null = loadCloudCacheRaw(user);
+    let remote: Awaited<ReturnType<typeof Cloud.pull>> | null = null;
+    try {
+      remote = await Cloud.pull();
+    } catch {
+      remote = null;
+    }
+    if (Cloud.pausedByTab) {
+      this.ui.toast(t('sys.import_cloud_paused'), 'bad');
+      return false;
+    }
+    if (Cloud.epoch !== expectedEpoch || Cloud.user !== user) return false;
+    if (!remote || !remote.ok) {
+      this.ui.toast(t('sys.cloud_sync_fail'), 'bad');
+      return false;
+    }
+    if (typeof remote.rev === 'number' && Number.isFinite(remote.rev)) {
+      Cloud.setRev(remote.rev);
+      this.lastCloudRev = Cloud.rev;
+    }
+    if (remote.data) prevCloudRaw = remote.data;
     if (prevCloudRaw) pushAutoBackup(prevCloudRaw, 'cloud', 'restore');
     // R6B-P2-13 / R6B-P1-01 / R7-P2-02 fix: push FIRST, never mutate cloud_cache or return success on ANY failure (409/500/401/offline)!
-    const res = await Cloud.push(raw, baseRev);
+    const res = await Cloud.push(raw, Cloud.rev);
     if (res.aborted) return false;
     if (res.conflict) {
       Cloud.pausedByConflict = true;
@@ -697,6 +722,7 @@ export class GameController {
       this.ui.toast(res.status === 401 ? t('sys.session_expired') : t('sys.cloud_sync_fail'), 'bad');
       return false;
     }
+    this.lastCloudRev = Cloud.rev;
     if (this.playing && this.activeSaveMode === 'cloud') {
       this.resume(parsed);
     }
@@ -1349,8 +1375,15 @@ export class GameController {
     try {
       const json = serialize(this.s);
       if (this.activeSaveMode === 'cloud' && Cloud.user) {
-        // R6B-P2-13 fix: only mutate cloud_cache & lastCloudRaw inside Cloud.onPushSuccess AFTER server confirms 200 OK!
-        Cloud.queue(json);
+        // R6B-P2-13 / R9-P1-01 fix: only mutate cloud_cache & lastCloudRaw inside onPushSuccess when queued;
+        // if Cloud.queue() rejects (paused by tab/conflict/auth), keep a local emergency cloud backup and warn!
+        const queued = Cloud.queue(json);
+        if (!queued) {
+          saveCloudCacheRaw(Cloud.user, json);
+          pushAutoBackup(json, 'cloud', 'cloud_sync');
+          if (!silent) this.ui.toast(t('save_mgr.cloud_paused_fallback'), 'bad');
+          return;
+        }
       } else {
         // Phase 5.2.10: Local mode writes ONLY to Local slot1 (NEVER overwrites Cloud!)
         await this.saver.adapter.save(LOCAL_SLOT, json);

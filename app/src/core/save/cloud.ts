@@ -96,6 +96,7 @@ export const Cloud = {
   failed: false,
   pausedByTab: false,
   pausedByConflict: false,
+  pausedByAuth: false,
   pending: null as string | null,
   activeController: null as AbortController | null,
   retryTimer: null as ReturnType<typeof setTimeout> | null,
@@ -107,12 +108,29 @@ export const Cloud = {
   onStorageError: null as ((err: unknown) => void) | null,
   onExternalChange: null as (() => void) | null,
 
+  _clearSyncPipeline(): void {
+    if (this.activeController) {
+      this.activeController.abort();
+      this.activeController = null;
+    }
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+    this.retryCount = 0;
+    this.pending = null;
+    this.busy = false;
+    this.failed = false;
+    this.pausedByConflict = false;
+    this.pausedByAuth = false;
+  },
+
   bindWindowListeners(): void {
     if (this.listenersBound || typeof globalThis.addEventListener !== 'function') return;
     this.listenersBound = true;
     // R2-P1-08 fix: resume draining pending cloud saves automatically when connectivity returns
     globalThis.addEventListener('online', () => {
-      if (this.user && this.pending && !this.busy && !this.pausedByTab && !this.pausedByConflict) {
+      if (this.user && this.pending && !this.busy && !this.pausedByTab && !this.pausedByConflict && !this.pausedByAuth) {
         this.retryCount = 0;
         void this._drain();
       }
@@ -153,6 +171,7 @@ export const Cloud = {
       const username = String((me.body.user as Record<string, unknown>).username ?? '');
       if (username) {
         this.user = username;
+        this.pausedByAuth = false;
         this.rev = Number(lsGet(`cloudRev:${username}`) ?? 0) || 0;
         lsSet(CLOUD_SESSION_HINT_KEY, '1');
       }
@@ -163,8 +182,10 @@ export const Cloud = {
   },
 
   setRev(r: number): void {
-    this.rev = r;
-    if (this.user) lsSet(`cloudRev:${this.user}`, String(r));
+    if (typeof r !== 'number' || !Number.isFinite(r) || r < 0) return;
+    const clean = Math.floor(r);
+    this.rev = clean;
+    if (this.user) lsSet(`cloudRev:${this.user}`, String(clean));
   },
 
   async auth(
@@ -173,6 +194,7 @@ export const Cloud = {
     password: string,
     turnstileToken?: string
   ): Promise<{ ok: boolean; recoveryCode?: string | null; error?: string }> {
+    this._clearSyncPipeline();
     const payload = turnstileToken ? { username, password, turnstileToken } : { username, password };
     const r = await api('POST', kind, payload);
     if ((r.status === 200 || r.status === 201) && r.body.user && typeof r.body.user === 'object') {
@@ -180,6 +202,7 @@ export const Cloud = {
       this.epoch++;
       this.pausedByTab = false;
       this.pausedByConflict = false;
+      this.pausedByAuth = false;
       this.user = u;
       this.rev = Number(lsGet(`cloudRev:${u}`) ?? 0) || 0;
       lsSet(CLOUD_SESSION_HINT_KEY, '1');
@@ -193,12 +216,14 @@ export const Cloud = {
     recoveryCode: string,
     newPassword: string
   ): Promise<{ ok: boolean; recoveryCode?: string | null; error?: string }> {
+    this._clearSyncPipeline();
     const r = await api('POST', 'reset-password', { username, recoveryCode, newPassword });
     if (r.status === 200 && r.body.user && typeof r.body.user === 'object') {
       const u = String((r.body.user as Record<string, unknown>).username ?? '');
       this.epoch++;
       this.pausedByTab = false;
       this.pausedByConflict = false;
+      this.pausedByAuth = false;
       this.user = u;
       this.rev = Number(lsGet(`cloudRev:${u}`) ?? 0) || 0;
       lsSet(CLOUD_SESSION_HINT_KEY, '1');
@@ -216,19 +241,7 @@ export const Cloud = {
   async logout(): Promise<void> {
     this.epoch++;
     this.pausedByTab = false;
-    this.pausedByConflict = false;
-    if (this.activeController) {
-      this.activeController.abort();
-      this.activeController = null;
-    }
-    if (this.retryTimer) {
-      clearTimeout(this.retryTimer);
-      this.retryTimer = null;
-    }
-    this.retryCount = 0;
-    this.pending = null;
-    this.busy = false;
-    this.failed = false;
+    this._clearSyncPipeline();
     this.user = null;
     this.rev = 0;
     this.lastSync = null;
@@ -270,22 +283,23 @@ export const Cloud = {
     return { ok: false, status: r.status, error: String(r.body.error ?? 'server') };
   },
 
-  queue(json: string): void {
-    // R6B-P1-01 fix: never enqueue auto-sync while paused by 409 conflict or cross-tab edit!
-    if (!this.user || this.pausedByTab || this.pausedByConflict) return;
+  queue(json: string): boolean {
+    // R6B-P1-01 / R9-P1-01 / R9B-P2-18 fix: never enqueue auto-sync while paused by conflict, cross-tab edit, or expired auth.
+    if (!this.user || this.pausedByTab || this.pausedByConflict || this.pausedByAuth) return false;
     this.pending = json;
     if (this.retryTimer) {
       clearTimeout(this.retryTimer);
       this.retryTimer = null;
     }
-    if (this.busy) return;
+    if (this.busy) return true;
     void this._drain();
+    return true;
   },
 
   async _drain(): Promise<void> {
-    if (this.busy || this.pausedByTab || this.pausedByConflict) return;
+    if (this.busy || this.pausedByTab || this.pausedByConflict || this.pausedByAuth) return;
     this.busy = true;
-    while (this.pending && this.user && !this.pausedByTab && !this.pausedByConflict) {
+    while (this.pending && this.user && !this.pausedByTab && !this.pausedByConflict && !this.pausedByAuth) {
       const j = this.pending;
       this.pending = null;
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -311,7 +325,10 @@ export const Cloud = {
         if (nonTransient4xx) {
           this.pending = null;
           this.retryCount = 0;
-          if (st === 401) lsDel(CLOUD_SESSION_HINT_KEY);
+          if (st === 401) {
+            this.pausedByAuth = true;
+            lsDel(CLOUD_SESSION_HINT_KEY);
+          }
           this.onSyncError?.(st === 401 ? 'auth_expired' : (r.error ?? `http_${st}`));
           break;
         }

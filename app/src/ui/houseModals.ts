@@ -112,7 +112,15 @@ export class HouseModals {
         const r = eat(s, k);
         if (r.ok) {
           this.d.sfx('ui');
-          this.d.ui.toast(`+${r.gain ?? 0} ⚡`, 'good', itemIconSrc(k));
+          this.d.ui.toast(`+${r.gain ?? 0} ${th ? 'พลัง' : 'stamina'}`, 'good', itemIconSrc(k));
+          if (r.replacedBuff && r.buff) {
+            this.d.ui.toast(
+              t('food_buff_replaced', {
+                prev: t(`buff.${String(r.replacedBuff)}`),
+                next: t(`buff.${String(r.buff)}`),
+              })
+            );
+          }
         } else {
           this.d.ui.toast(th ? 'กินไม่ได้ตอนนี้' : 'Cannot eat', 'bad');
         }
@@ -329,7 +337,10 @@ export class HouseModals {
           );
         } else {
           this.d.sfx('error');
-          this.d.ui.toast(r.reason === 'starred' ? t('mill_starred') : t('mill_empty'), 'bad');
+          this.d.ui.toast(
+            r.reason === 'starred' ? t('mill_starred') : r.reason === 'siloFull' ? t('mill_silo_full') : t('mill_empty'),
+            'bad'
+          );
         }
         this.d.afterAction();
         this.openMill();
@@ -350,7 +361,7 @@ export class HouseModals {
     ];
     const cur = s.p42.sprinklerPos ?? [12.5, 16.5];
     const body = `
-      <p class="note">${th ? 'รดน้ำพืชที่ยังไม่สุกอัตโนมัติสูงสุด 12 แปลงทุกเช้า · ย้ายไปวางจุดไหนในฟาร์มก็ได้ (ยังรดน้ำทั่วแปลงเหมือนเดิม)' : 'Automatically waters up to 12 growing crops every morning. Place it anywhere on your farm!'}</p>
+      <p class="note">${th ? 'รดน้ำพืชที่ยังไม่สุกที่อยู่ใกล้สปริงเกลอร์ที่สุดสูงสุด 12 แปลงทุกเช้า ย้ายไปวางจุดไหนในฟาร์มก็ได้' : 'Automatically waters up to 12 growing crops nearest to the sprinkler every morning. Place it anywhere on your farm!'}</p>
       <div class="row" style="margin-bottom:8px;">
         <div class="grow">
           <b>${th ? 'ย้ายตำแหน่งอิสระ (เดินไปวาง)' : 'Move Freely (Walk & Place)'}</b>

@@ -65,6 +65,8 @@ export function gradeFor(s: GameState, a: LivestockAnimal, luck?: number): Grade
   const L = luck ?? luckOf(s);
   let idx = h >= 8 && a.health >= 80 ? 3 : h >= 5 ? 2 : h >= 2 ? 1 : 0;
   if (L > 0 && idx < 3 && rand(s) < 0.05 * L) idx++;
+  // R9B-P1-01: brushing grants a slight bonus chance for higher-grade milk/wool
+  if (a.brushedToday && idx < 3 && rand(s) < 0.15) idx++;
   idx = Math.min(3, idx + (a.gradeBonus ?? 0));
   return GRADES[idx];
 }
@@ -168,24 +170,18 @@ export function fillBarnTrough(s: GameState): number {
 
 export function petAnimal(s: GameState, a: LivestockAnimal): ActionResult {
   if (!a.alive || a.pettedToday) return { ok: false, reason: 'already' };
-  const alreadyLoved = !!a.brushedToday;
   a.pettedToday = true;
-  if (!alreadyLoved) {
-    const R = BALANCE.RANCH;
-    a.aff = clamp(a.aff + Math.round((R.AFF.PET + R.AFF.BRUSH) * LIVESTOCK[a.kind].love), 0, 1000);
-  }
+  const R = BALANCE.RANCH;
+  a.aff = clamp(a.aff + Math.round(R.AFF.PET * LIVESTOCK[a.kind].love), 0, 1000);
   return { ok: true };
 }
 
 export function brushAnimal(s: GameState, a: LivestockAnimal): ActionResult {
   if (!s.ranch.tools.brush) return { ok: false, reason: 'noBrush' };
   if (!a.alive || a.brushedToday) return { ok: false, reason: 'already' };
-  const alreadyLoved = !!a.pettedToday;
   a.brushedToday = true;
-  if (!alreadyLoved) {
-    const R = BALANCE.RANCH;
-    a.aff = clamp(a.aff + Math.round((R.AFF.PET + R.AFF.BRUSH) * LIVESTOCK[a.kind].love), 0, 1000);
-  }
+  const R = BALANCE.RANCH;
+  a.aff = clamp(a.aff + Math.round(R.AFF.BRUSH * LIVESTOCK[a.kind].love), 0, 1000);
   return { ok: true };
 }
 
@@ -244,22 +240,27 @@ export interface CollectMachineResult {
 }
 
 export function machineFor(key: string): MachineKind | null {
-  return key.startsWith('milk_') ? 'press' : key.startsWith('wool_') ? 'wheel' : null;
+  if (typeof key !== 'string') return null;
+  if (/^milk_[CBAS]$/.test(key)) return 'press';
+  if (/^wool_[CBAS]$/.test(key)) return 'wheel';
+  return null;
 }
 
 export function outputOf(key: string): string {
   const prefix = key.startsWith('milk_') ? 'cheese_' : 'yarn_';
-  return `${prefix}${key.split('_')[1] ?? 'C'}`;
+  const rawG = key.split('_')[1] ?? 'C';
+  const grade = (GRADES as readonly string[]).includes(rawG) ? rawG : 'C';
+  return `${prefix}${grade}`;
 }
 
 /** Finished machine outputs waiting on the machine for the player to collect (days <= 0). */
 export function readyMachineItems(s: GameState, m: MachineKind): MachineQueueEntry[] {
-  return s.ranch[m].filter(q => q.days <= 0);
+  return s.ranch[m].filter(q => machineFor(q.key) === m && Number.isFinite(q.days) && q.days <= 0);
 }
 
 /** In-progress machine queue entries still processing overnight (days > 0). */
 export function processingMachineItems(s: GameState, m: MachineKind): MachineQueueEntry[] {
-  return s.ranch[m].filter(q => q.days > 0);
+  return s.ranch[m].filter(q => machineFor(q.key) === m && Number.isFinite(q.days) && q.days > 0);
 }
 
 export function process(s: GameState, key: string): ActionResult {
@@ -283,6 +284,7 @@ export function collectMachine(s: GameState, m: MachineKind): CollectMachineResu
   let bagFull = false;
 
   for (const q of s.ranch[m]) {
+    if (!q || machineFor(q.key) !== m || !Number.isFinite(q.days)) continue;
     if (q.days > 0) {
       nextQueue.push(q);
       continue;
@@ -473,7 +475,9 @@ export function endDayRanch(
 
   // Finished goods stay on the machine (days = 0) until the player manually collects them.
   for (const m of ['press', 'wheel'] as const) {
+    const cleanQ: MachineQueueEntry[] = [];
     for (const q of r[m]) {
+      if (!q || machineFor(q.key) !== m || !Number.isFinite(q.days)) continue;
       if (q.days > 0) {
         q.days--;
         if (q.days <= 0) {
@@ -481,6 +485,8 @@ export function endDayRanch(
           report.push({ key: 'rpt_machine_done', p: { item: outputOf(q.key) } });
         }
       }
+      cleanQ.push(q);
     }
+    r[m] = cleanQ;
   }
 }

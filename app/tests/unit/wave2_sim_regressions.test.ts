@@ -101,15 +101,17 @@ describe('Wave 2 Core Sim & Rules Regressions', () => {
     }
   });
 
-  it('P2-29 & P3-18: non-S egg festival does not lock the year, rooster price reflects breed', () => {
+  it('R9-P2-12 & P3-18: non-S egg festival locks year (1 attempt/day) while returning egg, rooster price reflects breed', () => {
     const s = newGame({ name: 'Ploy', gender: 'f', lang: 'th' });
     s.time.day = 28; // Egg festival day
     s.eggs['native|B|0'] = 1;
     const r1 = enterFestival(s, 'native|B|0');
     if (r1.ok) {
       expect(r1.win).toBe(false);
-      // Should NOT have locked the year yet
-      expect(s.story.yearEval['fest1']).toBeFalsy();
+      // 1 attempt per festival day locks the year, but keeps the non-S egg
+      expect(s.story.yearEval['fest1']).toBe(true);
+      expect(s.eggs['native|B|0']).toBe(1);
+      expect(enterFestival(s, 'native|B|0')).toEqual({ ok: false, reason: 'already' });
     }
 
     const goldRooster = { ...s.chickens[0], breed: 'golden' as const, sex: 'rooster' as const, stage: 'adult' as const, aff: 0 };

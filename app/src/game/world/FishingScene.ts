@@ -1223,7 +1223,7 @@ export class FishingScene extends Phaser.Scene {
       }
       // R4-P1-02: Golden Bait grants a real treasure bonus roll on deep-sea catch!
       if (bait === 'bait_gold') {
-        const bonus = treasureLoot(s);
+        const bonus = treasureLoot(s, 'bait_gold');
         const bonusTxt = bonus.money
           ? `+${bonus.money.toLocaleString()} ${t('thb')}`
           : bonus.key

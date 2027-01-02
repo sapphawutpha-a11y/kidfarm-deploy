@@ -347,15 +347,17 @@ export class InfoPanels {
       const k = t(`quest.cat.${c}`);
       return k !== `quest.cat.${c}` ? k : itemName(c);
     };
+    const festMult = s.p50?.prestige?.prestige_festival ? 1 + BALANCE.PRESTIGE_BONUS.FESTIVAL_AFF_MULT : 1;
     const qHtml = s.p3.quests.length
       ? s.p3.quests
           .map(q => {
             const have = questHave(s, q);
+            const shownAff = Math.round(q.aff * festMult);
             return `<div class="row">
               <img class="npc-ava" src="${esc(this.d.npcAva(q.npc))}" alt="">
               <div class="grow">
                 <b>${esc(t(`npc.${q.npc}`))}</b>: ${esc(catLabel(q.cat))} ×${q.qty}
-                <div class="sub">${q.done ? (th ? 'ส่งเรียบร้อย' : 'Completed') : `${th ? 'มีอยู่' : 'Have'} ${Math.min(have, q.qty)}/${q.qty}`}, ${q.money.toLocaleString()} ${th ? 'บาท' : 'THB'}, +${q.aff} ${pxIcon('heart', 'sm')}</div>
+                <div class="sub">${q.done ? (th ? 'ส่งเรียบร้อย' : 'Completed') : `${th ? 'มีอยู่' : 'Have'} ${Math.min(have, q.qty)}/${q.qty}`}, ${q.money.toLocaleString()} ${th ? 'บาท' : 'THB'}, +${shownAff} ${pxIcon('heart', 'sm')}</div>
               </div>
               <button type="button" class="btn small ${q.done ? '' : 'mint'}" data-q="${esc(String(q.id))}" ${q.done ? 'disabled' : ''}>${q.done ? '✓' : (th ? 'ส่ง' : 'Deliver')}</button>
             </div>`;

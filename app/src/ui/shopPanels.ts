@@ -371,7 +371,8 @@ export class ShopPanels {
       b.addEventListener('click', () => {
         const r = cook(s, b.dataset.cook!);
         if (r.ok) {
-          this.d.ui.toast(`${itemName(String(r.key))}${r.bonus ? ' ×2!' : ''}`, 'good');
+          const chestNote = r.where === 'chest' || r.where === 'overflow' ? ` (${t('sys.sent_to_chest')})` : '';
+          this.d.ui.toast(`${itemName(String(r.key))}${r.bonus ? ' ×2!' : ''}${chestNote}`, 'good');
         } else {
           this.d.ui.toast(this.d.reasonText(r.reason), 'bad');
         }
@@ -416,8 +417,18 @@ export class ShopPanels {
     });
     p?.querySelectorAll<HTMLButtonElement>('[data-craft]').forEach(b =>
       b.addEventListener('click', () => {
-        const r = craft(s, b.dataset.craft!, 'home');
-        this.d.ui.toast(r.ok ? `${itemName(b.dataset.craft!)} ✓` : this.d.reasonText(r.reason), r.ok ? 'good' : 'bad');
+        const id = b.dataset.craft!;
+        const r = craft(s, id, 'home');
+        if (r.ok) {
+          const suffix = r.queued
+            ? ` (${r.queued}${dayUnit})`
+            : r.where === 'chest' || r.where === 'overflow'
+              ? ` (${t('sys.sent_to_chest')})`
+              : '';
+          this.d.ui.toast(`${itemName(id)} ✓${suffix}`, 'good');
+        } else {
+          this.d.ui.toast(this.d.reasonText(r.reason), 'bad');
+        }
         this.d.afterAction();
         this.openCraft();
       })

@@ -40,21 +40,23 @@ describe('Phase 3 (v6.3.0) Gameplay, Economy, Spirits, Pets, Mine & Map Regressi
     expect(s.player.money).toBe(0);
   });
 
-  it('R6B-P1-04 / R6B-P2-12 / R7-P2-04: Cow/Sheep contest applies prestige, tracks festivalWins, requires score>=94 (7★+80% HP) for gold, and allows Cozy retry on loss', () => {
+  it('R6B-P1-04 / R7-P2-04 / R9-P2-12: Cow/Sheep contest applies prestige, tracks festivalWins, requires score>=94 (7★+80% HP) for gold, and locks year on loss (1 attempt/day)', () => {
     const s = newGame({ name: 'Nice', gender: 'm' });
     const cowDate = BALANCE.P42.CONTEST.cow;
     s.time.day = cowDate.season * BALANCE.DAYS_PER_SEASON + cowDate.date;
     s.ranch.built = true;
     s.p50.prestige.prestige_festival = true;
 
-    // Low-affection cow loses -> does NOT lock the year (Cozy same-day retry!)
+    // Low-affection cow loses -> locks the year (1 attempt per festival day)
     const weakCow = addAnimal(s, 'cow', { stage: 'adult', aff: 100, health: 40 });
     const loss = enterContest(s, weakCow);
     expect(loss.ok).toBe(true);
     expect(loss.result).toBe('lose');
-    expect(s.p42.contest['cow-y1']).toBeUndefined();
+    expect(s.p42.contest['cow-y1']).toBe('lose');
+    expect(enterContest(s, weakCow)).toEqual({ ok: false, reason: 'already' });
 
     // 6-heart 90 HP cow (score = 60 + 27 = 87 < 94) gets silver, NOT gold
+    delete s.p42.contest['cow-y1'];
     const midCow = addAnimal(s, 'cow', { stage: 'adult', aff: 600, health: 90 });
     s.luck.today = 0;
     const silver = enterContest(s, midCow);
@@ -75,22 +77,24 @@ describe('Phase 3 (v6.3.0) Gameplay, Economy, Spirits, Pets, Mine & Map Regressi
     expect(s.p42.contest['cow-y1']).toBe('gold');
   });
 
-  it('R6B-P2-10 / R6B-P2-11 / R6B-P2-12: Chicken festival accepts elder chickens, returns prestige prize, and allows Cozy retry on loss', () => {
+  it('R6B-P2-10 / R6B-P2-11 / R9-P2-12: Chicken festival accepts elder chickens, returns prestige prize, and locks year on loss (1 attempt/day)', () => {
     const s = newGame({ name: 'Nice', gender: 'm' });
     s.time.day = BALANCE.CHICKEN_FEST_SEASON * BALANCE.DAYS_PER_SEASON + BALANCE.CHICKEN_FEST_DAY;
     s.p50.prestige.prestige_festival = true;
     const festMult = 1 + BALANCE.PRESTIGE_BONUS.FESTIVAL_AFF_MULT;
 
-    // Weak elder chicken loses -> retry allowed
+    // Weak elder chicken loses -> year locked (1 attempt per festival day)
     const weakElder = addChicken(s, { breed: 'native', stage: 'elder', aff: 50 });
     weakElder.health = 40;
     s.player.carrying = weakElder.id;
     const loss = chickenFestival(s);
     expect(loss.ok).toBe(true);
     expect(loss.win).toBe(false);
-    expect(s.story.yearEval.cfest1).toBeUndefined();
+    expect(s.story.yearEval.cfest1).toBe(true);
+    expect(chickenFestival(s)).toEqual({ ok: false, reason: 'already' });
 
     // Beloved elder chicken wins -> prestige-boosted prize returned & year locked
+    delete s.story.yearEval.cfest1;
     const champElder = addChicken(s, { breed: 'golden', stage: 'elder', aff: 950 });
     champElder.health = 100;
     s.player.carrying = champElder.id;

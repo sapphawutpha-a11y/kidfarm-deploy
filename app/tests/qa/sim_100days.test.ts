@@ -14,6 +14,7 @@ import {
   aliveChickens,
   barnReady,
   befriend,
+  brushAnimal,
   buy,
   buyPet,
   buyPrestige,
@@ -383,6 +384,7 @@ function runCheatStress100Days(): { metrics: GroupMetrics; state: GameState } {
     s.coop.clean = 100;
     s.granary = 10;
     s.ranch.hay = 120;
+    if ((s.inv.medicine ?? 0) < 5) s.inv.medicine = 20;
     for (const c of aliveChickens(s)) {
       if (c.sick) giveMedicine(s, c);
       petChicken(s, c);
@@ -390,6 +392,7 @@ function runCheatStress100Days(): { metrics: GroupMetrics; state: GameState } {
     for (const a of aliveAnimals(s)) {
       if (a.sick) medicateAnimal(s, a);
       petAnimal(s, a);
+      brushAnimal(s, a);
       if (a.ready) {
         const h = harvestAnimal(s, a, a.kind === 'cow' ? 'pail' : 'shears');
         if (h.ok && h.key) shipItem(s, h.key, 1);

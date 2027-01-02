@@ -80,8 +80,15 @@ export function deserialize(json: string): GameState {
   ) {
     throw new Error('not_a_save');
   }
-  if ((obj.saveVersion ?? 0) > SAVE_VERSION) throw new Error('newer_version');
-  if (!obj.saveVersion || obj.saveVersion < 2) throw new Error('phase1_save');
+  if (typeof obj.saveVersion !== 'number' || !Number.isInteger(obj.saveVersion)) {
+    throw new Error('unsupported_version');
+  }
+  if (obj.saveVersion > SAVE_VERSION) {
+    throw new Error('newer_version');
+  }
+  if (obj.saveVersion < 2) {
+    throw new Error('phase1_save');
+  }
 
   const raw = obj.state as unknown as Record<string, unknown>;
   for (const k of REQUIRED_KEYS) {

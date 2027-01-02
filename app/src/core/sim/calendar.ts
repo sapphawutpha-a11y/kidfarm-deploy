@@ -137,7 +137,7 @@ export function nextFestival(day: number): NextFestivalInfo {
 
 export interface BuildingStatus {
   open: boolean;
-  state: 'open' | 'closed' | 'holiday' | 'sleeping';
+  state: 'open' | 'closed' | 'holiday' | 'sleeping' | 'festival';
   npcId: AllNpcId | null;
   openH?: number;
   closeH?: number;
@@ -149,9 +149,17 @@ export function buildingStatus(s: GameState, room: string): BuildingStatus {
   const npcId = ROOM_NPC[room as ShopRoom];
   const min = ((s.time.min % 1440) + 1440) % 1440;
   const isSleepTime = min >= BALANCE.NPC_SLEEP || min < BALANCE.DAY_START_MIN;
+  const festivalActive =
+    !isSleepTime &&
+    s.weather.today !== 'rain' &&
+    s.weather.today !== 'storm' &&
+    min >= 8 * 60 &&
+    min < 19 * 60 &&
+    todayFestival(s) !== null;
 
   if (npcId === 'pha') {
     if (isSleepTime) return { open: false, state: 'sleeping', npcId, openH: 8, closeH: 18, holiday: -1 };
+    if (festivalActive) return { open: false, state: 'festival', npcId, openH: 8, closeH: 18, holiday: -1 };
     if (min >= BALANCE.SHOP_OPEN && min < BALANCE.SHOP_CLOSE) return { open: true, state: 'open', npcId, openH: 8, closeH: 18, holiday: -1 };
     return { open: false, state: 'closed', npcId, openH: 8, closeH: 18, holiday: -1 };
   }
@@ -162,6 +170,7 @@ export function buildingStatus(s: GameState, room: string): BuildingStatus {
   const wd = weekdayOf(s.time.day);
 
   if (isSleepTime) return { open: false, state: 'sleeping', npcId, openH, closeH, holiday: def.holiday };
+  if (festivalActive) return { open: false, state: 'festival', npcId, openH, closeH, holiday: def.holiday };
   if (def.holiday >= 0 && wd === def.holiday) return { open: false, state: 'holiday', npcId, openH, closeH, holiday: def.holiday };
   if (min >= openH * 60 && min < closeH * 60) return { open: true, state: 'open', npcId, openH, closeH, holiday: def.holiday };
   return { open: false, state: 'closed', npcId, openH, closeH, holiday: def.holiday };

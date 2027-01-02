@@ -4,7 +4,7 @@ import { NPC_HOURS, NPCS } from '../data/npcs';
 import { DEEP_SEA_ISLANDS, FISH, FISH_PATTERN, FISH_TIER_W, FISH_ZONE_MULT, ISLAND_IDS, SHELL_W } from '../data/world';
 import type { FishId, FishWhere, IslandId, SpiritType } from '../types/data';
 import type { ActionResult, DigSpot, GameState } from '../types/state';
-import { calendar, weekdayOf } from './calendar';
+import { calendar, luckOf, weekdayOf } from './calendar';
 import { recordCollectionKey } from './farm';
 import { canGrantItem, consumeItem, grantItem, invCount } from './inventory';
 import { rand } from './rng';
@@ -116,7 +116,7 @@ export function activeShoreBait(s: GameState): 'bait_gold' | 'bait' | null {
 export function rollFish(s: GameState, where: FishWhere): FishId | null {
   const pool = fishPool(s, where);
   if (!pool.length) return null;
-  const L = s.luck.today;
+  const L = luckOf(s);
   const rod = s.tools.rod;
   const bait = activeShoreBait(s);
   const w = pool.map(k => {
@@ -144,7 +144,7 @@ export function fishParams(s: GameState, fish: FishId, berryHelp = false) {
   const def = FISH[fish];
   const d = def.diff;
   const rod = s.tools.rod;
-  const L = s.luck.today;
+  const L = luckOf(s);
   let zone = clamp(0.34 - 0.045 * d + 0.04 * rod + 0.03 * L + (berryHelp ? 0.05 : 0), 0.08, 0.5);
   zone *= FISH_ZONE_MULT[def.tier] ?? 1;
   let treasure = BALANCE.P34.TREASURE_BASE + (luckyActive(s) ? 0.1 : 0);
@@ -357,7 +357,7 @@ export function rollDeepSeaBaitBonus(s: GameState): number {
 
 export function rollIslandFish(s: GameState, island: IslandId): FishId {
   const pool = DEEP_SEA_ISLANDS[island].fish;
-  const L = s.luck.today;
+  const L = luckOf(s);
   const rod = s.tools.rod;
   const w = pool.map(k => {
     const tier = FISH[k].tier;
@@ -723,7 +723,7 @@ export class DeepSeaFishingSim {
       let w = FISH_TIER_W[tier];
       if (this.castBuff && tier >= 2) w *= tier === 3 ? 2.4 : 1.5;
       if (this.baitKind === 'bait' && tier >= 2) w *= tier === 3 ? 2.15 : 1.75;
-      else if (this.baitKind === 'bait_gold' && tier >= 2) w *= tier === 3 ? 2.6 : 1.65;
+      else if (this.baitKind === 'bait_gold' && tier >= 2) w *= tier === 3 ? 2.6 : 2.0;
       if (this.rodLevel > 0 && tier >= 2) w += this.rodLevel * 4;
       return Math.max(4, w);
     });

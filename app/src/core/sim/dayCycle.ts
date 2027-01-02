@@ -28,7 +28,7 @@ import {
   syncCoopLevel,
 } from './coop';
 import { advanceOrchard, spawnForage } from './farm';
-import { chestAdd, enforceBag, grantItem, itemSellValue } from './inventory';
+import { enforceBag, grantItem, itemSellValue } from './inventory';
 import { checkStory, farmRank, farmScore, genQuests } from './minigames';
 import { aliveAnimals, barnReady, endDayRanch, fillBarnTrough } from './ranch';
 import { pick, rand } from './rng';
@@ -37,6 +37,7 @@ import {
   jobsTick,
   maybeQuarrel,
   petsEndDay,
+  resolveOvernightQuarrel,
   spawnWild,
   spiritTroughFull,
   syncSpiritOrder,
@@ -399,7 +400,8 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
     for (const sp of s.spirits) sp.happy = clamp(sp.happy + 5, 0, 100);
   }
 
-  // 7) Spirits eat from granary & recharge full energy
+  // 7) Resolve overnight quarrel BEFORE departure check (R9-P3-12), then spirits eat from granary & recharge
+  const quarrelResolvedToday = resolveOvernightQuarrel(s, report);
   const leaving = [];
   for (const sp of s.spirits) {
     if (s.granary > 0) {
@@ -471,7 +473,7 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
     }
   }
 
-  // 9) Charms durability & crafting queue -> chest
+  // 9) Charms durability & crafting queue -> bag / chest (R9B-P2-17)
   for (const slot of ['neck', 'lucky'] as const) {
     const e = s.p34.equip[slot];
     if (e && e.days > 0) {
@@ -486,7 +488,7 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
   for (const q of s.p34.craftQ) {
     q.daysLeft--;
     if (q.daysLeft <= 0) {
-      if (hasOwn(CRAFT, q.id)) chestAdd(s, q.id, CRAFT[q.id].out);
+      if (hasOwn(CRAFT, q.id)) grantItem(s, q.id, CRAFT[q.id].out, { allowOverflow: true });
       report.push({ key: 'rpt_craft_done', p: { item: q.id } });
     } else {
       keepCraft.push(q);
@@ -497,20 +499,29 @@ export function endDay(s: GameState, opts: EndDayOptions = {}): DayReportEntry[]
   // 10) Ranch end day (uses pre-rollover luck + chill aging + gradeBonus!)
   endDayRanch(s, report, cal, today, { L: preLuck, mult: preSickMult });
 
-  // 11) Sprinkler, pets (with prevDay so heldDay prevents decay: R4-A08-N1), quarrels, dig spots
+  // 11) Sprinkler (12 nearest dry crops to sprinklerPos: R9B-P2-15), pets, quarrels, dig spots
   if (hasTvItem(s, 'sprinkler')) {
+    const [sx, sy] = s.p42.sprinklerPos ?? [12.5, 16.5];
+    const candidates = Object.entries(s.fields)
+      .filter(([, f]) => f.crop && !f.crop.ripe && !f.crop.wilted && !f.watered)
+      .map(([k, f]) => {
+        const [tx, ty] = k.split(',').map(Number);
+        const dx = tx + 0.5 - sx;
+        const dy = ty + 0.5 - sy;
+        return { k, f, distSq: dx * dx + dy * dy };
+      })
+      .sort((a, b) => a.distSq - b.distSq || a.k.localeCompare(b.k));
     let n = 0;
-    for (const f of Object.values(s.fields)) {
-      if (f.crop && !f.crop.ripe && !f.crop.wilted && !f.watered && n < 12) {
-        f.watered = true;
-        n++;
-      }
+    for (const item of candidates) {
+      if (n >= 12) break;
+      item.f.watered = true;
+      n++;
     }
     if (n) report.push({ key: 'rpt_sprinkler', p: { n } });
   }
 
   petsEndDay(s, report, prevDay);
-  maybeQuarrel(s, report);
+  if (!quarrelResolvedToday) maybeQuarrel(s, report);
   s.p42.dig.day = -1;
 
   // 12) Forage, orchard (paused in winter), arena/race resets, quests

@@ -3,6 +3,7 @@ import { BALANCE } from '../config/balance';
 import { ROCKS } from '../data/world';
 import type { RockType } from '../types/data';
 import type { ActionResult, GameState } from '../types/state';
+import { luckOf } from './calendar';
 import { recordCollectionKey } from './farm';
 import { luckyActive } from './fishing';
 import { consumeItem, grantItem } from './inventory';
@@ -120,7 +121,7 @@ export function rockDrop(
     key = g < 0.4 ? 'gem_ruby' : g < 0.8 ? 'gem_sapphire' : 'gem_moon';
   }
   let n = 1;
-  if (type !== 'stone' && rand(s) < 0.25 + 0.05 * s.luck.today) n++;
+  if (type !== 'stone' && rand(s) < 0.25 + 0.05 * luckOf(s)) n++;
   if (type !== 'stone' && luckyActive(s) && rand(s) < 0.2) n++;
   const g = grantItem(s, key, n, allowOverflow ? { allowOverflow: true } : undefined);
   if (!g.ok) return { key, n: 0, full: true };
@@ -138,17 +139,18 @@ export function veinDrop(
 ): { key: string; n: number; where?: 'bag' | 'chest' | 'overflow'; full?: boolean; partial?: boolean } {
   const d = rockDrop(s, type, allowOverflow);
   if (d.full) return d;
-  if (floor != null && x != null && y != null) markVeinClaimed(s, floor, x, y);
   const [lo, hi] = BALANCE.P34.RICH_MULT;
   const extra = lo + Math.floor(rand(s) * (hi - lo + 1)) - 1;
   if (extra > 0) {
     const g = grantItem(s, d.key, extra, allowOverflow ? { allowOverflow: true } : undefined);
     if (g.ok) {
+      if (floor != null && x != null && y != null) markVeinClaimed(s, floor, x, y);
       recordCollectionKey(s, d.key, extra);
       return { key: d.key, n: d.n + extra, where: g.where ?? d.where };
     }
     return { key: d.key, n: d.n, where: d.where, partial: true };
   }
+  if (floor != null && x != null && y != null) markVeinClaimed(s, floor, x, y);
   return { key: d.key, n: d.n, where: d.where };
 }
 

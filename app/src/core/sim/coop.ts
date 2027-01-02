@@ -120,6 +120,7 @@ export function totalFeed(s: GameState): number {
 
 /** Consumes up to qty chicken feed from coop.feedSilo first, then legacy s.inv.feed (if unstarred). */
 export function consumeFeed(s: GameState, qty: number): number {
+  if (!Number.isFinite(qty) || qty <= 0) return 0;
   const want = Math.max(0, Math.floor(qty));
   if (want <= 0) return 0;
   let took = 0;
@@ -259,8 +260,9 @@ export function enterFestival(s: GameState, eggK: string): ActionResult {
   if (s.story.yearEval[`fest${y}`]) return { ok: false, reason: 'already' };
   const e = parseEggKey(eggK);
   if (!e || invCount(s, `egg:${eggK}`) < 1) return { ok: false, reason: 'none' };
+  // R9-P2-12: 1 attempt per festival day (still return non-S egg on loss)
+  s.story.yearEval[`fest${y}`] = true;
   if (e.grade === 'S') {
-    s.story.yearEval[`fest${y}`] = true;
     takeEgg(s, eggK, 1);
     s.stats.festivalWins++;
     const festMult = s.p50?.prestige?.prestige_festival ? 1 + BALANCE.PRESTIGE_BONUS.FESTIVAL_AFF_MULT : 1;
@@ -270,7 +272,6 @@ export function enterFestival(s: GameState, eggK: string): ActionResult {
     const g = grantItem(s, 'golden_egg', 1, { allowOverflow: true });
     return { ok: true, win: true, where: g.where, prize };
   }
-  // P2-29 / R6B-P2-12 Cozy rule: return non-S egg AND allow retrying later today with an S-grade egg
   return { ok: true, win: false, grade: e.grade };
 }
 
@@ -282,8 +283,9 @@ export function chickenFestival(s: GameState): ActionResult {
   if (!isChickenFestDay(s)) return { ok: false, reason: 'notToday' };
   const y = calendar(s.time.day).year;
   if (s.story.yearEval[`cfest${y}`]) return { ok: false, reason: 'already' };
+  // R9-P2-12: 1 attempt per festival day
+  s.story.yearEval[`cfest${y}`] = true;
   if (hearts(c) >= BALANCE.CHICKEN_FEST_HEARTS && c.health >= 80) {
-    s.story.yearEval[`cfest${y}`] = true;
     const festMult = s.p50?.prestige?.prestige_festival ? 1 + BALANCE.PRESTIGE_BONUS.FESTIVAL_AFF_MULT : 1;
     const prize = Math.round(BALANCE.CHICKEN_FEST_PRIZE * festMult);
     s.player.money += prize;

@@ -135,10 +135,8 @@ export function enterContest(s: GameState, animal: LivestockAnimal): ActionResul
   const win = h >= C.MIN_HEARTS && animal.health >= C.MIN_HEALTH && score >= 94;
   const second = !win && h >= 5 && animal.health >= 50;
   const result = win ? 'gold' : second ? 'silver' : 'lose';
-  // R6B-P2-12 Cozy rule: only lock the year on medal win (gold/silver) so player can retry another animal on loss!
-  if (win || second) {
-    s.p42.contest[key] = result;
-  }
+  // R9-P2-12: 1 attempt per festival day (lock year on entry/loss as well as medal win)
+  s.p42.contest[key] = result;
   // R6B-P1-04 fix: apply prestige_festival (+10%) prize bonus AND increment stats.festivalWins on win!
   const festMult = s.p50?.prestige?.prestige_festival ? 1 + BALANCE.PRESTIGE_BONUS.FESTIVAL_AFF_MULT : 1;
   let prize = 0;

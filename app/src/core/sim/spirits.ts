@@ -381,20 +381,25 @@ export function jobsTick(
 }
 
 // ---------- Quarrels ----------
+/** Resolves an active overnight quarrel BEFORE spirit departure checks (R9-P3-12). */
+export function resolveOvernightQuarrel(s: GameState, report: DayReportEntry[]): boolean {
+  const p = s.p42;
+  if (!p.quarrel) return false;
+  // R14-A05-01: unresolved overnight quarrel applies -10 happiness penalty to unfed spirits
+  for (const id of [p.quarrel.a, p.quarrel.b]) {
+    if (!p.quarrel.fed[id]) {
+      const sp = s.spirits.find(x => x.id === id);
+      if (sp) sp.happy = clamp((sp.happy ?? 0) - 10, 0, 100);
+    }
+  }
+  p.quarrel = null;
+  report.push({ key: 'rpt_quarrel_over', p: {} });
+  return true;
+}
+
 export function maybeQuarrel(s: GameState, report: DayReportEntry[]): void {
   const p = s.p42;
-  if (p.quarrel) {
-    // R14-A05-01: unresolved overnight quarrel applies -10 happiness penalty to unfed spirits
-    for (const id of [p.quarrel.a, p.quarrel.b]) {
-      if (!p.quarrel.fed[id]) {
-        const sp = s.spirits.find(x => x.id === id);
-        if (sp) sp.happy = clamp((sp.happy ?? 0) - 10, 0, 100);
-      }
-    }
-    p.quarrel = null;
-    report.push({ key: 'rpt_quarrel_over', p: {} });
-    return;
-  }
+  if (resolveOvernightQuarrel(s, report)) return;
   if (s.spirits.length < 2 || s.time.day - p.lastQuarrelDay < BALANCE.P42.QUARREL_MIN_GAP) return;
   if (rand(s) >= BALANCE.P42.QUARREL_CHANCE) return;
   const ids = s.spirits.map(x => x.id);

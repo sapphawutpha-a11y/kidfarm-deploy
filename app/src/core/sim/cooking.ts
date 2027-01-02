@@ -8,7 +8,7 @@ import { RECIPES } from '../data/recipes';
 import { FISH } from '../data/world';
 import type { ForageId, Grade } from '../types/data';
 import type { ActionResult, GameState } from '../types/state';
-import { maxStamina } from './calendar';
+import { activeFoodBuff, maxStamina } from './calendar';
 import {
   eggValue,
   grantItem,
@@ -102,18 +102,26 @@ export function canCook(s: GameState, rid: string): boolean {
   return true;
 }
 
-/** Exact ingredient cost that cook() will consume (lowest-value unstarred items first). */
-export function cookCost(s: GameState, rid: string): number {
-  if (!hasOwn(RECIPES, rid)) return 0;
+/** Exact ingredient cost that cook() will consume (eggA before egg, lowest-value unstarred items first). */
+function previewCookPlan(s: GameState, rid: string): { cost: number; usedRirEgg: boolean } {
+  if (!hasOwn(RECIPES, rid)) return { cost: 0, usedRirEgg: false };
   const r = RECIPES[rid];
+  const order = Object.entries(r.ing).sort(([a], [b]) => (a === 'eggA' ? -1 : b === 'eggA' ? 1 : 0));
+  const eggUsed: Record<string, number> = {};
+  const invUsed: Record<string, number> = {};
   let v = 0;
-  for (const [k, n] of Object.entries(r.ing)) {
+  let usedRirEgg = false;
+  for (const [k, n] of order) {
     if (k === 'egg' || k === 'eggA') {
       const ks = eggKeysSorted(s, k === 'eggA' ? 'A' : 'C');
       let left = n;
       for (const ek of ks) {
+        const avail = (s.eggs[ek] ?? 0) - (eggUsed[ek] ?? 0);
+        if (avail <= 0) continue;
         const e = parseEggKey(ek)!;
-        const u = Math.min(left, s.eggs[ek]);
+        const u = Math.min(left, avail);
+        eggUsed[ek] = (eggUsed[ek] ?? 0) + u;
+        if (e.breed === 'rir') usedRirEgg = true;
         v += u * eggValue(e.breed, e.grade);
         left -= u;
         if (!left) break;
@@ -123,7 +131,10 @@ export function cookCost(s: GameState, rid: string): number {
       const ks = fishKeysSorted(s);
       let left = n;
       for (const fk of ks) {
-        const u = Math.min(left, s.inv[fk]);
+        const avail = (s.inv[fk] ?? 0) - (invUsed[fk] ?? 0);
+        if (avail <= 0) continue;
+        const u = Math.min(left, avail);
+        invUsed[fk] = (invUsed[fk] ?? 0) + u;
         v += u * itemSellValue(fk);
         left -= u;
         if (!left) break;
@@ -133,7 +144,10 @@ export function cookCost(s: GameState, rid: string): number {
       const ks = gradedRanchKeys(s, k);
       let left = n;
       for (const gk of ks) {
-        const u = Math.min(left, s.inv[gk]);
+        const avail = (s.inv[gk] ?? 0) - (invUsed[gk] ?? 0);
+        if (avail <= 0) continue;
+        const u = Math.min(left, avail);
+        invUsed[gk] = (invUsed[gk] ?? 0) + u;
         v += u * itemSellValue(gk);
         left -= u;
         if (!left) break;
@@ -143,7 +157,11 @@ export function cookCost(s: GameState, rid: string): number {
       v += n * ingredientBaseCost(k);
     }
   }
-  return v;
+  return { cost: v, usedRirEgg };
+}
+
+export function cookCost(s: GameState, rid: string): number {
+  return previewCookPlan(s, rid).cost;
 }
 
 export function previewCook(s: GameState, rid: string): {
@@ -160,23 +178,10 @@ export function previewCook(s: GameState, rid: string): {
     return { cost: 0, baseSell: 0, expectedSell: 0, gourmet: false, masterwork: false, tier: 'base', profit: 0, lossWarning: false };
   }
   const baseSell = RECIPES[rid].sell;
-  const cost = cookCost(s, rid);
+  const { cost, usedRirEgg } = previewCookPlan(s, rid);
   let tier = dishTierForCost(rid, cost);
-  if (tier === 'base') {
-    const r = RECIPES[rid];
-    const needEgg = (r.ing.egg ?? 0) + (r.ing.eggA ?? 0);
-    if (needEgg > 0) {
-      const ks = eggKeysSorted(s, r.ing.eggA && !r.ing.egg ? 'A' : 'C');
-      let left = needEgg;
-      for (const ek of ks) {
-        if (parseEggKey(ek)?.breed === 'rir') {
-          tier = 'S';
-          break;
-        }
-        left -= s.eggs[ek] ?? 0;
-        if (left <= 0) break;
-      }
-    }
+  if (tier === 'base' && usedRirEgg) {
+    tier = 'S';
   }
   const expectedSell =
     tier === 'SS'
@@ -304,8 +309,13 @@ export function eat(s: GameState, key: string): ActionResult {
   const raw = Math.round(rec.stamina * tierMult * fountainMult * rirMult);
   const before = s.player.stamina;
   s.player.stamina = Math.min(maxSt, before + raw);
+  let replacedBuff: 'speed' | 'luck' | undefined;
   if (rec.buff) {
+    const prevBuff = activeFoodBuff(s);
+    if (prevBuff && prevBuff !== rec.buff) {
+      replacedBuff = prevBuff;
+    }
     s.flags.foodBuff = { kind: rec.buff, day: s.time.day };
   }
-  return { ok: true, gain: s.player.stamina - before, buff: rec.buff };
+  return { ok: true, gain: s.player.stamina - before, buff: rec.buff, replacedBuff };
 }

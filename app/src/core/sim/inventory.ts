@@ -40,8 +40,11 @@ export function eggValue(breed: string, grade: string): number {
 }
 
 export function addEgg(s: GameState, e: { breed: BreedId; grade: Grade; fertile: boolean }, n = 1): void {
+  const qty = parsePositiveInt(n);
+  if (qty === null) return;
+  if (!hasOwn(BREEDS, e.breed) || !hasOwn(GRADE_MULT, e.grade)) return;
   const k = eggKey(e.breed, e.grade, e.fertile);
-  s.eggs[k] = (s.eggs[k] ?? 0) + n;
+  s.eggs[k] = (s.eggs[k] ?? 0) + qty;
 }
 
 export function takeEgg(s: GameState, k: string, n = 1): boolean {

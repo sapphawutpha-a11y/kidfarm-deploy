@@ -2,7 +2,7 @@
  * Single place where every sub-state (p3, p34, ranch, p41, p42, p43, p45, p420, p50) is initialized and sanitized. */
 import { BALANCE } from '../config/balance';
 import { CHICKEN_NAMES } from '../data/animals';
-import { ORCHARD_IDS } from '../data/crops';
+import { CROPS, ORCHARD_IDS } from '../data/crops';
 import { NPC_IDS } from '../data/npcs';
 import { RECIPES } from '../data/recipes';
 import { QUEST_POOL } from '../data/story';
@@ -15,7 +15,7 @@ import { spawnForage } from './farm';
 import { invAdd } from './inventory';
 import { genQuests } from './minigames';
 import { spawnWild, syncSpiritOrder } from './spirits';
-import { clamp, finiteOr } from './validators';
+import { clamp, finiteOr, hasOwn } from './validators';
 
 export interface NewGameOptions {
   seed?: number;
@@ -138,8 +138,23 @@ export function migrateState(raw: GameState): GameState {
   for (const [fk, fv] of Object.entries(s.fields)) {
     if (!isPlainObj(fv)) {
       delete s.fields[fk];
-    } else if (fv.crop && !isPlainObj(fv.crop)) {
-      fv.crop = null;
+      continue;
+    }
+    fv.watered = Boolean(fv.watered);
+    if (fv.crop != null) {
+      if (
+        !isPlainObj(fv.crop) ||
+        typeof fv.crop.type !== 'string' ||
+        !hasOwn(CROPS, fv.crop.type)
+      ) {
+        fv.crop = null;
+      } else {
+        const cropDef = CROPS[fv.crop.type];
+        fv.crop.age = clamp(Math.floor(finiteOr(fv.crop.age, 0)), 0, cropDef.days);
+        fv.crop.wilted = Boolean(fv.crop.wilted);
+        fv.crop.ripe = fv.crop.wilted ? false : Boolean(fv.crop.ripe);
+        fv.crop.harvests = Math.max(0, Math.floor(finiteOr(fv.crop.harvests, 0)));
+      }
     }
   }
   s.inv = objOr(s.inv, {});
@@ -325,8 +340,21 @@ export function migrateState(raw: GameState): GameState {
         }))
     : [];
   s.p3.race = Object.assign({ today: 0, day: 0, wins: 0, races: 0, best: {} }, objOr(s.p3.race, {}));
+  s.p3.race.today = Math.max(0, Math.floor(finiteOr(s.p3.race.today, 0)));
+  s.p3.race.day = Math.max(0, Math.floor(finiteOr(s.p3.race.day, 0)));
+  s.p3.race.wins = Math.max(0, Math.floor(finiteOr(s.p3.race.wins, 0)));
+  s.p3.race.races = Math.max(0, Math.floor(finiteOr(s.p3.race.races, 0)));
   s.p3.race.best = objOr(s.p3.race.best, {});
+  for (const [bk, bv] of Object.entries(s.p3.race.best)) {
+    if (typeof bv !== 'number' || !Number.isFinite(bv) || bv <= 0) {
+      delete s.p3.race.best[bk];
+    } else {
+      s.p3.race.best[bk] = Math.floor(bv);
+    }
+  }
   s.p3.stats = Object.assign({ questsDone: 0, decoPlaced: 0 }, objOr(s.p3.stats, {}));
+  s.p3.stats.questsDone = Math.max(0, Math.floor(finiteOr(s.p3.stats.questsDone, 0)));
+  s.p3.stats.decoPlaced = Math.max(0, Math.floor(finiteOr(s.p3.stats.decoPlaced, 0)));
   s.p3.pets = Object.assign({ cat: false, dog: false }, objOr(s.p3.pets, {}));
   if (s.p3.race.day !== s.time.day) {
     s.p3.race.day = s.time.day;
@@ -369,7 +397,7 @@ export function migrateState(raw: GameState): GameState {
         .filter((x): x is { id: string; daysLeft: number } => x !== null)
     : [];
   s.p34.onceDone = objOr(s.p34.onceDone, {});
-  s.p34.crafted = finiteOr(s.p34.crafted, 0);
+  s.p34.crafted = Math.max(0, Math.floor(finiteOr(s.p34.crafted, 0)));
   s.p34.seenRecipes = objOr(s.p34.seenRecipes, {});
 
   // Phase 4.0 ranch
@@ -399,11 +427,30 @@ export function migrateState(raw: GameState): GameState {
     a.pregnant = Math.max(0, Math.floor(finiteOr(a.pregnant, 0)));
   }
   s.ranch.pasture = objOr(s.ranch.pasture, {});
-  s.ranch.press = Array.isArray(s.ranch.press) ? s.ranch.press.filter(x => isPlainObj(x)) : [];
-  s.ranch.wheel = Array.isArray(s.ranch.wheel) ? s.ranch.wheel.filter(x => isPlainObj(x)) : [];
+  const sanitizeMachineQ = (arr: unknown, re: RegExp) =>
+    Array.isArray(arr)
+      ? arr
+          .filter(
+            (x): x is { key: string; days: number } =>
+              isPlainObj(x) &&
+              typeof x.key === 'string' &&
+              re.test(x.key) &&
+              typeof x.days === 'number' &&
+              Number.isFinite(x.days) &&
+              x.days >= 0
+          )
+          .map(x => ({ key: x.key, days: Math.floor(x.days) }))
+          .slice(0, BALANCE.RANCH.MACHINE_QUEUE)
+      : [];
+  s.ranch.press = sanitizeMachineQ(s.ranch.press, /^milk_[CBAS]$/);
+  s.ranch.wheel = sanitizeMachineQ(s.ranch.wheel, /^wool_[CBAS]$/);
   s.ranch.tools = Object.assign({ pail: false, shears: false, brush: false }, objOr(s.ranch.tools, {}));
   s.ranch.nextId = Math.max(1, Math.floor(finiteOr(s.ranch.nextId, 1)), maxNumericId(s.ranch.animals) + 1);
   s.ranch.stats = Object.assign({ milk: 0, wool: 0, born: 0, died: 0 }, objOr(s.ranch.stats, {}));
+  s.ranch.stats.milk = Math.max(0, Math.floor(finiteOr(s.ranch.stats.milk, 0)));
+  s.ranch.stats.wool = Math.max(0, Math.floor(finiteOr(s.ranch.stats.wool, 0)));
+  s.ranch.stats.born = Math.max(0, Math.floor(finiteOr(s.ranch.stats.born, 0)));
+  s.ranch.stats.died = Math.max(0, Math.floor(finiteOr(s.ranch.stats.died, 0)));
 
   // Phase 4.1
   s.p41 = Object.assign({ blessFreeDay: -1, dev: false, devLog: [] }, objOr(s.p41, {}));
@@ -433,14 +480,22 @@ export function migrateState(raw: GameState): GameState {
   s.p42.orders = Array.isArray(s.p42.orders) ? s.p42.orders.filter(x => Boolean(x && typeof x === 'object')) : [];
   s.p42.lastSaveMin = typeof s.p42.lastSaveMin === 'number' && Number.isFinite(s.p42.lastSaveMin) ? s.p42.lastSaveMin : null;
   s.p42.jobs = objOr(s.p42.jobs, {});
-  s.p42.jobClock = finiteOr(s.p42.jobClock, 0);
-  // R1-P1-08 & R4-P2-16 fix: validate nested quarrel (including fed map) so corrupt objects never crash runtime
+  s.p42.jobClock = Math.max(0, finiteOr(s.p42.jobClock, 0));
+  // R1-P1-08, R4-P2-16 & R9B-P3 fix: validate nested quarrel IDs against existing spirits and fed map
+  const spiritIdSet = new Set(s.spirits.map(sp => sp.id));
   const rawQuarrel = s.p42.quarrel as unknown;
   if (
     rawQuarrel &&
     typeof rawQuarrel === 'object' &&
     typeof (rawQuarrel as { a?: unknown }).a === 'number' &&
-    typeof (rawQuarrel as { b?: unknown }).b === 'number'
+    typeof (rawQuarrel as { b?: unknown }).b === 'number' &&
+    Number.isInteger((rawQuarrel as { a: number }).a) &&
+    Number.isInteger((rawQuarrel as { b: number }).b) &&
+    (rawQuarrel as { a: number }).a > 0 &&
+    (rawQuarrel as { b: number }).b > 0 &&
+    (rawQuarrel as { a: number }).a !== (rawQuarrel as { b: number }).b &&
+    spiritIdSet.has((rawQuarrel as { a: number }).a) &&
+    spiritIdSet.has((rawQuarrel as { b: number }).b)
   ) {
     const rq = rawQuarrel as { a: number; b: number; day?: unknown; fed?: unknown };
     const cleanFed: Record<string, boolean> = {};
@@ -544,7 +599,7 @@ export function migrateState(raw: GameState): GameState {
   if (!Array.isArray(s.p45.spiritOrder)) s.p45.spiritOrder = [];
   syncSpiritOrder(s);
   if (!Array.isArray(s.p45.lastReport)) s.p45.lastReport = [];
-  if (s.p45.returnedDecos == null) s.p45.returnedDecos = 0;
+  s.p45.returnedDecos = Math.max(0, Math.floor(finiteOr(s.p45.returnedDecos, 0)));
 
   // Village decoration migration (runs once per save)
   if (!s.p45.villageMigrated) {
@@ -613,22 +668,42 @@ export function migrateState(raw: GameState): GameState {
   // Canonical v4.36 furniture schema (s.p42.furnPos[houseLv][id] & s.p42.furnDir[houseLv][id])
   s.p42.furnPos = objOr(s.p42.furnPos, {});
   s.p42.furnDir = objOr(s.p42.furnDir, {});
-  // R6B-P2-16 + R7-P3-05 fix: coerce primitive furnPos[lvl]/furnDir[lvl] and drop non-numeric keys (never write ["NaN"])
+  // R6B-P2-16, R7-P3-05 & R9B-P3 fix: enforce /^[1-9]\d*$/ level keys and validate position tuples / facing enums
+  const VALID_FACINGS = new Set(['front', 'back', 'left', 'right']);
   for (const lvlKey of Object.keys(s.p42.furnPos)) {
-    const k = Number(lvlKey);
-    if (!Number.isFinite(k)) {
+    if (!/^[1-9]\d*$/.test(lvlKey)) {
       delete (s.p42.furnPos as Record<string, unknown>)[lvlKey];
       continue;
     }
-    s.p42.furnPos[k] = objOr(s.p42.furnPos[k], {});
+    const k = Number(lvlKey);
+    const cleanedPos: Record<string, [number, number]> = {};
+    for (const [id, val] of Object.entries(objOr(s.p42.furnPos[k], {}))) {
+      if (
+        Array.isArray(val) &&
+        val.length === 2 &&
+        typeof val[0] === 'number' &&
+        typeof val[1] === 'number' &&
+        Number.isFinite(val[0]) &&
+        Number.isFinite(val[1])
+      ) {
+        cleanedPos[id] = [val[0], val[1]];
+      }
+    }
+    s.p42.furnPos[k] = cleanedPos;
   }
   for (const lvlKey of Object.keys(s.p42.furnDir)) {
-    const k = Number(lvlKey);
-    if (!Number.isFinite(k)) {
+    if (!/^[1-9]\d*$/.test(lvlKey)) {
       delete (s.p42.furnDir as Record<string, unknown>)[lvlKey];
       continue;
     }
-    s.p42.furnDir[k] = objOr(s.p42.furnDir[k], {});
+    const k = Number(lvlKey);
+    const cleanedDir: Record<string, 'front' | 'back' | 'left' | 'right'> = {};
+    for (const [id, val] of Object.entries(objOr(s.p42.furnDir[k], {}))) {
+      if (typeof val === 'string' && VALID_FACINGS.has(val)) {
+        cleanedDir[id] = val as 'front' | 'back' | 'left' | 'right';
+      }
+    }
+    s.p42.furnDir[k] = cleanedDir;
   }
   const houseLv = (s.p43.done.house ?? 0) >= 1 ? 2 : 1;
   const p420Rec = s.p420 as unknown as Record<string, unknown>;

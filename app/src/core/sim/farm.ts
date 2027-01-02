@@ -81,9 +81,11 @@ export function harvest(s: GameState, x: number, y: number): ActionResult {
   recordCollectionKey(s, key, 1);
   let bonus = false;
   if (hasTvItem(s, 'scarecrow') && rand(s) < 0.15) {
-    grantItem(s, key, 1, { allowOverflow: true });
-    recordCollectionKey(s, key, 1);
-    bonus = true;
+    const bRes = grantItem(s, key, 1);
+    if (bRes.ok) {
+      recordCollectionKey(s, key, 1);
+      bonus = true;
+    }
   }
   if (def.regrow) {
     f.crop.ripe = false;
@@ -109,9 +111,12 @@ export function millCornDetail(s: GameState, rawQty?: number): ActionResult {
   if (req === null) return { ok: false, reason: 'badAmount' };
   const n = Math.min(have, req);
   if (n <= 0) return { ok: false, reason: 'none' };
-  consumeItem(s, 'crop_corn', n);
   const feedGain = n * (CROPS.corn.feed ?? 10);
   const siloSpace = Math.max(0, BALANCE.FEED_SILO_MAX - (s.coop.feedSilo ?? 0));
+  if (feedGain > siloSpace && isStarred(s, 'feed')) {
+    return { ok: false, reason: 'siloFull' };
+  }
+  consumeItem(s, 'crop_corn', n);
   const toSilo = Math.min(feedGain, siloSpace);
   const toBag = feedGain - toSilo;
   s.coop.feedSilo = (s.coop.feedSilo ?? 0) + toSilo;

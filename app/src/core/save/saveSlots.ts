@@ -229,6 +229,20 @@ export function pushAutoBackup(
     }
     stored = safeSet(AUTO_BACKUP_PREFIX + id, json);
   }
+  if (!stored && list.length === 1) {
+    // Atomic in-place overwrite: if QuotaExceededError fires, the existing valid backup stays intact.
+    if (safeSet(AUTO_BACKUP_PREFIX + list[0].id, json)) {
+      list[0] = {
+        id: list[0].id,
+        createdAt: entry.createdAt,
+        source,
+        reason,
+        summary,
+      };
+      writeIndex(list);
+      return list[0];
+    }
+  }
   if (!stored) {
     if (evictedAny) writeIndex(list);
     return null;

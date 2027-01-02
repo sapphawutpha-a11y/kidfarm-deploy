@@ -401,7 +401,19 @@ export class PanelRenderer {
     p.querySelectorAll<HTMLButtonElement>('[data-eat]').forEach(b =>
       b.addEventListener('click', () => {
         const r = eat(s, b.dataset.eat!);
-        this.ui.toast(r.ok ? `+${r.gain} ${th ? 'พลัง' : 'stamina'}` : this.reasonText(r.reason), r.ok ? 'good' : 'bad');
+        if (r.ok) {
+          this.ui.toast(`+${r.gain} ${th ? 'พลัง' : 'stamina'}`, 'good');
+          if (r.replacedBuff && r.buff) {
+            this.ui.toast(
+              t('food_buff_replaced', {
+                prev: t(`buff.${String(r.replacedBuff)}`),
+                next: t(`buff.${String(r.buff)}`),
+              })
+            );
+          }
+        } else {
+          this.ui.toast(this.reasonText(r.reason), 'bad');
+        }
         this.act.afterAction();
         this.openInventory();
       })
@@ -524,7 +536,7 @@ export class PanelRenderer {
       carpenter: 'carpenter',
     };
     const npcRoom = NPC_ROOM[id];
-    const st = npcRoom ? buildingStatus(s, npcRoom) : { open: true, openH: 8, closeH: 18, holiday: -1 };
+    const st = npcRoom ? buildingStatus(s, npcRoom) : { open: true, state: 'open' as const, npcId: null, openH: 8, closeH: 18, holiday: -1 };
     const inOwnShop = !npcRoom || !this.act.getCurrentRoom || this.act.getCurrentRoom() === npcRoom;
     const atWork = !this.act.isNpcAtWork || this.act.isNpcAtWork(id);
     // R5-A08-01 fix: allow carpenter shop/progress menu when working on-site outdoors!
@@ -549,13 +561,15 @@ export class PanelRenderer {
       if (isChickenFestDay(s)) {
         svcBtns.push(`<button type="button" class="btn gold npc-svc-btn" data-a="cfest">${esc(t('p42.fest_chicken'))}</button>`);
       }
-    } else if (working) {
-      if (id === 'rancher') {
+    } else if (id === 'rancher') {
+      if (working) {
         svcBtns.push(`<button type="button" class="btn pink npc-svc-btn" data-a="svc">${esc(t('p419.svc_rancher'))}</button>`);
-        if (contestDay(s, 'cow') || contestDay(s, 'sheep')) {
-          svcBtns.push(`<button type="button" class="btn gold npc-svc-btn" data-a="contest">${esc(t('p42.contest_btn'))}</button>`);
-        }
-      } else if (id === 'carpenter') {
+      }
+      if (contestDay(s, 'cow') || contestDay(s, 'sheep')) {
+        svcBtns.push(`<button type="button" class="btn gold npc-svc-btn" data-a="contest">${esc(t('p42.contest_btn'))}</button>`);
+      }
+    } else if (working) {
+      if (id === 'carpenter') {
         svcBtns.push(`<button type="button" class="btn pink npc-svc-btn" data-a="svc">${esc(t('p419.svc_carpenter'))}</button>`);
       } else if (id === 'vet') {
         svcBtns.push(`<button type="button" class="btn pink npc-svc-btn" data-a="clinicShop">${esc(t('svc_clinic_shop'))}</button>`);
@@ -586,8 +600,10 @@ export class PanelRenderer {
       svcSection = `<div class="npc-primary-box"><p class="npc-closed-note">${esc(t('p419.courier_note'))}</p></div>`;
     } else if (svcBtns.length) {
       svcSection = `<div class="npc-primary-box" id="npcSvcZone">${svcBtns.join('')}</div>`;
+    } else if (st.state === 'festival') {
+      svcSection = `<div class="npc-primary-box" id="npcSvcZone"><p class="npc-closed-note">${esc(t('npc_festival_closed_hint'))}</p></div>`;
     } else if (!inOwnShop && st.open) {
-      svcSection = `<div class="npc-primary-box" id="npcSvcZone"><p class="npc-closed-note">${esc(th ? `คุยได้ตามปกติ · หากต้องการซื้อของหรือใช้บริการ กรุณาไปที่ร้าน (${openStr}–${closeStr} น.)` : `You can chat here · Visit their shop (${openStr}–${closeStr}) to buy or use services.`)}</p></div>`;
+      svcSection = `<div class="npc-primary-box" id="npcSvcZone"><p class="npc-closed-note">${esc(th ? `คุยได้ตามปกติ หากต้องการซื้อของหรือใช้บริการ กรุณาไปที่ร้าน (${openStr}–${closeStr} น.)` : `You can chat here. Visit their shop (${openStr}–${closeStr}) to buy or use services.`)}</p></div>`;
     } else {
       svcSection = `<div class="npc-primary-box" id="npcSvcZone"><p class="npc-closed-note">${esc(t('npc_closed_hint', { open: openStr, close: closeStr, hol: holTxt }))}</p></div>`;
     }

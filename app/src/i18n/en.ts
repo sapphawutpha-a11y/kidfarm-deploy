@@ -1286,6 +1286,7 @@ export const EN: WidenedTranslationDict = {
   "npc_btn_personal": "Personal & Favorites",
   "npc_btn_gift": "Give Gift",
   "npc_closed_hint": "Shop closed · Open {open}–{close} ({hol})",
+  "npc_festival_closed_hint": "Shop closed while everyone is at the Village Plaza festival.",
   "npc_shop_daily": "Open daily",
   "npc_holiday_fmt": "Closed {wd}",
   "door_holiday": "Today is {owner}'s weekly day off ({wd}) · {building} is closed.",
@@ -2536,6 +2537,7 @@ export const EN: WidenedTranslationDict = {
   "mill_title": "Corn Feed Mill",
   "mill_empty": "No corn available to mill into chicken feed.",
   "mill_starred": "Corn is starred (★) — unstar it before milling.",
+  "mill_silo_full": "Chicken feed silo is full (bag feed is star-locked).",
   "granary_take": "Withdraw",
   "restaurant_meals_title": "Hot Meals (Instant Stamina)",
   "restaurant_eat_ok": "Ate {item}! Stamina +{n}",
@@ -2636,6 +2638,7 @@ export const EN: WidenedTranslationDict = {
     "reason_restore": "Before Restore",
     "reason_pre_v3_migration": "Auto-Backup Before Save v3 Upgrade",
     "cloud_conflict_toast": "Cloud save was updated on another device. Open Save Manager to choose safely; your Local save is untouched.",
+    "cloud_paused_fallback": "Cloud sync is paused. A backup was saved locally; check Save Manager.",
     "refresh_cloud": "Refresh Cloud"
   },
   "sys": {
@@ -2643,6 +2646,7 @@ export const EN: WidenedTranslationDict = {
     "tab_conflict": "Save updated in another tab. Autosync is paused here; reload to stay in sync.",
     "session_expired": "Cloud session expired. Please sign in again.",
     "cloud_sync_fail": "Cloud sync could not connect right now, but your local save is safe.",
+    "sent_to_chest": "Sent to chest",
     "no_local_save": "No local save found yet. Tap New Game to begin.",
     "no_cloud_save": "No cloud save found yet. Tap New Game and pick Cloud to begin.",
     "sign_in_cloud_first": "Please sign in to Cloud first.",
@@ -2800,6 +2804,11 @@ export const EN: WidenedTranslationDict = {
   "contest_bonus_ribbon_silver": "Silver Ribbon",
   "contest_reward_with_bonus": "Prize +{money} {unit} and {bonus}",
   "contest_reward_money": "Prize +{money} {unit}",
-  "contest_retry_hint": "So close! You can still enter another candidate today.",
-  "contest_back_plaza": "Back to Village Plaza"
+  "contest_retry_hint": "So close! Train up and try again next year.",
+  "contest_back_plaza": "Back to Village Plaza",
+  "buff": {
+    "speed": "Speed Boost",
+    "luck": "Lucky Boost"
+  },
+  "food_buff_replaced": "Replaced food buff {prev} with {next}."
 };
